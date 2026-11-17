@@ -42,7 +42,7 @@
 </div>
 
 <style>
-  .detail { padding: 0 12px; display: flex; flex-direction: column; gap: 10px; }
+  .detail { padding: 0 12px 4px; display: flex; flex-direction: column; gap: 10px; }
   .top { display: flex; gap: 10px; align-items: flex-start; }
   .body { flex: 1; min-width: 0; }
   .name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -52,7 +52,7 @@
   .n { color: var(--lime); font-weight: 600; }
   .bar { height: 3px; background: #3a3a3a; border-radius: 2px; margin-top: 5px; overflow: hidden; }
   .fill { height: 100%; background: var(--lime); transition: width 400ms ease-out; }
-  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   li { display: flex; align-items: center; gap: 8px; }
   .st {
     box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; flex: none;

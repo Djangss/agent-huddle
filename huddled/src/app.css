@@ -20,6 +20,10 @@ body {
   border-radius: 12px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
   padding-bottom: 8px;
+  box-sizing: border-box;
+  max-height: calc(100vh - 16px); /* window is fixed-size: header stays, the body scrolls */
+  display: flex;
+  flex-direction: column;
 }
 header {
   display: flex;
@@ -37,7 +41,10 @@ header button {
   transition: color 150ms ease-out, background 150ms ease-out;
 }
 header button:hover { color: var(--text); background: var(--card); }
+.list, .detail { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+.list:hover, .detail:hover { scrollbar-color: var(--lime) transparent; }
 .list { display: flex; flex-direction: column; gap: 8px; padding: 0 8px; }
+.list > * { flex: none; }
 .empty { color: var(--muted); text-align: center; padding: 24px 0; }
 .toast { margin: 8px 8px 0; padding: 6px 10px; background: var(--card); border-radius: 8px; color: var(--lime); text-align: center; }
 :root.paused *, :root.paused *::before, :root.paused *::after { animation-play-state: paused !important; }
