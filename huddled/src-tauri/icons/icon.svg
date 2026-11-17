@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Agent Huddle: a lime robot in front, two friends peeking behind it (the huddle) -->
+  <rect width="512" height="512" rx="112" fill="#1a1a1a"/>
+  <!-- left friend (pink) -->
+  <g transform="rotate(-14 150 270)">
+    <rect x="64" y="196" width="150" height="140" rx="38" fill="#f472b6"/>
+    <circle cx="112" cy="256" r="13" fill="#1a1a1a"/>
+    <circle cx="160" cy="256" r="13" fill="#1a1a1a"/>
+  </g>
+  <!-- right friend (blue) -->
+  <g transform="rotate(14 362 270)">
+    <rect x="298" y="196" width="150" height="140" rx="38" fill="#60a5fa"/>
+    <circle cx="352" cy="256" r="13" fill="#1a1a1a"/>
+    <circle cx="400" cy="256" r="13" fill="#1a1a1a"/>
+  </g>
+  <!-- main robot (lime) -->
+  <line x1="256" y1="132" x2="256" y2="168" stroke="#d4f53c" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="256" cy="120" r="20" fill="#d4f53c"/>
+  <rect x="146" y="166" width="220" height="210" rx="56" fill="#d4f53c" stroke="#1a1a1a" stroke-width="12"/>
+  <circle cx="214" cy="252" r="21" fill="#1a1a1a"/>
+  <circle cx="298" cy="252" r="21" fill="#1a1a1a"/>
+  <circle cx="221" cy="245" r="7" fill="#d4f53c"/>
+  <circle cx="305" cy="245" r="7" fill="#d4f53c"/>
+  <path d="M206 306 Q256 348 306 306" fill="none" stroke="#1a1a1a" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="182" cy="300" r="13" fill="#f9a8d4" opacity=".7"/>
+  <circle cx="330" cy="300" r="13" fill="#f9a8d4" opacity=".7"/>
+</svg>

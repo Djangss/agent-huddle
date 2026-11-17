@@ -33,7 +33,7 @@ scripts/perf-idle               # 10 s idle CPU, RSS and defunct count of the ru
 
 ## Always on top (KDE Plasma, Wayland)
 
-Wayland clients cannot force their own stacking. Add a window rule: System Settings > Window Management > Window Rules > Add New, match Window title "Agent Huddle" (exact), then add properties: Keep above = Force Yes, Skip taskbar = Force Yes, No titlebar and frame = Force Yes, Position = Remember. Layer-shell is not implemented. GNOME Wayland: run with `GDK_BACKEND=x11`. Hyprland: `windowrulev2 = pin, float, title:^(Agent Huddle)$`.
+Wayland clients cannot force their own stacking. Add a window rule: System Settings > Window Management > Window Rules > Add New, match Window title "Agent Huddle" (exact), then add properties: Keep above = Force Yes (leave Skip taskbar and Skip switcher off so it stays in the taskbar and Alt+Tab), No titlebar and frame = Force Yes, Position = Remember. Layer-shell is not implemented. GNOME Wayland: run with `GDK_BACKEND=x11`. Hyprland: `windowrulev2 = pin, float, title:^(Agent Huddle)$`.
 
 ## Hook payload notes
 

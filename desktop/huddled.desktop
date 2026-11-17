@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Agent Huddle
+Comment=Live view of your Claude Code sessions
+Exec=systemctl --user start huddled
+Icon=huddled
+Categories=Development;Utility;
+NoDisplay=false
+StartupWMClass=huddled
