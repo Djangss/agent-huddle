@@ -54,12 +54,10 @@
   .bob { animation: bob 1.4s ease-in-out infinite; }
   .bob .eyes { animation: blink 4s infinite; }
   .bubble { transform-box: fill-box; transform-origin: center; animation: pop 150ms ease-out; }
-  .z { animation: z 2.4s ease-out infinite; }
   @keyframes fade { from { opacity: 0; } }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
   @keyframes bob { 50% { transform: translateY(-1.5px); } }
   @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
-  @keyframes z { from { opacity: 1; transform: translate(0, 2px); } to { opacity: 0; transform: translate(2px, -3px); } }
   @media (prefers-reduced-motion: reduce) {
     svg, svg * { animation: none !important; transition: none !important; }
   }

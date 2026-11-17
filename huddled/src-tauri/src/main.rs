@@ -76,10 +76,19 @@ fn play(app: &AppHandle, attention: bool) {
             "paplay" => { c.arg(format!("--volume={}", (cfg.sound_volume * 65536.0) as u32)); }
             _ => { c.arg("-f"); }
         }
-        if c.arg(&f).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok() {
+        if let Ok(mut child) = c.arg(&f).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+            thread::spawn(move || drop(child.wait())); // reap: no <defunct> children
             return;
         }
     }
+}
+
+/// Show or hide the widget and tell the UI, which freezes its animations while hidden.
+fn set_shown(app: &AppHandle, on: bool) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = if on { w.show() } else { w.hide() };
+    }
+    let _ = app.emit("shown", on);
 }
 
 /// Needs attention (waiting or a pending dialog) or just finished.
@@ -226,7 +235,7 @@ fn main() {
             // Closing the widget hides it; the tray brings it back.
             if let WindowEvent::CloseRequested { api, .. } = e {
                 api.prevent_close();
-                let _ = w.hide();
+                set_shown(w.app_handle(), false);
             }
         })
         .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute, get_theme])
@@ -242,7 +251,7 @@ fn main() {
             let mut tray = TrayIconBuilder::new().menu(&Menu::with_items(app, &[&toggle, &mute, &quit])?).on_menu_event(|app, e| match e.id.as_ref() {
                 "toggle" => {
                     if let Some(w) = app.get_webview_window("main") {
-                        let _ = if w.is_visible().unwrap_or(false) { w.hide() } else { w.show() };
+                        set_shown(app, !w.is_visible().unwrap_or(false));
                     }
                 }
                 "mute" => {

@@ -12,7 +12,7 @@
   const kind = (t: string) => (/\b(run|test|build|render|install|deploy|export|compile|lint|upload|start)/i.test(t) ? "$" : /\b(write|edit|add|fix|update|create|implement|change|rename|refactor|polish)/i.test(t) ? "✎" : "▤");
 </script>
 
-<div class="detail" in:fly={{ x: 24, duration: 150, easing: cubicOut }}>
+<div class="detail" class:live={s.state === "working" || s.state === "waiting"} in:fly={{ x: 24, duration: 150, easing: cubicOut }}>
   <div class="top">
     <Mascot id={s.id} state={s.state} asking={!!s.pending?.questions} />
     <div class="body">
@@ -60,7 +60,8 @@
     font-size: 11px; font-weight: 700; color: #111; transition: background 150ms ease-out, border-color 150ms ease-out;
   }
   .completed .st { background: var(--lime); border-color: var(--lime); }
-  .in_progress .st { border-color: #3a3a3a; border-top-color: var(--lime); animation: spin 800ms linear infinite; }
+  .in_progress .st { border-color: #3a3a3a; border-top-color: var(--lime); }
+  .live .in_progress .st { animation: spin 800ms linear infinite; }
   .kind { color: var(--muted); width: 14px; text-align: center; flex: none; }
   .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .completed .txt { color: var(--muted); }

@@ -24,6 +24,7 @@ make test    # cargo tests, install-hooks round trip, svelte-check, vite build
 ```sh
 target/release/huddled &        # the widget
 target/release/huddle-sim       # 4 fake sessions with progressing todos
+scripts/perf-idle               # 10 s idle CPU, RSS and defunct count of the running huddled (--pid N for a dev build)
 ```
 
 ## Install

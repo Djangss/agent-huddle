@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Idle cost of the running huddled: 10 s CPU of it + its children, RSS, defunct children.
+# Usage: scripts/perf-idle [--pid PID] [SECONDS]
+set -eu
+export LC_ALL=C
+[ "${1:-}" = --pid ] && { pid=$2; shift 2; } || pid=$(systemctl --user show -p MainPID --value huddled)
+secs=${1:-10}
+[ "${pid:-0}" -gt 0 ] && [ -d /proc/$pid ] || { echo "huddled not running" >&2; exit 1; }
+tree() { pgrep -P "$1" | while read -r c; do echo "$c"; tree "$c"; done; }
+pids() { echo "$pid"; tree "$pid"; }
+# utime+stime ticks; comm may hold spaces, so cut after the last ')'.
+ticks() { for p in $(pids); do sed 's/.*) //' /proc/$p/stat 2>/dev/null | awk '{print '"$p"', $12+$13}'; done; }
+a=$(ticks); sleep "$secs"; b=$(ticks)
+hz=$(getconf CLK_TCK)
+for p in $(pids); do
+  [ -d /proc/$p ] || continue
+  t0=$(echo "$a" | awk -v p=$p '$1==p{print $2}'); t1=$(echo "$b" | awk -v p=$p '$1==p{print $2}')
+  printf '%-7s %-18s cpu %5.2f%%  rss %4d MB\n' "$p" "$(cat /proc/$p/comm)" \
+    "$(awk -v a="${t0:-0}" -v b="${t1:-0}" -v hz=$hz -v s=$secs 'BEGIN{print (b-a)*100/hz/s}')" \
+    "$(awk '/VmRSS/{printf "%d", $2/1024}' /proc/$p/status)"
+done
+echo "total cpu $(paste <(echo "$a") <(echo "$b") | awk -v hz=$hz -v s=$secs '{d+=$4-$2} END{printf "%.2f", d*100/hz/s}')% over ${secs}s"
+echo "defunct children: $(pgrep -P "$pid" | xargs -r -I{} sh -c 'grep -l "^State:.Z" /proc/{}/status 2>/dev/null' | wc -l)"

@@ -19,6 +19,10 @@
     }
     invoke("answer", { id, choice });
   }
+  // Looping animations repaint a transparent window forever: freeze them whenever nobody can see them.
+  let shown = $state(true);
+  let docVisible = $state(document.visibilityState === "visible");
+  $effect(() => void document.documentElement.classList.toggle("paused", collapsed || !shown || !docVisible));
   let muted = $state(false);
   let toast = $state("");
   function fail(e: unknown) {
@@ -36,11 +40,12 @@
       st.setProperty("--muted", t.muted);
     });
     invoke<boolean>("get_muted").then((m) => (muted = m));
-    const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload))];
+    const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload))];
     return () => un.forEach((p) => void p.then((f) => f()));
   });
 </script>
 
+<svelte:document onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window onkeydown={(e) => e.key === "Escape" && (sel = null)} />
 
 <div class="panel">
