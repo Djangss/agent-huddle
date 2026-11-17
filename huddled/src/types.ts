@@ -1,4 +1,4 @@
-export type State = "working" | "waiting" | "done" | "idle" | "ended";
+export type State = "working" | "waiting" | "done" | "idle" | "ended" | "error";
 export interface Todo {
   content: string;
   status: "pending" | "in_progress" | "completed";

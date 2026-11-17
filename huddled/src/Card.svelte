@@ -24,7 +24,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="card" class:attn={s.state === "waiting" || !!s.pending} onclick={open}>
-  <Mascot id={s.id} state={s.state} />
+  <Mascot id={s.id} state={s.state} asking={!!s.pending?.questions} />
   <div class="body">
     <div class="name">{title}</div>
     <div class="sub" class:lime={s.state === "waiting" || !!s.pending || flash?.endsWith("✓")}>{flash ?? s.subtitle}</div>

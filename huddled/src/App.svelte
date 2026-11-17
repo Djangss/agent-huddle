@@ -28,6 +28,13 @@
 
   onMount(() => {
     invoke<Session[]>("get_sessions").then((s) => (sessions = s));
+    invoke<Record<string, string>>("get_theme").then((t) => {
+      const st = document.documentElement.style;
+      st.setProperty("--bg", t.bg);
+      st.setProperty("--card", t.card);
+      st.setProperty("--lime", t.accent);
+      st.setProperty("--muted", t.muted);
+    });
     invoke<boolean>("get_muted").then((m) => (muted = m));
     const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload))];
     return () => un.forEach((p) => void p.then((f) => f()));

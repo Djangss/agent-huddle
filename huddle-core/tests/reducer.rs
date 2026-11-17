@@ -182,3 +182,36 @@ fn clear_pending_resolves_question() {
     clear_pending(&mut v, "s1");
     assert!(v[0].pending.is_none() && v[0].state == State::Working);
 }
+
+fn ev(name: &str, extra: Value) -> Value {
+    let mut v = serde_json::json!({"session_id": "e1", "event": name, "cwd": "/x/proj"});
+    v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    v
+}
+
+#[test]
+fn task_names_drop_filler_and_stay_short() {
+    for (prompt, want) in [
+        ("Can you please fix the login bug in auth", "fix login bug"),
+        ("I want you to add a dark mode", "add dark mode"),
+        ("could you refactor parser", "refactor parser"),
+        ("Fix bugs", "Fix bugs"),
+    ] {
+        let mut v = vec![];
+        apply(&mut v, &ev("UserPromptSubmit", serde_json::json!({"prompt": prompt})), 1);
+        assert_eq!(v[0].task.as_deref(), Some(want), "{prompt}");
+    }
+}
+
+#[test]
+fn stop_failure_is_error_until_next_activity() {
+    let mut v = vec![];
+    apply(&mut v, &ev("UserPromptSubmit", serde_json::json!({"prompt": "go"})), 1);
+    apply(&mut v, &ev("StopFailure", serde_json::json!({"error": "rate_limit"})), 2);
+    assert_eq!((v[0].state, v[0].subtitle.as_str()), (State::Error, "Error"));
+    apply(&mut v, &ev("UserPromptSubmit", serde_json::json!({"prompt": "retry"})), 3);
+    assert_eq!(v[0].state, State::Working);
+    // subagent failures do not flip the parent
+    apply(&mut v, &ev("StopFailure", serde_json::json!({"agent_id": "a"})), 4);
+    assert_eq!(v[0].state, State::Working);
+}

@@ -41,14 +41,32 @@ Checked against the Claude Code hooks docs (installed version 2.1.326). Every ev
 - `UserPromptSubmit`: `prompt` (first one names the task; `/rename X` overrides).
 - `PreToolUse`: `tool_name`, `tool_input` (last-tool subtitle). `PostToolUse` with `tool_name == "TodoWrite"`: `tool_input.todos[]` = `{content, status, activeForm}`.
 - `Notification`: `notification_type` (`idle_prompt` -> idle, others -> waiting). `Stop` -> done. `SessionEnd` -> ended.
+- `StopFailure` (turn ended on an API error: rate limit, auth, billing...; present in 2.1.326) -> error: x-eyes mascot, subtitle "Error", plays the attention sound. The next prompt or tool event clears it. `make install` registers this hook; re-run it after upgrading.
 - `PostToolUse` `tool_response` feeds the detail view's Terminal tail: text taken from `stdout`, `stderr`, `content`, `text`, `file.content`, `filenames` (Bash, Grep, Read, Glob) or a plain string / content-block array; Write/Edit carry no text. The Bash shape is not in the docs, only `tool_response` as tool-specific. Last 5 non-empty lines kept per session, 200 chars each; `huddle-hook` keeps only the last 8KB of any string in `tool_input`/`tool_response`.
 - Events with `agent_id` (subagents) do not change the parent's state.
 
-**`PermissionRequest` exists** in this version (alongside `PermissionDenied`, `Elicitation`, and ~25 other events). Phase 3 hooks it (`timeout` 130 in settings.json). Input: `tool_name`, `tool_input` (no `tool_use_id`), optional `permission_suggestions`. `huddle-hook PermissionRequest` sends the event plus a `request_id`, blocks for one reply line (`allow` / `deny` / `terminal`, up to `HUDDLE_PERMISSION_TIMEOUT` seconds, default 120), and prints `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` (deny adds `message`). Anything else (terminal, timeout, EOF, no daemon) prints nothing so the terminal prompt appears. Any later non-subagent event from the session, except `Notification`, means it was answered elsewhere and clears the card. Do not run `huddle-sim` against the real socket: it raises a fake request every 10s and a fake question every 13s.
+**`PermissionRequest` exists** in this version (alongside `PermissionDenied`, `Elicitation`, and ~25 other events). Phase 3 hooks it (`timeout` 130 in settings.json). Input: `tool_name`, `tool_input` (no `tool_use_id`), optional `permission_suggestions`. `huddle-hook PermissionRequest` sends the event plus a `request_id`, blocks for one reply line (`allow` / `deny` / `terminal`, up to `permission_timeout_secs`, default 120, or `HUDDLE_PERMISSION_TIMEOUT` which overrides the config), and prints `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` (deny adds `message`). Anything else (terminal, timeout, EOF, no daemon) prints nothing so the terminal prompt appears. Any later non-subagent event from the session, except `Notification`, means it was answered elsewhere and clears the card. Do not run `huddle-sim` against the real socket: it raises a fake request every 10s and a fake question every 13s.
 
 **Answering `AskUserQuestion`** (verified with real Claude Code 2.1.326, interactive session in tmux; `claude -p` does not offer the tool at all). Mechanism used: `PreToolUse` hook returning `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"questions":[...unchanged...],"answers":{"<question text>":"<label>"}}}}`. This is the documented route, and Claude receives a normal answer (terminal shows "Answered Claude's questions: Pick a color? -> Blue", the model replied "Blue", `PostToolUse` carried the `answers`). Multi-select labels are comma-joined (`"Apple,Pear"`), two questions in one call work. It beats Fallback A (deny + reason: Claude sees an error, not an answer) and B (`tmux send-keys`: fragile, tmux only), so neither is implemented. `huddle-hook PreToolUse` blocks only when `tool_name` is `AskUserQuestion` (same reply line and `HUDDLE_PERMISSION_TIMEOUT` as permissions; the widget replies `{"answers":{...}}`; the installer therefore gives `PreToolUse` the 130s timeout, other tools return at once). "Type in terminal", timeout, EOF or a malformed reply print nothing and the normal terminal question appears. Gotcha: in that case Claude Code then fires `PermissionRequest` with `tool_name` `AskUserQuestion`; the hook does not block on it and the reducer ignores it, so the question card stays and no bogus permission card appears. Free-text "Other" answers are not supported from the widget (use Type in terminal).
 
 `tests/fixtures/session.ndjson` is a hand-built sequence in the documented schema plus the fields `huddle-hook` adds (`event`, `tmux_pane`, `term_program`, `ppid`); it was not recorded from a live session.
+
+## Config
+
+Optional `~/.config/agent-huddle/config.toml` (`$XDG_CONFIG_HOME` honoured), read by `huddled` at start (restart to apply) and by `huddle-hook` on each blocking event. Example: `docs/config.example.toml`. Missing file: defaults. A bad line is ignored (default kept) with a warning on huddled's stderr; the hook stays fail-open whatever the file contains.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `permission_timeout_secs` | 120 | Wait for Allow/Deny before falling back to the terminal prompt. Capped at 125 (Claude Code's hook timeout is 130). |
+| `question_timeout_secs` | 30 | Same for `AskUserQuestion`. |
+| `permission_tools` | `[]` | Tool names that raise permission cards; others get the terminal prompt at once, nothing is sent. Empty = all. One-line array. |
+| `sound` | `true` | Attention/done sounds. The tray Mute toggle (state-dir `muted` file) still applies. |
+| `sound_attention`, `sound_done` | freedesktop `message-new-instant` / `complete` | Path to a sound file, played with `pw-play`, `paplay` or `canberra-gtk-play`. |
+| `[theme]` `bg` `card` `accent` `muted` | `#1a1a1a` `#242424` `#d4f53c` `#8a8a8a` | Hex colours (`#rgb`, `#rrggbb`, with alpha too). Applied as CSS variables at startup. |
+
+The parser reads only this TOML subset (strings, numbers, booleans, one-line string arrays, `[theme]`).
+
+Fonts: Inter and JetBrains Mono are bundled (`huddled/src/assets/fonts`, SIL OFL licences alongside). Mascot animations stop under `prefers-reduced-motion`.
 
 ## Limits
 

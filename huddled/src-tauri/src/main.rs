@@ -1,4 +1,5 @@
 use huddle_core::act::{self, Target};
+use huddle_core::config::{self, Config};
 use huddle_core::{apply, clear_pending, end_session, holds, prune, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -55,12 +56,19 @@ fn toggle_mute(app: AppHandle, m: tauri::State<Muted>) {
     set_mute(&app, !m.0.load(Ordering::Relaxed));
 }
 
-/// Play a freedesktop theme sound through whichever player exists. Fire and forget.
-fn play(app: &AppHandle, name: &str) {
-    if app.state::<Muted>().0.load(Ordering::Relaxed) {
+#[tauri::command]
+fn get_theme(c: tauri::State<Config>) -> config::Theme {
+    c.theme.clone()
+}
+
+/// Play the configured file, or a freedesktop theme sound, through whichever player exists. Fire and forget.
+fn play(app: &AppHandle, attention: bool) {
+    let cfg = app.state::<Config>();
+    if !cfg.sound || app.state::<Muted>().0.load(Ordering::Relaxed) {
         return;
     }
-    let f = format!("/usr/share/sounds/freedesktop/stereo/{name}.oga");
+    let custom = if attention { &cfg.sound_attention } else { &cfg.sound_done };
+    let f = custom.clone().unwrap_or_else(|| format!("/usr/share/sounds/freedesktop/stereo/{}.oga", if attention { "message-new-instant" } else { "complete" }));
     for player in ["pw-play", "paplay", "canberra-gtk-play"] {
         let mut c = Command::new(player);
         if player == "canberra-gtk-play" { c.arg("-f"); }
@@ -72,7 +80,7 @@ fn play(app: &AppHandle, name: &str) {
 
 /// Needs attention (waiting or a pending dialog) or just finished.
 fn mark(s: &Session) -> (bool, bool) {
-    (s.state == State::Waiting || s.pending.is_some(), s.state == State::Done)
+    (matches!(s.state, State::Waiting | State::Error) || s.pending.is_some(), s.state == State::Done)
 }
 
 fn persist_and_emit(app: &AppHandle, sessions: &[Session]) {
@@ -165,9 +173,9 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, listener: UnixListene
                 persist_and_emit(&app, &s);
                 drop(s);
                 if after.0 && !before.0 {
-                    play(&app, "message-new-instant");
+                    play(&app, true);
                 } else if after.1 && !before.1 {
-                    play(&app, "complete");
+                    play(&app, false);
                 }
             }
             // Hook gave up (timeout) or died: the card must not keep offering buttons.
@@ -199,11 +207,16 @@ fn main() {
     prune(&mut loaded, now());
     let shared: Shared = Arc::new(Mutex::new(loaded));
     let waiting: Waiting = Arc::default();
+    let (cfg, warnings) = config::load();
+    for w in warnings {
+        eprintln!("huddled: {w}");
+    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(shared.clone())
         .manage(waiting.clone())
+        .manage(cfg)
         .manage(Muted(AtomicBool::new(mute_file().exists())))
         .on_window_event(|w, e| {
             // Closing the widget hides it; the tray brings it back.
@@ -212,7 +225,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute])
+        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute, get_theme])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

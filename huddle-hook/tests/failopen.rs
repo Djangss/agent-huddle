@@ -239,3 +239,82 @@ fn only_questions_and_non_question_permissions_block() {
     let (out, t) = ask("q-perm", "PermissionRequest", ASK, Some("allow"), "5");
     assert!(out.is_empty() && t < Duration::from_millis(500), "{t:?}");
 }
+
+/// Run `event` with a config.toml (None = no file) and no env timeout override.
+/// The fake daemon replies `reply` if it gets a request; returns (stdout, elapsed, whether the daemon saw a request).
+fn with_cfg(name: &str, cfg: Option<&str>, event: &str, stdin: &str, reply: Option<&str>) -> (String, Duration, bool) {
+    let dir = rt(name);
+    let cdir = rt(&format!("{name}-cfg"));
+    if let Some(c) = cfg {
+        std::fs::create_dir_all(format!("{cdir}/agent-huddle")).unwrap();
+        std::fs::write(format!("{cdir}/agent-huddle/config.toml"), c).unwrap();
+    }
+    let l = UnixListener::bind(format!("{dir}/huddle.sock")).unwrap();
+    l.set_nonblocking(true).unwrap();
+    let t = Instant::now();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_huddle-hook"))
+        .arg(event)
+        .env("XDG_RUNTIME_DIR", &dir)
+        .env("XDG_CONFIG_HOME", &cdir)
+        .env_remove("HUDDLE_PERMISSION_TIMEOUT")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin_pipe = c.stdin.take().unwrap();
+    let _ = stdin_pipe.write_all(stdin.as_bytes());
+    drop(stdin_pipe);
+    let mut seen = false;
+    let mut conn = None;
+    while c.try_wait().unwrap().is_none() && t.elapsed() < Duration::from_secs(5) {
+        if let Ok((s, _)) = l.accept() {
+            seen = true;
+            let mut s2 = s.try_clone().unwrap();
+            BufReader::new(s).read_line(&mut String::new()).unwrap();
+            if let Some(r) = reply {
+                let _ = writeln!(s2, "{r}");
+            }
+            conn = Some(s2);
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(conn);
+    let out = c.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    (String::from_utf8(out.stdout).unwrap(), t.elapsed(), seen)
+}
+
+const BASH: &str = r#"{"session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"}}"#;
+
+#[test]
+fn permission_tools_excludes_other_tools_instantly() {
+    let cfg = Some("permission_tools = [\"Write\"]\n");
+    let (out, t, seen) = with_cfg("pt-skip", cfg, "PermissionRequest", BASH, Some("allow"));
+    assert!(out.is_empty() && !seen && t < Duration::from_millis(500), "{out} {seen} {t:?}");
+    let w = BASH.replace("Bash", "Write");
+    let (out, _, seen) = with_cfg("pt-hit", cfg, "PermissionRequest", &w, Some("allow"));
+    assert!(seen && out.contains("allow"), "{out}");
+    // empty list = every tool
+    let (out, _, seen) = with_cfg("pt-empty", Some("permission_tools = []\n"), "PermissionRequest", BASH, Some("allow"));
+    assert!(seen && out.contains("allow"));
+}
+
+#[test]
+fn config_timeouts_split_permission_and_question() {
+    let cfg = Some("permission_timeout_secs = 0.3\nquestion_timeout_secs = 0.6\n");
+    // daemon accepts but never replies: the hook must give up after its configured wait (shorter for permissions)
+    let (out, t, _) = with_cfg("to-perm", cfg, "PermissionRequest", BASH, None);
+    assert!(out.is_empty() && t > Duration::from_millis(250) && t < Duration::from_millis(550), "{t:?}");
+    let (out, t, _) = with_cfg("to-ask", cfg, "PreToolUse", ASK, None);
+    assert!(out.is_empty() && t > Duration::from_millis(550) && t < Duration::from_millis(1000), "{t:?}");
+}
+
+#[test]
+fn broken_or_missing_config_falls_back_and_stays_fail_open() {
+    for (n, c) in [("cfg-garbage", Some("\u{1}\u{2} = = [[[\nsound = banana\npermission_tools = nope\n")), ("cfg-missing", None), ("cfg-binary", Some("\u{0}\u{0}"))] {
+        let (out, t, seen) = with_cfg(n, c, "PermissionRequest", BASH, Some("allow"));
+        assert!(seen && out.contains("allow") && t < Duration::from_secs(2), "{n}: {out} {t:?}");
+        let (out, t, _) = with_cfg(&format!("{n}-stop"), c, "Stop", BASH, None);
+        assert!(out.is_empty() && t < Duration::from_millis(500));
+    }
+}

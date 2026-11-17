@@ -1327,6 +1327,7 @@ dependencies = [
 name = "huddle-hook"
 version = "0.1.0"
 dependencies = [
+ "huddle-core",
  "serde_json",
 ]
 

@@ -1,5 +1,6 @@
 //! Pure session-state reducer: hook event JSON in, session list out. No I/O.
 pub mod act;
+pub mod config;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -11,6 +12,7 @@ pub enum State {
     Done,
     Idle,
     Ended,
+    Error,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -77,9 +79,12 @@ fn base(p: &str) -> &str {
     p.rsplit('/').next().unwrap_or(p)
 }
 
-const STOP: [&str; 14] = ["the", "a", "an", "to", "of", "in", "on", "for", "and", "so", "my", "this", "that", "please"];
+const STOP: [&str; 29] = [
+    "the", "a", "an", "to", "of", "in", "on", "for", "and", "so", "my", "this", "that", "please", "can", "could", "would", "will", "you", "i", "we", "me",
+    "want", "need", "help", "just", "lets", "let's", "it",
+];
 
-/// First 3 words of a prompt, punctuation stripped.
+/// First 3 words of a prompt, punctuation and filler (articles, "can you", "please"...) dropped.
 fn task_name(prompt: &str) -> Option<String> {
     let w: Vec<&str> = prompt
         .split_whitespace()
@@ -144,6 +149,7 @@ impl Session {
             State::Done => "Done".into(),
             State::Idle => "Idle".into(),
             State::Ended => "Ended".into(),
+            State::Error => "Error".into(),
             State::Working => cur
                 .map(|t| t.active_form.clone())
                 .filter(|a| !a.is_empty())
@@ -240,6 +246,8 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             x.state = if s(ev, "notification_type") == Some("idle_prompt") { State::Idle } else { State::Waiting };
         }
         "Stop" => x.state = State::Done,
+        // Turn ended on an API error (rate limit, auth, billing...). Next prompt or tool event clears it.
+        "StopFailure" if !sub => x.state = State::Error,
         "SessionEnd" => {
             x.state = State::Ended;
             x.ended_at = Some(now);

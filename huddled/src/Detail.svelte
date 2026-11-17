@@ -14,7 +14,7 @@
 
 <div class="detail" in:fly={{ x: 24, duration: 150, easing: cubicOut }}>
   <div class="top">
-    <Mascot id={s.id} state={s.state} />
+    <Mascot id={s.id} state={s.state} asking={!!s.pending?.questions} />
     <div class="body">
       <div class="name">{title}</div>
       <div class="sub" class:lime={!!s.pending || flash?.endsWith("✓")}>{flash ?? s.subtitle}</div>
@@ -66,7 +66,7 @@
   .completed .txt { color: var(--muted); }
   .term { background: #111; border-radius: 8px; padding: 8px 10px; }
   .label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
-  pre { margin: 0; font: 11.5px/1.4 ui-monospace, monospace; user-select: text; }
+  pre { margin: 0; font: 11.5px/1.4 "JetBrains Mono", ui-monospace, monospace; user-select: text; }
   pre div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
