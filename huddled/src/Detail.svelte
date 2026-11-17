@@ -2,8 +2,9 @@
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import Mascot from "./Mascot.svelte";
+  import Perm from "./Perm.svelte";
   import type { Session } from "./types";
-  let { s }: { s: Session } = $props();
+  let { s, answer, flash }: { s: Session; answer: (id: string, choice: string) => void; flash?: string } = $props();
   const title = $derived(s.task ? `${s.dir} · ${s.task}` : s.dir);
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
   // Kind guessed from the todo text: terminal, edit, else file.
@@ -15,7 +16,8 @@
     <Mascot id={s.id} state={s.state} />
     <div class="body">
       <div class="name">{title}</div>
-      <div class="sub">{s.subtitle}</div>
+      <div class="sub" class:lime={!!s.pending || flash === "Allowed ✓"}>{flash ?? s.subtitle}</div>
+      <Perm {s} {answer} />
       {#if s.total}
         <div class="prog"><span class="n">{s.done}/{s.total}</span> {s.progress_label}</div>
         <div class="bar"><div class="fill" style:width="{pct}%"></div></div>
@@ -44,6 +46,7 @@
   .name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub, .prog { color: var(--muted); margin-top: 2px; }
   .prog { margin-top: 8px; font-size: 12px; }
+  .sub.lime { color: var(--lime); }
   .n { color: var(--lime); font-weight: 600; }
   .bar { height: 3px; background: #3a3a3a; border-radius: 2px; margin-top: 5px; overflow: hidden; }
   .fill { height: 100%; background: var(--lime); transition: width 400ms ease-out; }

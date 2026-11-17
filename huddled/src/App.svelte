@@ -11,6 +11,14 @@
   let collapsed = $state(false);
   let sel = $state<string | null>(null);
   const cur = $derived(sessions.find((x) => x.id === sel));
+  let flash = $state<Record<string, string>>({});
+  function answer(id: string, choice: string) {
+    if (choice !== "terminal") {
+      flash[id] = choice === "allow" ? "Allowed ✓" : "Denied";
+      setTimeout(() => delete flash[id], 2000);
+    }
+    invoke("answer", { id, choice });
+  }
   let muted = $state(false); // phase 1: visual only
 
   onMount(() => {
@@ -37,11 +45,11 @@
     <button title="Close" onclick={() => getCurrentWindow().close()}>✕</button>
   </header>
   {#if !collapsed && cur}
-    <Detail s={cur} />
+    <Detail s={cur} {answer} flash={flash[cur.id]} />
   {:else if !collapsed}
     <div class="list">
       {#each sessions as s (s.id)}
-        <Card {s} open={() => (sel = s.id)} />
+        <Card {s} {answer} flash={flash[s.id]} open={() => (sel = s.id)} />
       {:else}
         <div class="empty">No Claude Code sessions</div>
       {/each}

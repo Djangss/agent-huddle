@@ -20,6 +20,13 @@ pub struct Todo {
     pub active_form: String,
 }
 
+/// Permission dialog waiting on the widget's answer (PermissionRequest hook).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Pending {
+    pub tool: String,
+    pub detail: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Session {
     pub id: String,
@@ -37,6 +44,9 @@ pub struct Session {
     pub done: usize,
     pub total: usize,
     pub state: State,
+    /// Never loaded from disk: the hook connection it belongs to dies with the daemon.
+    #[serde(default, skip_deserializing)]
+    pub pending: Option<Pending>,
     pub tmux_pane: Option<String>,
     pub term_program: Option<String>,
     pub ppid: Option<u64>,
@@ -110,7 +120,7 @@ impl Session {
         Session {
             id: id.into(), cwd: String::new(), dir: String::new(), task: None, renamed: false,
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
-            done: 0, total: 0, state: State::Idle, tmux_pane: None, term_program: None, ppid: None,
+            done: 0, total: 0, state: State::Idle, pending: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
     }
@@ -124,6 +134,7 @@ impl Session {
             .or(self.todos.last())
             .map_or(String::new(), |t| t.content.clone());
         self.subtitle = match self.state {
+            _ if self.pending.is_some() => "needs permission".into(),
             State::Waiting => "Needs attention".into(),
             State::Done => "Done".into(),
             State::Idle => "Idle".into(),
@@ -155,7 +166,17 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     x.term_program = s(ev, "term_program").map(Into::into).or(x.term_program.take());
     x.ppid = ev.get("ppid").and_then(Value::as_u64).or(x.ppid);
     let sub = ev.get("agent_id").is_some(); // subagent events must not flip the parent's state
+    // Any other event means the dialog was answered elsewhere. Notification (permission_prompt) fires while it is still open.
+    if !sub && name != "PermissionRequest" && name != "Notification" {
+        x.pending = None;
+    }
     match name {
+        "PermissionRequest" => {
+            let input = ev.get("tool_input").unwrap_or(&Value::Null);
+            let detail = ["command", "file_path", "pattern", "url"].iter().find_map(|k| s(input, k)).map_or_else(|| short(&input.to_string(), 200), |d| short(d, 200));
+            x.pending = Some(Pending { tool: s(ev, "tool_name").unwrap_or("tool").into(), detail });
+            x.state = State::Waiting;
+        }
         "SessionStart" => {
             x.state = State::Idle;
             x.ended_at = None;
@@ -203,6 +224,15 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         _ => {}
     }
     x.derive();
+}
+
+/// The widget (or a dead hook) resolved the pending request.
+pub fn clear_pending(sessions: &mut [Session], id: &str) {
+    if let Some(x) = sessions.iter_mut().find(|x| x.id == id && x.pending.is_some()) {
+        x.pending = None;
+        x.state = State::Working;
+        x.derive();
+    }
 }
 
 /// Drop sessions ended >10 min ago or silent for 12h.

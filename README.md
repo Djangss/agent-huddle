@@ -1,6 +1,6 @@
 # Agent Huddle
 
-Always-on-top Linux widget that shows every running Claude Code session as a card: task, current activity, todo progress. Phase 1 is read-only (see `docs/SPEC.md`).
+Always-on-top Linux widget that shows every running Claude Code session as a card: task, current activity, todo progress. Phase 3 adds Allow / Deny / In terminal for permission prompts (see `docs/SPEC.md`).
 
 ```
 Claude Code hooks -> huddle-hook -> $XDG_RUNTIME_DIR/huddle.sock -> huddled (state + Tauri UI)
@@ -44,10 +44,10 @@ Checked against the Claude Code hooks docs (installed version 2.1.326). Every ev
 - `PostToolUse` `tool_response` feeds the detail view's Terminal tail: text taken from `stdout`, `stderr`, `content`, `text`, `file.content`, `filenames` (Bash, Grep, Read, Glob) or a plain string / content-block array; Write/Edit carry no text. The Bash shape is not in the docs, only `tool_response` as tool-specific. Last 5 non-empty lines kept per session, 200 chars each; `huddle-hook` keeps only the last 8KB of any string in `tool_input`/`tool_response`.
 - Events with `agent_id` (subagents) do not change the parent's state.
 
-**`PermissionRequest` exists** in this version (alongside `PermissionDenied`, `Elicitation`, and ~25 other events). Phase 1 does not hook it; phase 3 can.
+**`PermissionRequest` exists** in this version (alongside `PermissionDenied`, `Elicitation`, and ~25 other events). Phase 3 hooks it (`timeout` 130 in settings.json). Input: `tool_name`, `tool_input` (no `tool_use_id`), optional `permission_suggestions`. `huddle-hook PermissionRequest` sends the event plus a `request_id`, blocks for one reply line (`allow` / `deny` / `terminal`, up to `HUDDLE_PERMISSION_TIMEOUT` seconds, default 120), and prints `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` (deny adds `message`). Anything else (terminal, timeout, EOF, no daemon) prints nothing so the terminal prompt appears. Any later non-subagent event from the session, except `Notification`, means it was answered elsewhere and clears the card. Do not run `huddle-sim` against the real socket: it raises a fake request every 10s.
 
 `tests/fixtures/session.ndjson` is a hand-built sequence in the documented schema plus the fields `huddle-hook` adds (`event`, `tmux_pane`, `term_program`, `ppid`); it was not recorded from a live session.
 
 ## Limits
 
-Crashed sessions (no `SessionEnd`) are pruned after 12h of silence; ended ones after 10 min. Mute, collapse-persist, jump and close buttons are inert in phase 1.
+Crashed sessions (no `SessionEnd`) are pruned after 12h of silence; ended ones after 10 min. Mute, collapse-persist, jump and close buttons are inert.

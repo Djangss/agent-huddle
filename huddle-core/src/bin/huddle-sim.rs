@@ -1,6 +1,10 @@
 //! Fakes 4 Claude Code sessions by writing hook events to the huddle socket.
 use serde_json::{json, Value};
-use std::{env, io::Write, os::unix::net::UnixStream, thread::sleep, time::Duration};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::{env, io::{BufRead, BufReader, Write}, os::unix::net::UnixStream, thread, thread::sleep, time::Duration};
+
+// Any other event from sim-0 would supersede its open permission request, so the main loop pauses it.
+static ASKING: AtomicBool = AtomicBool::new(false);
 
 // (dir name, task from first prompt or empty, todos as (content, activeForm))
 type Todos = &'static [(&'static str, &'static str)];
@@ -12,17 +16,39 @@ const SESSIONS: [(&str, &str, Todos); 4] = [
 ];
 const TOOLS: [(&str, &str, &str); 3] = [("Bash", "command", "python render.py"), ("Read", "file_path", "/x/style-sheet.md"), ("Edit", "file_path", "/x/main.ts")];
 
-fn send(ev: &str, k: usize, extra: Value) {
+fn msg(ev: &str, k: usize, extra: Value) -> Value {
     let mut m = json!({
         "session_id": format!("sim-{k}"), "event": ev, "hook_event_name": ev,
         "cwd": format!("/home/sim/{}", SESSIONS[k].0), "tmux_pane": format!("%{k}"), "ppid": 1,
     });
     m.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-    let sock = format!("{}/huddle.sock", env::var("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR"));
-    match UnixStream::connect(&sock).and_then(|mut s| writeln!(s, "{m}")) {
+    m
+}
+
+fn sock() -> String {
+    format!("{}/huddle.sock", env::var("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR"))
+}
+
+fn send(ev: &str, k: usize, extra: Value) {
+    let m = msg(ev, k, extra);
+    match UnixStream::connect(sock()).and_then(|mut s| writeln!(s, "{m}")) {
         Ok(()) => {}
-        Err(e) => eprintln!("{sock}: {e} (is huddled running?)"),
+        Err(e) => eprintln!("{}: {e} (is huddled running?)", sock()),
     }
+}
+
+/// Behaves like `huddle-hook PermissionRequest`: sends the event, then blocks for the widget's reply line.
+fn ask_permission() {
+    let ev = msg("PermissionRequest", 0, json!({"tool_name": "Bash", "tool_input": {"command": "npx hyperframes render . -o out.mp4"}, "request_id": "sim"}));
+    ASKING.store(true, Relaxed);
+    let reply = UnixStream::connect(sock()).and_then(|mut s| {
+        writeln!(s, "{ev}")?;
+        let mut r = String::new();
+        BufReader::new(s).read_line(&mut r)?;
+        Ok(r)
+    });
+    ASKING.store(false, Relaxed);
+    eprintln!("permission reply: {}", reply.map_or_else(|e| e.to_string(), |r| r.trim().to_string()));
 }
 
 fn todos(k: usize, done: usize) -> Value {
@@ -41,8 +67,16 @@ fn main() {
         send("PostToolUse", k, json!({"tool_name": "TodoWrite", "tool_input": {"todos": todos(k, 0)}}));
     }
     eprintln!("huddle-sim running, ctrl-c to stop");
+    thread::spawn(|| loop {
+        sleep(Duration::from_secs(10));
+        ask_permission();
+    });
     for tick in 0usize.. {
         let k = tick % 4;
+        if k == 0 && ASKING.load(Relaxed) {
+            sleep(Duration::from_millis(1800));
+            continue;
+        }
         let n = SESSIONS[k].2.len();
         let (tool, key, val) = TOOLS[tick % 3];
         send("PreToolUse", k, json!({"tool_name": tool, "tool_input": {key: val}}));

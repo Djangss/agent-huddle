@@ -7,7 +7,9 @@ Only entries whose command contains "huddle-hook" are ever added or removed.
 import json, os, sys
 
 EVENTS = ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse",
-          "Notification", "Stop", "SubagentStop"]
+          "Notification", "Stop", "SubagentStop", "PermissionRequest"]
+# The hook blocks up to HUDDLE_PERMISSION_TIMEOUT (120s); Claude Code must wait longer.
+TIMEOUT = {"PermissionRequest": 130}
 MARK = "huddle-hook"
 
 def ours(h):
@@ -21,7 +23,7 @@ def main(mode, path, binary):
         groups = hooks.get(ev, [])
         if mode == "install":
             if not any(ours(h) for g in groups for h in g.get("hooks", [])):
-                groups.append({"hooks": [{"type": "command", "command": f"{binary} {ev}", "timeout": 5}]})
+                groups.append({"hooks": [{"type": "command", "command": f"{binary} {ev}", "timeout": TIMEOUT.get(ev, 5)}]})
         else:
             for g in groups:
                 g["hooks"] = [h for h in g.get("hooks", []) if not ours(h)]

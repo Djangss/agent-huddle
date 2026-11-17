@@ -1,17 +1,19 @@
 <script lang="ts">
   import Mascot from "./Mascot.svelte";
+  import Perm from "./Perm.svelte";
   import type { Session } from "./types";
-  let { s, open }: { s: Session; open: () => void } = $props();
+  let { s, open, answer, flash }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; flash?: string } = $props();
   const title = $derived(s.task ? `${s.dir} · ${s.task}` : s.dir);
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="card" class:attn={s.state === "waiting"} onclick={open}>
+<div class="card" class:attn={s.state === "waiting" || !!s.pending} onclick={open}>
   <Mascot id={s.id} state={s.state} />
   <div class="body">
     <div class="name">{title}</div>
-    <div class="sub" class:lime={s.state === "waiting"}>{s.subtitle}</div>
+    <div class="sub" class:lime={s.state === "waiting" || !!s.pending || flash === "Allowed ✓"}>{flash ?? s.subtitle}</div>
+    <Perm {s} {answer} />
     {#if s.total}
       <div class="prog"><span class="n">{s.done}/{s.total}</span> {s.progress_label}</div>
       <div class="bar"><div class="fill" style:width="{pct}%"></div></div>

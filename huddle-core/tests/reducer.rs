@@ -113,3 +113,36 @@ fn string_and_block_array_responses() {
     apply(&mut v, &e, 0);
     assert_eq!(v[0].output, ["a", "b"]);
 }
+
+fn perm(name: &str, extra: Value) -> Value {
+    let mut v = serde_json::json!({"session_id": "s1", "event": name, "tool_name": "Bash", "tool_input": {"command": "rm -rf node_modules"}});
+    v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    v
+}
+
+#[test]
+fn permission_request_sets_pending_and_later_event_clears_it() {
+    let mut v = run(3);
+    let id = v[0].id.clone();
+    let mut e = perm("PermissionRequest", serde_json::json!({}));
+    e["session_id"] = id.clone().into();
+    apply(&mut v, &e, 2000);
+    let p = v[0].pending.clone().unwrap();
+    assert_eq!((p.tool.as_str(), p.detail.as_str(), v[0].subtitle.as_str()), ("Bash", "rm -rf node_modules", "needs permission"));
+    // Notification(permission_prompt) and subagent events do not answer it
+    apply(&mut v, &serde_json::json!({"session_id": id, "event": "Notification", "notification_type": "permission_prompt"}), 2001);
+    apply(&mut v, &serde_json::json!({"session_id": id, "event": "PostToolUse", "agent_id": "a", "tool_name": "Read"}), 2002);
+    assert!(v[0].pending.is_some());
+    apply(&mut v, &serde_json::json!({"session_id": id, "event": "PostToolUse", "tool_name": "Bash"}), 2003);
+    assert!(v[0].pending.is_none());
+    assert_eq!(v[0].state, State::Working);
+}
+
+#[test]
+fn clear_pending_and_file_detail() {
+    let mut v = vec![];
+    apply(&mut v, &perm("PermissionRequest", serde_json::json!({"tool_name": "Edit", "tool_input": {"file_path": "/a/b.rs"}})), 1);
+    assert_eq!(v[0].pending.as_ref().unwrap().detail, "/a/b.rs");
+    clear_pending(&mut v, "s1");
+    assert!(v[0].pending.is_none() && v[0].state == State::Working);
+}

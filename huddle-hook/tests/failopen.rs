@@ -77,3 +77,99 @@ fn big_tool_response_is_trimmed_to_tail() {
     let out = v["tool_response"]["stdout"].as_str().unwrap();
     assert!(out.len() <= 8192 && out.ends_with("END"));
 }
+
+/// Run `PermissionRequest` against a fake daemon that answers `reply` (None: hold the connection until the hook gives up).
+fn perm(name: &str, reply: Option<&str>, timeout: &str) -> (String, Duration) {
+    let dir = rt(name);
+    let l = UnixListener::bind(format!("{dir}/huddle.sock")).unwrap();
+    let reply = reply.map(String::from);
+    let d = std::thread::spawn(move || {
+        let (mut c, _) = l.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(c.try_clone().unwrap()).read_line(&mut line).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!((v["event"].as_str(), v["tool_name"].as_str()), (Some("PermissionRequest"), Some("Bash")));
+        assert!(v["request_id"].as_str().is_some());
+        if let Some(r) = reply {
+            writeln!(c, "{r}").unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(1500)); // keep the connection open
+    });
+    let t = Instant::now();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_huddle-hook"))
+        .arg("PermissionRequest")
+        .env("XDG_RUNTIME_DIR", &dir)
+        .env("HUDDLE_PERMISSION_TIMEOUT", timeout)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let _ = c.stdin.take().unwrap().write_all(br#"{"session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"}}"#);
+    let out = c.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let e = t.elapsed();
+    d.join().unwrap();
+    (String::from_utf8(out.stdout).unwrap(), e)
+}
+
+#[test]
+fn permission_allow() {
+    let (out, _) = perm("p-allow", Some("allow"), "5");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v, serde_json::json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}));
+}
+
+#[test]
+fn permission_deny_has_message() {
+    let (out, _) = perm("p-deny", Some("deny"), "5");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let d = &v["hookSpecificOutput"]["decision"];
+    assert_eq!((d["behavior"].as_str(), d["message"].as_str().is_some()), (Some("deny"), true));
+}
+
+#[test]
+fn permission_terminal_or_garbage_is_no_output() {
+    for (n, r) in [("p-term", "terminal"), ("p-junk", "{x")] {
+        assert_eq!(perm(n, Some(r), "5").0, "");
+    }
+}
+
+#[test]
+fn permission_timeout_is_no_output() {
+    let (out, t) = perm("p-timeout", None, "0.3");
+    assert_eq!(out, "");
+    assert!(t < Duration::from_millis(1400), "{t:?}");
+}
+
+#[test]
+fn permission_daemon_closes_connection() {
+    let dir = rt("p-eof");
+    let l = UnixListener::bind(format!("{dir}/huddle.sock")).unwrap();
+    std::thread::spawn(move || drop(l.accept())); // accept, drop: EOF
+    let t = Instant::now();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_huddle-hook"))
+        .arg("PermissionRequest")
+        .env("XDG_RUNTIME_DIR", &dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let _ = c.stdin.take().unwrap().write_all(br#"{"session_id":"s"}"#);
+    let out = c.wait_with_output().unwrap();
+    assert!(out.stdout.is_empty() && t.elapsed() < Duration::from_secs(2));
+}
+
+#[test]
+fn permission_no_daemon_exits_instantly() {
+    let t = Instant::now();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_huddle-hook"))
+        .arg("PermissionRequest")
+        .env("XDG_RUNTIME_DIR", rt("p-nodaemon"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let _ = c.stdin.take().unwrap().write_all(br#"{"session_id":"s"}"#);
+    let out = c.wait_with_output().unwrap();
+    assert!(out.status.success() && out.stdout.is_empty() && t.elapsed() < Duration::from_millis(500));
+}
