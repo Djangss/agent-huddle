@@ -75,7 +75,8 @@
   .new { display: flex; flex-direction: column; gap: 8px; padding: 0 8px; min-height: 0; overflow-y: auto; }
   input, textarea { background: var(--card); color: var(--text); border: 1px solid #3a3a3a; border-radius: 8px; padding: 6px 8px; font: inherit; resize: none; }
   input:focus, textarea:focus { outline: 0; border-color: var(--lime); }
-  .opts { display: flex; flex-direction: column; max-height: 170px; overflow-y: auto; scrollbar-width: thin; }
+  .opts { display: flex; flex-direction: column; flex: 1; min-height: 120px; max-height: 260px; overflow-y: auto; scrollbar-width: thin; }
+  .opts > * { flex-shrink: 0; } /* rows must not be squashed to 0 px when the list overflows */
   .opts button { text-align: left; background: none; border: 0; color: var(--muted); font: inherit; padding: 4px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .opts button:hover { color: var(--text); background: var(--card); }
   .opts button.sel { color: var(--lime); }
