@@ -1,4 +1,5 @@
 //! Pure session-state reducer: hook event JSON in, session list out. No I/O.
+pub mod act;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -263,4 +264,14 @@ pub fn prune(sessions: &mut Vec<Session>, now: u64) {
         Some(t) => now.saturating_sub(t) <= PRUNE_ENDED_SECS,
         None => now.saturating_sub(x.updated_at) <= PRUNE_STALE_SECS,
     });
+}
+
+/// Mark a session ended (closed from the widget; SessionEnd may never arrive).
+pub fn end_session(sessions: &mut [Session], id: &str, now: u64) {
+    if let Some(x) = sessions.iter_mut().find(|x| x.id == id) {
+        x.pending = None;
+        x.state = State::Ended;
+        x.ended_at = Some(now);
+        x.derive();
+    }
 }

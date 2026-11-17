@@ -1,11 +1,16 @@
-use huddle_core::{apply, clear_pending, holds, prune, Session};
+use huddle_core::act::{self, Target};
+use huddle_core::{apply, clear_pending, end_session, holds, prune, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
 use std::os::unix::{fs::PermissionsExt, net::{UnixListener, UnixStream}};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::{env, fs, path::PathBuf, thread, time::Duration};
-use tauri::{AppHandle, Emitter};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Listener, Manager, WindowEvent};
 
 type Shared = Arc<Mutex<Vec<Session>>>;
 /// Blocked PermissionRequest hooks: session id -> (request_id, connection awaiting one reply line).
@@ -18,6 +23,56 @@ fn now() -> u64 {
 fn state_file() -> PathBuf {
     let home = env::var("XDG_STATE_HOME").unwrap_or_else(|_| format!("{}/.local/state", env::var("HOME").unwrap_or_default()));
     PathBuf::from(home).join("agent-huddle/state.json")
+}
+
+fn mute_file() -> PathBuf {
+    state_file().with_file_name("muted")
+}
+
+/// Shared mute flag, persisted as the existence of a file in the state dir.
+struct Muted(AtomicBool);
+
+fn set_mute(app: &AppHandle, on: bool) {
+    app.state::<Muted>().0.store(on, Ordering::Relaxed);
+    if on {
+        if let Some(d) = mute_file().parent() {
+            let _ = fs::create_dir_all(d);
+        }
+        let _ = fs::write(mute_file(), "");
+    } else {
+        let _ = fs::remove_file(mute_file());
+    }
+    let _ = app.emit("muted", on);
+}
+
+#[tauri::command]
+fn get_muted(m: tauri::State<Muted>) -> bool {
+    m.0.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+fn toggle_mute(app: AppHandle, m: tauri::State<Muted>) {
+    set_mute(&app, !m.0.load(Ordering::Relaxed));
+}
+
+/// Play a freedesktop theme sound through whichever player exists. Fire and forget.
+fn play(app: &AppHandle, name: &str) {
+    if app.state::<Muted>().0.load(Ordering::Relaxed) {
+        return;
+    }
+    let f = format!("/usr/share/sounds/freedesktop/stereo/{name}.oga");
+    for player in ["pw-play", "paplay", "canberra-gtk-play"] {
+        let mut c = Command::new(player);
+        if player == "canberra-gtk-play" { c.arg("-f"); }
+        if c.arg(&f).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok() {
+            return;
+        }
+    }
+}
+
+/// Needs attention (waiting or a pending dialog) or just finished.
+fn mark(s: &Session) -> (bool, bool) {
+    (s.state == State::Waiting || s.pending.is_some(), s.state == State::Done)
 }
 
 fn persist_and_emit(app: &AppHandle, sessions: &[Session]) {
@@ -53,6 +108,32 @@ fn answer(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waiting>, id:
     persist_and_emit(&app, &s);
 }
 
+#[tauri::command]
+fn jump(s: tauri::State<Shared>, id: String) -> Result<(), String> {
+    let x = s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?;
+    match act::target(&x) {
+        Target::Tmux(p) => act::jump_tmux(&p),
+        Target::Vscode(cwd) => act::run(Command::new("code").args(["--reuse-window", &cwd])).map(drop),
+        Target::Unknown => Err("can't locate terminal".into()),
+    }
+}
+
+#[tauri::command]
+fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waiting>, id: String) -> Result<(), String> {
+    let x = s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?;
+    if let Some(p) = &x.tmux_pane {
+        act::tmux(&["kill-pane", "-t", p])?;
+    } else {
+        let pid = x.ppid.and_then(|p| act::claude_pid(p, act::parent_of, act::proc_comm)).ok_or("can't find claude process")?;
+        act::run(Command::new("kill").args(["-TERM", &pid.to_string()]))?;
+    }
+    drop_waiting(&w, &id);
+    let mut s = s.lock().unwrap();
+    end_session(&mut s, &id, now());
+    persist_and_emit(&app, &s);
+    Ok(())
+}
+
 fn serve(app: AppHandle, shared: Shared, waiting: Waiting, listener: UnixListener) {
     for conn in listener.incoming().flatten() {
         let (app, shared, waiting) = (app.clone(), shared.clone(), waiting.clone());
@@ -78,8 +159,16 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, listener: UnixListene
                     }
                 }
                 let mut s = shared.lock().unwrap();
+                let before = s.iter().find(|x| x.id == sid).map_or((false, false), mark);
                 apply(&mut s, &ev, now());
+                let after = s.iter().find(|x| x.id == sid).map_or((false, false), mark);
                 persist_and_emit(&app, &s);
+                drop(s);
+                if after.0 && !before.0 {
+                    play(&app, "message-new-instant");
+                } else if after.1 && !before.1 {
+                    play(&app, "complete");
+                }
             }
             // Hook gave up (timeout) or died: the card must not keep offering buttons.
             if let Some((sid, rid)) = mine {
@@ -115,9 +204,41 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(shared.clone())
         .manage(waiting.clone())
-        .invoke_handler(tauri::generate_handler![get_sessions, answer])
+        .manage(Muted(AtomicBool::new(mute_file().exists())))
+        .on_window_event(|w, e| {
+            // Closing the widget hides it; the tray brings it back.
+            if let WindowEvent::CloseRequested { api, .. } = e {
+                api.prevent_close();
+                let _ = w.hide();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute])
         .setup(move |app| {
             let h = app.handle().clone();
+            let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
+            let mute = CheckMenuItem::with_id(app, "mute", "Mute", true, app.state::<Muted>().0.load(Ordering::Relaxed), None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let mute2 = mute.clone();
+            let _ = app.listen("muted", move |e| {
+                let _ = mute2.set_checked(e.payload() == "true");
+            });
+            let mut tray = TrayIconBuilder::new().menu(&Menu::with_items(app, &[&toggle, &mute, &quit])?).on_menu_event(|app, e| match e.id.as_ref() {
+                "toggle" => {
+                    if let Some(w) = app.get_webview_window("main") {
+                        let _ = if w.is_visible().unwrap_or(false) { w.hide() } else { w.show() };
+                    }
+                }
+                "mute" => {
+                    let m = app.state::<Muted>();
+                    set_mute(app, !m.0.load(Ordering::Relaxed));
+                }
+                "quit" => app.exit(0),
+                _ => {}
+            });
+            if let Some(i) = app.default_window_icon() {
+                tray = tray.icon(i.clone());
+            }
+            tray.build(app)?;
             let (h2, s2) = (h.clone(), shared.clone());
             thread::spawn(move || serve(h2, s2, waiting, listener));
             thread::spawn(move || loop {

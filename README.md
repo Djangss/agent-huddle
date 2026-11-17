@@ -52,4 +52,4 @@ Checked against the Claude Code hooks docs (installed version 2.1.326). Every ev
 
 ## Limits
 
-Crashed sessions (no `SessionEnd`) are pruned after 12h of silence; ended ones after 10 min. Mute, collapse-persist, jump and close buttons are inert.
+Crashed sessions (no `SessionEnd`) are pruned after 12h of silence; ended ones after 10 min. Collapse state is not persisted.

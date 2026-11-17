@@ -1,11 +1,25 @@
 <script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
   import Mascot from "./Mascot.svelte";
   import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
   import type { Session } from "./types";
-  let { s, open, answer, flash }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; flash?: string } = $props();
+  let { s, open, answer, flash, fail }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string } = $props();
   const title = $derived(s.task ? `${s.dir} · ${s.task}` : s.dir);
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
+  let confirm = $state(false);
+  let timer: ReturnType<typeof setTimeout>;
+  function close(e: MouseEvent) {
+    e.stopPropagation();
+    if (!confirm) {
+      confirm = true;
+      timer = setTimeout(() => (confirm = false), 3000);
+      return;
+    }
+    clearTimeout(timer);
+    confirm = false;
+    invoke("close_session", { id: s.id }).catch(fail);
+  }
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -22,8 +36,8 @@
     {/if}
   </div>
   <div class="btns">
-    <button title="Jump to terminal" onclick={(e) => e.stopPropagation()}>↗</button>
-    <button title="Close session" onclick={(e) => e.stopPropagation()}>✕</button>
+    <button title="Jump to terminal" onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}>↗</button>
+    <button title="Close session" class:danger={confirm} onclick={close}>{confirm ? "Close" : "✕"}</button>
   </div>
 </div>
 
@@ -50,5 +64,6 @@
     transition: color 150ms ease-out, background 150ms ease-out;
   }
   .btns button:hover { color: var(--text); background: #333; }
+  .btns button.danger { color: #fff; background: #d33; }
   @keyframes slide { from { opacity: 0; transform: translateX(24px); } }
 </style>

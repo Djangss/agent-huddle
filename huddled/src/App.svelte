@@ -19,12 +19,18 @@
     }
     invoke("answer", { id, choice });
   }
-  let muted = $state(false); // phase 1: visual only
+  let muted = $state(false);
+  let toast = $state("");
+  function fail(e: unknown) {
+    toast = String(e);
+    setTimeout(() => (toast = ""), 3000);
+  }
 
   onMount(() => {
     invoke<Session[]>("get_sessions").then((s) => (sessions = s));
-    const un = listen<Session[]>("sessions", (e) => (sessions = e.payload));
-    return () => void un.then((f) => f());
+    invoke<boolean>("get_muted").then((m) => (muted = m));
+    const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload))];
+    return () => un.forEach((p) => void p.then((f) => f()));
   });
 </script>
 
@@ -40,7 +46,7 @@
     <span class="title" data-tauri-drag-region>Agent Huddle</span>
     <span class="count" data-tauri-drag-region>{sessions.length}</span>
     <span class="spacer" data-tauri-drag-region></span>
-    <button title="Mute" onclick={() => (muted = !muted)}>{muted ? "🔇" : "🔔"}</button>
+    <button title="Mute" onclick={() => invoke("toggle_mute")}>{muted ? "🔇" : "🔔"}</button>
     <button title="Collapse" onclick={() => (collapsed = !collapsed)}>{collapsed ? "⌄" : "⌃"}</button>
     <button title="Close" onclick={() => getCurrentWindow().close()}>✕</button>
   </header>
@@ -49,10 +55,11 @@
   {:else if !collapsed}
     <div class="list">
       {#each sessions as s (s.id)}
-        <Card {s} {answer} flash={flash[s.id]} open={() => (sel = s.id)} />
+        <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} />
       {:else}
         <div class="empty">No Claude Code sessions</div>
       {/each}
     </div>
   {/if}
+  {#if toast}<div class="toast">{toast}</div>{/if}
 </div>
