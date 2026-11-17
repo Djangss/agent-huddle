@@ -146,3 +146,39 @@ fn clear_pending_and_file_detail() {
     clear_pending(&mut v, "s1");
     assert!(v[0].pending.is_none() && v[0].state == State::Working);
 }
+
+fn ask_ev(name: &str) -> Value {
+    serde_json::json!({"session_id": "s1", "event": name, "tool_name": "AskUserQuestion", "tool_input": {"questions": [
+        {"question": "Pick?", "header": "HOOK", "multiSelect": false, "options": [{"label": "A"}, {"label": "B"}]}]}})
+}
+
+#[test]
+fn question_sets_pending_and_clears() {
+    let mut v = vec![];
+    apply(&mut v, &ask_ev("PreToolUse"), 1);
+    let p = v[0].pending.clone().unwrap();
+    assert_eq!((p.tool.as_str(), p.detail.as_str(), v[0].subtitle.as_str(), v[0].state), ("AskUserQuestion", "HOOK", "asks a question", State::Waiting));
+    assert_eq!(p.questions.unwrap()[0]["options"][1]["label"], "B");
+    // the PermissionRequest that follows a declined answer must neither replace nor clear the question
+    apply(&mut v, &ask_ev("PermissionRequest"), 2);
+    apply(&mut v, &serde_json::json!({"session_id": "s1", "event": "Notification", "notification_type": "permission_prompt"}), 3);
+    assert_eq!(v[0].pending.as_ref().unwrap().detail, "HOOK");
+    apply(&mut v, &ask_ev("PostToolUse"), 4);
+    assert!(v[0].pending.is_none() && v[0].state == State::Working);
+}
+
+#[test]
+fn holds_only_for_blocking_events() {
+    assert!(holds(&ask_ev("PreToolUse")));
+    assert!(!holds(&ask_ev("PermissionRequest")));
+    assert!(holds(&perm("PermissionRequest", serde_json::json!({}))));
+    assert!(!holds(&perm("PreToolUse", serde_json::json!({}))));
+}
+
+#[test]
+fn clear_pending_resolves_question() {
+    let mut v = vec![];
+    apply(&mut v, &ask_ev("PreToolUse"), 1);
+    clear_pending(&mut v, "s1");
+    assert!(v[0].pending.is_none() && v[0].state == State::Working);
+}

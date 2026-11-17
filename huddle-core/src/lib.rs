@@ -25,6 +25,9 @@ pub struct Todo {
 pub struct Pending {
     pub tool: String,
     pub detail: String,
+    /// AskUserQuestion's `questions` array, verbatim; None for permission requests.
+    #[serde(default)]
+    pub questions: Option<Value>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -134,6 +137,7 @@ impl Session {
             .or(self.todos.last())
             .map_or(String::new(), |t| t.content.clone());
         self.subtitle = match self.state {
+            _ if self.pending.as_ref().is_some_and(|p| p.questions.is_some()) => "asks a question".into(),
             _ if self.pending.is_some() => "needs permission".into(),
             State::Waiting => "Needs attention".into(),
             State::Done => "Done".into(),
@@ -145,6 +149,17 @@ impl Session {
                 .or(self.last_tool.clone())
                 .unwrap_or_else(|| "Working".into()),
         };
+    }
+}
+
+/// Events whose hook blocks for the widget's answer: a permission dialog, or AskUserQuestion at PreToolUse.
+/// (PermissionRequest for AskUserQuestion only means our answer was declined; the question stays pending.)
+pub fn holds(ev: &Value) -> bool {
+    let ask = s(ev, "tool_name") == Some("AskUserQuestion");
+    match s(ev, "event").or_else(|| s(ev, "hook_event_name")) {
+        Some("PermissionRequest") => !ask,
+        Some("PreToolUse") => ask,
+        _ => false,
     }
 }
 
@@ -167,14 +182,21 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     x.ppid = ev.get("ppid").and_then(Value::as_u64).or(x.ppid);
     let sub = ev.get("agent_id").is_some(); // subagent events must not flip the parent's state
     // Any other event means the dialog was answered elsewhere. Notification (permission_prompt) fires while it is still open.
-    if !sub && name != "PermissionRequest" && name != "Notification" {
+    if !sub && !holds(ev) && name != "PermissionRequest" && name != "Notification" {
         x.pending = None;
     }
     match name {
+        "PreToolUse" if !sub && holds(ev) => {
+            let q = ev.pointer("/tool_input/questions").filter(|q| q.is_array()).cloned();
+            let head = q.as_ref().and_then(|q| s(&q[0], "header")).unwrap_or("question");
+            x.pending = Some(Pending { tool: "AskUserQuestion".into(), detail: short(head, 200), questions: q });
+            x.state = State::Waiting;
+        }
+        "PermissionRequest" if s(ev, "tool_name") == Some("AskUserQuestion") => x.state = State::Waiting,
         "PermissionRequest" => {
             let input = ev.get("tool_input").unwrap_or(&Value::Null);
             let detail = ["command", "file_path", "pattern", "url"].iter().find_map(|k| s(input, k)).map_or_else(|| short(&input.to_string(), 200), |d| short(d, 200));
-            x.pending = Some(Pending { tool: s(ev, "tool_name").unwrap_or("tool").into(), detail });
+            x.pending = Some(Pending { tool: s(ev, "tool_name").unwrap_or("tool").into(), detail, questions: None });
             x.state = State::Waiting;
         }
         "SessionStart" => {

@@ -173,3 +173,69 @@ fn permission_no_daemon_exits_instantly() {
     let out = c.wait_with_output().unwrap();
     assert!(out.status.success() && out.stdout.is_empty() && t.elapsed() < Duration::from_millis(500));
 }
+
+const ASK: &str = r#"{"session_id":"s","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Pick?","header":"H","multiSelect":false,"options":[{"label":"A"},{"label":"B"}]}]}}"#;
+
+/// Run `event` with `stdin` against a fake daemon; returns (hook stdout, whether the daemon saw a request_id, elapsed).
+fn ask(name: &str, event: &str, stdin: &str, reply: Option<&str>, timeout: &str) -> (String, Duration) {
+    let dir = rt(name);
+    let l = UnixListener::bind(format!("{dir}/huddle.sock")).unwrap();
+    let reply = reply.map(String::from);
+    let d = std::thread::spawn(move || {
+        let (mut c, _) = l.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(c.try_clone().unwrap()).read_line(&mut line).unwrap();
+        if let Some(r) = reply {
+            let _ = writeln!(c, "{r}"); // non-blocking hooks have already gone
+        }
+        std::thread::sleep(Duration::from_millis(1500));
+    });
+    let t = Instant::now();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_huddle-hook"))
+        .arg(event)
+        .env("XDG_RUNTIME_DIR", &dir)
+        .env("HUDDLE_PERMISSION_TIMEOUT", timeout)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let _ = c.stdin.take().unwrap().write_all(stdin.as_bytes());
+    let out = c.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let e = t.elapsed();
+    d.join().unwrap();
+    (String::from_utf8(out.stdout).unwrap(), e)
+}
+
+#[test]
+fn question_answers_become_updated_input() {
+    let r = r#"{"answers":{"Pick?":"B","Which?":"x,y"}}"#;
+    let (out, _) = ask("q-ok", "PreToolUse", ASK, Some(r), "5");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let h = &v["hookSpecificOutput"];
+    assert_eq!((h["hookEventName"].as_str(), h["permissionDecision"].as_str()), (Some("PreToolUse"), Some("allow")));
+    // original questions are echoed back untouched, answers added
+    let orig: serde_json::Value = serde_json::from_str(ASK).unwrap();
+    assert_eq!(h["updatedInput"]["questions"], orig["tool_input"]["questions"]);
+    assert_eq!(h["updatedInput"]["answers"], serde_json::json!({"Pick?": "B", "Which?": "x,y"}));
+}
+
+#[test]
+fn question_terminal_garbage_or_timeout_is_no_output() {
+    for (n, r) in [("q-term", "terminal"), ("q-junk", "{x"), ("q-noans", r#"{"foo":1}"#), ("q-badans", r#"{"answers":"B"}"#)] {
+        assert_eq!(ask(n, "PreToolUse", ASK, Some(r), "5").0, "");
+    }
+    let (out, t) = ask("q-timeout", "PreToolUse", ASK, None, "0.3");
+    assert!(out.is_empty() && t < Duration::from_millis(1400), "{t:?}");
+}
+
+#[test]
+fn only_questions_and_non_question_permissions_block() {
+    // an ordinary PreToolUse must not wait for (or act on) a reply
+    let bash = r#"{"session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"}}"#;
+    let (out, t) = ask("q-bash", "PreToolUse", bash, Some(r#"{"answers":{"a":"b"}}"#), "5");
+    assert!(out.is_empty() && t < Duration::from_millis(500), "{t:?}");
+    // PermissionRequest for AskUserQuestion fires after we declined: no second wait
+    let (out, t) = ask("q-perm", "PermissionRequest", ASK, Some("allow"), "5");
+    assert!(out.is_empty() && t < Duration::from_millis(500), "{t:?}");
+}

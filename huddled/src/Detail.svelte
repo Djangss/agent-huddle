@@ -2,6 +2,7 @@
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import Mascot from "./Mascot.svelte";
+  import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
   import type { Session } from "./types";
   let { s, answer, flash }: { s: Session; answer: (id: string, choice: string) => void; flash?: string } = $props();
@@ -16,8 +17,9 @@
     <Mascot id={s.id} state={s.state} />
     <div class="body">
       <div class="name">{title}</div>
-      <div class="sub" class:lime={!!s.pending || flash === "Allowed ✓"}>{flash ?? s.subtitle}</div>
+      <div class="sub" class:lime={!!s.pending || flash?.endsWith("✓")}>{flash ?? s.subtitle}</div>
       <Perm {s} {answer} />
+      <Ask {s} {answer} />
       {#if s.total}
         <div class="prog"><span class="n">{s.done}/{s.total}</span> {s.progress_label}</div>
         <div class="bar"><div class="fill" style:width="{pct}%"></div></div>

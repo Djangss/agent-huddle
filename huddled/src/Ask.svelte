@@ -1,0 +1,54 @@
+<script lang="ts">
+  import type { Question, Session } from "./types";
+  let { s, answer }: { s: Session; answer: (id: string, choice: string) => void } = $props();
+  const qs = $derived<Question[]>(s.pending?.questions ?? []);
+  let picked = $state<Record<string, string[]>>({}); // question text -> chosen labels
+  const ready = $derived(qs.length > 0 && qs.every((q) => picked[q.question]?.length));
+  function pick(q: Question, label: string) {
+    const cur = picked[q.question] ?? [];
+    picked[q.question] = !q.multiSelect ? [label] : cur.includes(label) ? cur.filter((l) => l !== label) : [...cur, label];
+  }
+  // Multi-select answers are comma-joined labels (Claude Code's `answers` shape), in option order.
+  const send = (e: Event) => {
+    e.stopPropagation();
+    const answers = Object.fromEntries(qs.map((q) => [q.question, q.options.map((o) => o.label).filter((l) => picked[q.question].includes(l)).join(",")]));
+    answer(s.id, JSON.stringify({ answers }));
+    picked = {};
+  };
+</script>
+
+{#if s.pending?.questions}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="ask" onclick={(e) => e.stopPropagation()}>
+    {#each qs as q}
+      <div class="tag">{q.header}</div>
+      <div class="q">{q.question}</div>
+      {#each q.options as o}
+        <label title={o.description}>
+          <input type={q.multiSelect ? "checkbox" : "radio"} name={q.question} checked={picked[q.question]?.includes(o.label)} onchange={() => pick(q, o.label)} />
+          {o.label}
+        </label>
+      {/each}
+    {/each}
+    <div class="pills">
+      <button class="send" disabled={!ready} onclick={send}>Send</button>
+      <button onclick={(e) => { e.stopPropagation(); answer(s.id, "terminal"); }}>Type in terminal</button>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .ask { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .tag { align-self: flex-start; margin-top: 4px; padding: 1px 7px; border-radius: 4px; background: var(--lime); color: #111; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .q { font-weight: 600; }
+  label { display: flex; gap: 6px; align-items: center; font-size: 12.5px; cursor: pointer; }
+  input { accent-color: var(--lime); margin: 0; }
+  .pills { display: flex; gap: 6px; margin-top: 6px; }
+  button {
+    background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px;
+    font: inherit; font-size: 12px; cursor: pointer; transition: filter 150ms ease-out;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.25); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .send { background: var(--lime); color: #111; font-weight: 600; }
+</style>

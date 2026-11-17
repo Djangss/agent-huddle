@@ -14,7 +14,7 @@
   let flash = $state<Record<string, string>>({});
   function answer(id: string, choice: string) {
     if (choice !== "terminal") {
-      flash[id] = choice === "allow" ? "Allowed ✓" : "Denied";
+      flash[id] = choice === "allow" ? "Allowed ✓" : choice === "deny" ? "Denied" : "Answered ✓";
       setTimeout(() => delete flash[id], 2000);
     }
     invoke("answer", { id, choice });

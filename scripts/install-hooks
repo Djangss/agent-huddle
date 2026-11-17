@@ -8,8 +8,9 @@ import json, os, sys
 
 EVENTS = ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse",
           "Notification", "Stop", "SubagentStop", "PermissionRequest"]
-# The hook blocks up to HUDDLE_PERMISSION_TIMEOUT (120s); Claude Code must wait longer.
-TIMEOUT = {"PermissionRequest": 130}
+# The hook blocks up to HUDDLE_PERMISSION_TIMEOUT (120s) on PermissionRequest and on PreToolUse for
+# AskUserQuestion (every other PreToolUse returns at once); Claude Code must wait longer.
+TIMEOUT = {"PermissionRequest": 130, "PreToolUse": 130}
 MARK = "huddle-hook"
 
 def ours(h):

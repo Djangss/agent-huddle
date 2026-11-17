@@ -7,7 +7,7 @@
   };
 </script>
 
-{#if s.pending}
+{#if s.pending && !s.pending.questions}
   <div class="cmd">{s.pending.tool}: {s.pending.detail}</div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="pills" onclick={(e) => e.stopPropagation()}>

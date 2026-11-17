@@ -3,9 +3,16 @@ export interface Todo {
   content: string;
   status: "pending" | "in_progress" | "completed";
 }
+export interface Question {
+  question: string;
+  header: string;
+  multiSelect?: boolean;
+  options: { label: string; description?: string }[];
+}
 export interface Pending {
   tool: string;
   detail: string;
+  questions: Question[] | null;
 }
 export interface Session {
   id: string;

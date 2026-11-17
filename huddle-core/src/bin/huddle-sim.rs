@@ -3,8 +3,8 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::{env, io::{BufRead, BufReader, Write}, os::unix::net::UnixStream, thread, thread::sleep, time::Duration};
 
-// Any other event from sim-0 would supersede its open permission request, so the main loop pauses it.
-static ASKING: AtomicBool = AtomicBool::new(false);
+// Any other event from a session would supersede its open dialog, so the main loop pauses it (sim-0: permission, sim-1: question).
+static ASKING: [AtomicBool; 2] = [AtomicBool::new(false), AtomicBool::new(false)];
 
 // (dir name, task from first prompt or empty, todos as (content, activeForm))
 type Todos = &'static [(&'static str, &'static str)];
@@ -37,18 +37,17 @@ fn send(ev: &str, k: usize, extra: Value) {
     }
 }
 
-/// Behaves like `huddle-hook PermissionRequest`: sends the event, then blocks for the widget's reply line.
-fn ask_permission() {
-    let ev = msg("PermissionRequest", 0, json!({"tool_name": "Bash", "tool_input": {"command": "npx hyperframes render . -o out.mp4"}, "request_id": "sim"}));
-    ASKING.store(true, Relaxed);
+/// Behaves like a blocking `huddle-hook`: sends the event, then blocks for the widget's reply line.
+fn ask(k: usize, ev: Value) {
+    ASKING[k].store(true, Relaxed);
     let reply = UnixStream::connect(sock()).and_then(|mut s| {
         writeln!(s, "{ev}")?;
         let mut r = String::new();
         BufReader::new(s).read_line(&mut r)?;
         Ok(r)
     });
-    ASKING.store(false, Relaxed);
-    eprintln!("permission reply: {}", reply.map_or_else(|e| e.to_string(), |r| r.trim().to_string()));
+    ASKING[k].store(false, Relaxed);
+    eprintln!("sim-{k} reply: {}", reply.map_or_else(|e| e.to_string(), |r| r.trim().to_string()));
 }
 
 fn todos(k: usize, done: usize) -> Value {
@@ -69,11 +68,20 @@ fn main() {
     eprintln!("huddle-sim running, ctrl-c to stop");
     thread::spawn(|| loop {
         sleep(Duration::from_secs(10));
-        ask_permission();
+        ask(0, msg("PermissionRequest", 0, json!({"tool_name": "Bash", "tool_input": {"command": "npx hyperframes render . -o out.mp4"}, "request_id": "sim"})));
+    });
+    thread::spawn(|| loop {
+        sleep(Duration::from_secs(13));
+        let opt = |l: &str, d: &str| json!({"label": l, "description": d});
+        let questions = json!([
+            {"question": "Which hook style fits the intro?", "header": "HOOK", "multiSelect": false, "options": [opt("Question", "Open with a question"), opt("Bold claim", "Lead with a stat"), opt("Story", "Start mid-scene")]},
+            {"question": "Which platforms should it ship to?", "header": "PLATFORMS", "multiSelect": true, "options": [opt("YouTube", "16:9"), opt("TikTok", "9:16"), opt("X", "1:1")]},
+        ]);
+        ask(1, msg("PreToolUse", 1, json!({"tool_name": "AskUserQuestion", "tool_input": {"questions": questions}, "request_id": "sim-q"})));
     });
     for tick in 0usize.. {
         let k = tick % 4;
-        if k == 0 && ASKING.load(Relaxed) {
+        if k < 2 && ASKING[k].load(Relaxed) {
             sleep(Duration::from_millis(1800));
             continue;
         }

@@ -12,7 +12,7 @@ $h install "$s" /x/huddle-hook
 $h install "$s" /x/huddle-hook   # idempotent
 [ "$(grep -c huddle-hook "$s")" = 9 ] || { echo "expected 9 entries"; exit 1; }
 jq -e '.hooks.Stop | length == 2' "$s" >/dev/null
-jq -e '.hooks.PermissionRequest[0].hooks[0].timeout == 130 and .hooks.Stop[1].hooks[0].timeout == 5' "$s" >/dev/null
+jq -e '.hooks.PermissionRequest[0].hooks[0].timeout == 130 and .hooks.PreToolUse[1].hooks[0].timeout == 130 and .hooks.Stop[1].hooks[0].timeout == 5' "$s" >/dev/null
 $h uninstall "$s"
 [ "$(jq -S . "$s")" = "$(jq -S . "$d/orig.json")" ] || { echo "round-trip differs"; exit 1; }
 # no hooks key at all: install then uninstall must restore it

@@ -20,11 +20,17 @@ fn trim(v: &mut Value) {
     }
 }
 
-fn build() -> Option<Vec<u8>> {
+/// Returns the wire line, whether the hook must block for the widget's reply, and the untrimmed tool_input.
+fn build() -> Option<(Vec<u8>, bool, Value)> {
     let mut raw = String::new();
     std::io::stdin().read_to_string(&mut raw).ok()?;
     let mut v: Value = serde_json::from_str(&raw).ok()?;
     let o = v.as_object_mut()?;
+    let input = o.get("tool_input").cloned().unwrap_or(Value::Null);
+    let ev = env::args().nth(1);
+    let ask = o.get("tool_name").and_then(Value::as_str) == Some("AskUserQuestion");
+    // Claude Code also fires PermissionRequest for AskUserQuestion once we declined in PreToolUse: don't block twice.
+    let blocks = matches!((ev.as_deref(), ask), (Some("PermissionRequest"), false) | (Some("PreToolUse"), true));
     o.get_mut("tool_response").map(trim);
     o.get_mut("tool_input").map(trim);
     let var = |k| env::var(k).ok().map_or(Value::Null, Value::from);
@@ -38,11 +44,18 @@ fn build() -> Option<Vec<u8>> {
     }
     let mut line = serde_json::to_vec(&v).ok()?;
     line.push(b'\n');
-    Some(line)
+    Some((line, blocks, input))
 }
 
-/// Decision JSON for a widget reply; anything but allow/deny means "no decision" (terminal prompt).
-fn decision(reply: &str) -> Option<Value> {
+/// Decision JSON for a widget reply; anything unrecognised means "no decision" (terminal prompt).
+/// AskUserQuestion: reply is `{"answers":{question: label}}`; allow with updatedInput is the documented way to answer it.
+fn decision(reply: &str, ev: &str, input: &Value) -> Option<Value> {
+    if ev == "PreToolUse" {
+        let answers = serde_json::from_str::<Value>(reply).ok()?.get("answers").filter(|a| a.is_object())?.clone();
+        let mut u = input.clone();
+        u.as_object_mut()?.insert("answers".into(), answers);
+        return Some(json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": u}}));
+    }
     let d = match reply.trim() {
         "allow" => json!({"behavior": "allow"}),
         "deny" => json!({"behavior": "deny", "message": "Denied via Agent Huddle"}),
@@ -52,9 +65,9 @@ fn decision(reply: &str) -> Option<Value> {
 }
 
 fn main() {
-    let Some(line) = build() else { return };
+    let Some((line, perm, input)) = build() else { return };
+    let ev = env::args().nth(1).unwrap_or_default();
     let Ok(dir) = env::var("XDG_RUNTIME_DIR") else { return };
-    let perm = env::args().nth(1).as_deref() == Some("PermissionRequest");
     // Blocks for the widget's click; must stay below the hook `timeout` in settings.json (130s).
     let wait = Duration::from_secs_f64(env::var("HUDDLE_PERMISSION_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(120.0));
     // Separate thread: connect() itself can block on a full backlog.
@@ -74,7 +87,7 @@ fn main() {
         let _ = tx.send(reply);
     });
     let reply = rx.recv_timeout(if perm { wait + Duration::from_secs(1) } else { TIMEOUT * 2 }).ok().flatten();
-    if let Some(d) = reply.as_deref().and_then(decision) {
+    if let Some(d) = reply.as_deref().and_then(|r| decision(r, &ev, &input)) {
         println!("{d}");
     }
     process::exit(0);

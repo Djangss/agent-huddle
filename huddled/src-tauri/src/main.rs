@@ -1,4 +1,4 @@
-use huddle_core::{apply, clear_pending, prune, Session};
+use huddle_core::{apply, clear_pending, holds, prune, Session};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
@@ -57,17 +57,17 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, listener: UnixListene
     for conn in listener.incoming().flatten() {
         let (app, shared, waiting) = (app.clone(), shared.clone(), waiting.clone());
         thread::spawn(move || {
-            let mut mine: Option<(String, String)> = None; // (session, request) of a PermissionRequest held open here
+            let mut mine: Option<(String, String)> = None; // (session, request) of a blocking hook held open here
             let clone = conn.try_clone();
             for line in BufReader::new(conn).lines().map_while(Result::ok) {
                 let Ok(ev) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
                 let (sid, name) = (ev["session_id"].as_str().unwrap_or(""), ev["event"].as_str().unwrap_or(""));
                 // Same rule as the reducer: subagent events and Notification do not answer the dialog.
-                if name != "PermissionRequest" && name != "Notification" && ev.get("agent_id").is_none() {
+                if !holds(&ev) && name != "PermissionRequest" && name != "Notification" && ev.get("agent_id").is_none() {
                     if let Some(c) = drop_waiting(&waiting, sid) {
                         let _ = c.shutdown(Shutdown::Both);
                     }
-                } else if name == "PermissionRequest" {
+                } else if holds(&ev) {
                     if let (Ok(c), Some(rid)) = (&clone, ev["request_id"].as_str()) {
                         if let Ok(c) = c.try_clone() {
                             if let Some((_, old)) = waiting.lock().unwrap().insert(sid.into(), (rid.into(), c)) {
