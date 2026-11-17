@@ -30,6 +30,9 @@ pub struct Session {
     pub todos: Vec<Todo>,
     pub last_tool: Option<String>,
     pub subtitle: String,
+    /// Last OUT_LINES non-empty lines of tool output (PostToolUse tool_response).
+    #[serde(default)]
+    pub output: Vec<String>,
     pub progress_label: String,
     pub done: usize,
     pub total: usize,
@@ -41,6 +44,8 @@ pub struct Session {
     pub ended_at: Option<u64>,
 }
 
+pub const OUT_LINES: usize = 5;
+pub const OUT_COLS: usize = 200;
 pub const PRUNE_ENDED_SECS: u64 = 600;
 // shortcut: crashed sessions never send SessionEnd, so drop after 12h of silence.
 pub const PRUNE_STALE_SECS: u64 = 12 * 3600;
@@ -71,6 +76,20 @@ fn task_name(prompt: &str) -> Option<String> {
     (!w.is_empty()).then(|| short(&w.join(" "), 28))
 }
 
+/// Text out of a tool_response. Shapes differ per tool: Bash {stdout,stderr}, Read {file:{content}},
+/// Grep {content}, Glob {filenames}, or a plain string / content-block array. Write/Edit yield nothing.
+fn out_text(v: &Value, buf: &mut String) {
+    match v {
+        Value::String(t) => {
+            buf.push_str(t);
+            buf.push('\n');
+        }
+        Value::Array(a) => a.iter().for_each(|x| out_text(x, buf)),
+        Value::Object(o) => ["stdout", "stderr", "content", "text", "file", "filenames"].iter().filter_map(|k| o.get(*k)).for_each(|x| out_text(x, buf)),
+        _ => {}
+    }
+}
+
 fn tool_subtitle(name: &str, input: &Value) -> String {
     let file = || s(input, "file_path").map(base).unwrap_or("file").to_string();
     match name {
@@ -90,7 +109,7 @@ impl Session {
     fn new(id: &str, now: u64) -> Self {
         Session {
             id: id.into(), cwd: String::new(), dir: String::new(), task: None, renamed: false,
-            todos: vec![], last_tool: None, subtitle: String::new(), progress_label: String::new(),
+            todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
@@ -163,6 +182,14 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 }
             } else if name == "PreToolUse" {
                 x.last_tool = Some(tool_subtitle(tool, input));
+            } else if let Some(r) = ev.get("tool_response") {
+                let mut buf = String::new();
+                out_text(r, &mut buf);
+                let mut new: Vec<String> = buf.lines().rev().map(str::trim_end).filter(|l| !l.is_empty()).take(OUT_LINES)
+                    .map(|l| l.chars().take(OUT_COLS).collect()).collect();
+                new.reverse();
+                x.output.extend(new);
+                x.output.drain(..x.output.len().saturating_sub(OUT_LINES));
             }
         }
         "Notification" => {

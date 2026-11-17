@@ -63,3 +63,17 @@ fn delivers_enriched_line() {
     assert_eq!((v["event"].as_str(), v["tmux_pane"].as_str(), v["cwd"].as_str()), (Some("Stop"), Some("%9"), Some("/a/b")));
     assert!(v["ppid"].as_u64().is_some());
 }
+
+#[test]
+fn big_tool_response_is_trimmed_to_tail() {
+    let dir = rt("trim");
+    let l = UnixListener::bind(format!("{dir}/huddle.sock")).unwrap();
+    let big = format!(r#"{{"session_id":"s","tool_response":{{"stdout":"{}END"}}}}"#, "é".repeat(1 << 20));
+    run(&dir, big.as_bytes());
+    let (c, _) = l.accept().unwrap();
+    let mut line = String::new();
+    BufReader::new(c).read_line(&mut line).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+    let out = v["tool_response"]["stdout"].as_str().unwrap();
+    assert!(out.len() <= 8192 && out.ends_with("END"));
+}

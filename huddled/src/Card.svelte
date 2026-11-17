@@ -1,12 +1,13 @@
 <script lang="ts">
   import Mascot from "./Mascot.svelte";
   import type { Session } from "./types";
-  let { s }: { s: Session } = $props();
+  let { s, open }: { s: Session; open: () => void } = $props();
   const title = $derived(s.task ? `${s.dir} · ${s.task}` : s.dir);
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
 </script>
 
-<div class="card" class:attn={s.state === "waiting"}>
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="card" class:attn={s.state === "waiting"} onclick={open}>
   <Mascot id={s.id} state={s.state} />
   <div class="body">
     <div class="name">{title}</div>
@@ -17,8 +18,8 @@
     {/if}
   </div>
   <div class="btns">
-    <button title="Jump to terminal">↗</button>
-    <button title="Close session">✕</button>
+    <button title="Jump to terminal" onclick={(e) => e.stopPropagation()}>↗</button>
+    <button title="Close session" onclick={(e) => e.stopPropagation()}>✕</button>
   </div>
 </div>
 
@@ -26,7 +27,7 @@
   .card {
     display: flex; gap: 10px; align-items: flex-start;
     background: var(--card); border-radius: 10px; padding: 10px;
-    border: 1.5px solid transparent;
+    border: 1.5px solid transparent; cursor: pointer;
     transition: border-color 150ms ease-out;
     animation: slide 250ms ease-out;
   }

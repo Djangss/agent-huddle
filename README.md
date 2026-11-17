@@ -41,6 +41,7 @@ Checked against the Claude Code hooks docs (installed version 2.1.326). Every ev
 - `UserPromptSubmit`: `prompt` (first one names the task; `/rename X` overrides).
 - `PreToolUse`: `tool_name`, `tool_input` (last-tool subtitle). `PostToolUse` with `tool_name == "TodoWrite"`: `tool_input.todos[]` = `{content, status, activeForm}`.
 - `Notification`: `notification_type` (`idle_prompt` -> idle, others -> waiting). `Stop` -> done. `SessionEnd` -> ended.
+- `PostToolUse` `tool_response` feeds the detail view's Terminal tail: text taken from `stdout`, `stderr`, `content`, `text`, `file.content`, `filenames` (Bash, Grep, Read, Glob) or a plain string / content-block array; Write/Edit carry no text. The Bash shape is not in the docs, only `tool_response` as tool-specific. Last 5 non-empty lines kept per session, 200 chars each; `huddle-hook` keeps only the last 8KB of any string in `tool_input`/`tool_response`.
 - Events with `agent_id` (subagents) do not change the parent's state.
 
 **`PermissionRequest` exists** in this version (alongside `PermissionDenied`, `Elicitation`, and ~25 other events). Phase 1 does not hook it; phase 3 can.

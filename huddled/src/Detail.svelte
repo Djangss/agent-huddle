@@ -1,0 +1,67 @@
+<script lang="ts">
+  import { cubicOut } from "svelte/easing";
+  import { fly } from "svelte/transition";
+  import Mascot from "./Mascot.svelte";
+  import type { Session } from "./types";
+  let { s }: { s: Session } = $props();
+  const title = $derived(s.task ? `${s.dir} · ${s.task}` : s.dir);
+  const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
+  // Kind guessed from the todo text: terminal, edit, else file.
+  const kind = (t: string) => (/\b(run|test|build|render|install|deploy|export|compile|lint|upload|start)/i.test(t) ? "$" : /\b(write|edit|add|fix|update|create|implement|change|rename|refactor|polish)/i.test(t) ? "✎" : "▤");
+</script>
+
+<div class="detail" in:fly={{ x: 24, duration: 150, easing: cubicOut }}>
+  <div class="top">
+    <Mascot id={s.id} state={s.state} />
+    <div class="body">
+      <div class="name">{title}</div>
+      <div class="sub">{s.subtitle}</div>
+      {#if s.total}
+        <div class="prog"><span class="n">{s.done}/{s.total}</span> {s.progress_label}</div>
+        <div class="bar"><div class="fill" style:width="{pct}%"></div></div>
+      {/if}
+    </div>
+  </div>
+  <ul>
+    {#each s.todos as t}
+      <li class={t.status}>
+        <span class="st">{#if t.status === "completed"}✓{/if}</span>
+        <span class="kind">{kind(t.content)}</span>
+        <span class="txt">{t.content}</span>
+      </li>
+    {/each}
+  </ul>
+  <div class="term">
+    <div class="label">Terminal</div>
+    <pre>{#each s.output as l}<div>{l}</div>{:else}<div class="muted">no output yet</div>{/each}</pre>
+  </div>
+</div>
+
+<style>
+  .detail { padding: 0 12px; display: flex; flex-direction: column; gap: 10px; }
+  .top { display: flex; gap: 10px; align-items: flex-start; }
+  .body { flex: 1; min-width: 0; }
+  .name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub, .prog { color: var(--muted); margin-top: 2px; }
+  .prog { margin-top: 8px; font-size: 12px; }
+  .n { color: var(--lime); font-weight: 600; }
+  .bar { height: 3px; background: #3a3a3a; border-radius: 2px; margin-top: 5px; overflow: hidden; }
+  .fill { height: 100%; background: var(--lime); transition: width 400ms ease-out; }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+  li { display: flex; align-items: center; gap: 8px; }
+  .st {
+    box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; flex: none;
+    border: 1.5px solid var(--muted); display: grid; place-items: center;
+    font-size: 11px; font-weight: 700; color: #111; transition: background 150ms ease-out, border-color 150ms ease-out;
+  }
+  .completed .st { background: var(--lime); border-color: var(--lime); }
+  .in_progress .st { border-color: #3a3a3a; border-top-color: var(--lime); animation: spin 800ms linear infinite; }
+  .kind { color: var(--muted); width: 14px; text-align: center; flex: none; }
+  .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .completed .txt { color: var(--muted); }
+  .term { background: #111; border-radius: 8px; padding: 8px 10px; }
+  .label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+  pre { margin: 0; font: 11.5px/1.4 ui-monospace, monospace; user-select: text; }
+  pre div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>

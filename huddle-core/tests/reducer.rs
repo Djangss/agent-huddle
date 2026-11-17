@@ -77,3 +77,39 @@ fn garbage_events_ignored() {
     apply(&mut v, &serde_json::json!({"nope": 1}), 0);
     assert!(v.is_empty());
 }
+
+// Fixture events 9-11: Bash {stdout,stderr}, Write (no text), Read {file:{content}}.
+#[test]
+fn bash_output_captured_blank_lines_dropped() {
+    assert_eq!(run(10)[0].output, ["compiling", "running 3 tests", "ok", "warning: unused"]);
+}
+
+#[test]
+fn tools_without_text_leave_output_alone() {
+    assert_eq!(run(11)[0].output.len(), 4);
+}
+
+#[test]
+fn output_keeps_last_five_lines_across_tools() {
+    assert_eq!(run(12)[0].output, ["running 3 tests", "ok", "warning: unused", "line one", "line two"]);
+}
+
+#[test]
+fn output_caps_lines_and_width() {
+    let mut v = vec![];
+    let big = (0..50).map(|i| format!("l{i}")).collect::<Vec<_>>().join("\n");
+    let e = serde_json::json!({"session_id": "s", "event": "PostToolUse", "tool_name": "Bash", "tool_response": {"stdout": big}});
+    apply(&mut v, &e, 0);
+    assert_eq!(v[0].output, ["l45", "l46", "l47", "l48", "l49"]);
+    let e = serde_json::json!({"session_id": "s", "event": "PostToolUse", "tool_name": "Bash", "tool_response": "x".repeat(500)});
+    apply(&mut v, &e, 0);
+    assert_eq!(v[0].output.last().unwrap().len(), OUT_COLS);
+}
+
+#[test]
+fn string_and_block_array_responses() {
+    let mut v = vec![];
+    let e = serde_json::json!({"session_id": "s", "event": "PostToolUse", "tool_name": "mcp__x", "tool_response": [{"type": "text", "text": "a\nb"}]});
+    apply(&mut v, &e, 0);
+    assert_eq!(v[0].output, ["a", "b"]);
+}

@@ -2,12 +2,13 @@
 use serde_json::{json, Value};
 use std::{env, io::Write, os::unix::net::UnixStream, thread::sleep, time::Duration};
 
-// (dir name, task from first prompt or empty, todos)
-const SESSIONS: [(&str, &str, &[&str]); 4] = [
-    ("Polish", "Watch Videos", &["Read style sheet", "Write script", "Render animations", "Add captions", "Export video"]),
-    ("Breakdown reel", "", &["Cut scenes", "Color grade", "Mix audio", "Title cards", "Render", "Review", "Upload"]),
-    ("Idea Scout", "", &["Search trends", "Cluster topics", "Rank ideas", "Write summary"]),
-    ("Cheat sheet", "Tokens", &["Collect prices", "Build table", "Proofread"]),
+// (dir name, task from first prompt or empty, todos as (content, activeForm))
+type Todos = &'static [(&'static str, &'static str)];
+const SESSIONS: [(&str, &str, Todos); 4] = [
+    ("Polish", "Watch Videos", &[("Read style sheet", "Reading style sheet"), ("Write script", "Writing script"), ("Render animations", "Rendering animations"), ("Add captions", "Adding captions"), ("Export video", "Exporting video")]),
+    ("Breakdown reel", "", &[("Cut scenes", "Cutting scenes"), ("Color grade", "Color grading"), ("Mix audio", "Mixing audio"), ("Title cards", "Making title cards"), ("Render", "Rendering"), ("Review", "Reviewing"), ("Upload", "Uploading")]),
+    ("Idea Scout", "", &[("Search trends", "Searching trends"), ("Cluster topics", "Clustering topics"), ("Rank ideas", "Ranking ideas"), ("Write summary", "Writing summary")]),
+    ("Cheat sheet", "Tokens", &[("Collect prices", "Collecting prices"), ("Build table", "Building table"), ("Proofread", "Proofreading")]),
 ];
 const TOOLS: [(&str, &str, &str); 3] = [("Bash", "command", "python render.py"), ("Read", "file_path", "/x/style-sheet.md"), ("Edit", "file_path", "/x/main.ts")];
 
@@ -25,9 +26,9 @@ fn send(ev: &str, k: usize, extra: Value) {
 }
 
 fn todos(k: usize, done: usize) -> Value {
-    let t: Vec<Value> = SESSIONS[k].2.iter().enumerate().map(|(i, c)| {
+    let t: Vec<Value> = SESSIONS[k].2.iter().enumerate().map(|(i, (c, active))| {
         let status = if i < done { "completed" } else if i == done { "in_progress" } else { "pending" };
-        json!({"content": c, "status": status, "activeForm": format!("{c} (working)")})
+        json!({"content": c, "status": status, "activeForm": active})
     }).collect();
     json!(t)
 }
@@ -45,6 +46,12 @@ fn main() {
         let n = SESSIONS[k].2.len();
         let (tool, key, val) = TOOLS[tick % 3];
         send("PreToolUse", k, json!({"tool_name": tool, "tool_input": {key: val}}));
+        let resp = match tool {
+            "Bash" => json!({"stdout": format!("frame {}/240 rendered\nframe {}/240 rendered\nencoding audio track\n", tick * 7 % 240, tick * 7 % 240 + 1), "stderr": "", "interrupted": false}),
+            "Read" => json!({"type": "text", "file": {"filePath": val, "content": format!("# Style sheet\nfont: Inter\naccent: #d4f53c\nrun {tick}")}}),
+            _ => json!({"filePath": val, "type": "update"}), // Edit: no text, tail unchanged
+        };
+        send("PostToolUse", k, json!({"tool_name": tool, "tool_input": {key: val}, "tool_response": resp}));
         if tick % 9 == 5 {
             send("Notification", k, json!({"notification_type": "permission_prompt"}));
         }
