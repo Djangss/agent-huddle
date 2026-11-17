@@ -34,7 +34,7 @@ def main(mode, path, binary):
         del cfg["hooks"]
     tmp = path + ".huddle-tmp"
     with open(tmp, "w") as f:
-        json.dump(cfg, f, indent=2)
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
         f.write("\n")
     os.replace(tmp, path)
 
