@@ -502,3 +502,19 @@ fn finished_subagents_drop_after_ten_minutes_on_tick() {
     assert_eq!((v[0].running(), v[0].subs[0].output.len()), (0, 0));
     assert!(tick(&mut v, 110 + SUB_KEEP_SECS + 1) && v[0].subs.is_empty());
 }
+
+#[test]
+fn placeholder_replaced_by_first_event_from_its_pane() {
+    let mut v = vec![];
+    add_placeholder(&mut v, "proj", "/tmp/proj", "%7", 100);
+    assert_eq!((v[0].id.as_str(), v[0].dir.as_str(), v[0].need().is_some()), ("new:proj", "proj", true));
+    assert!(v[0].subtitle.contains("trust"));
+    let ev = |pane: &str| serde_json::json!({"session_id": "real", "event": "SessionStart", "cwd": "/tmp/proj", "tmux_pane": pane});
+    apply(&mut v, &ev("%8"), 110);
+    assert_eq!(v.len(), 2); // other pane: placeholder stays
+    apply(&mut v, &ev("%7"), 120);
+    assert_eq!(v.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["real"]);
+    add_placeholder(&mut v, "old", "/tmp/old", "%9", 100);
+    prune(&mut v, 100 + PLACEHOLDER_SECS + 1);
+    assert!(v.iter().all(|x| x.id == "real"));
+}

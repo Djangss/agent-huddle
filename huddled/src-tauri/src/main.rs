@@ -2,7 +2,7 @@ use huddle_core::act::{self, Target};
 use huddle_core::config::{self, Config};
 use huddle_core::launch;
 use huddle_core::voice::{agents_path, Voices};
-use huddle_core::{apply, clear_pending, end_session, holds, prune, set_git, set_usage, tail_usage, tick, Session, State};
+use huddle_core::{add_placeholder, apply, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_usage, tail_usage, tick, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
@@ -230,8 +230,13 @@ fn complete_path(typed: String) -> Vec<String> {
 }
 
 #[tauri::command]
-fn new_session(dir: String, model: String, prompt: String) -> Result<String, String> {
+fn new_session(app: AppHandle, sh: tauri::State<Shared>, dir: String, model: String, prompt: String) -> Result<String, String> {
     let name = launch::launch(&dir, model.trim(), prompt.trim())?;
+    if let Ok(pane) = act::tmux(&["display-message", "-p", "-t", &format!("={name}:"), "#{pane_id}"]) {
+        let mut s = sh.lock().unwrap();
+        add_placeholder(&mut s, &name, &launch::expand(&dir), &pane, now());
+        persist_and_emit(&app, &s);
+    }
     let f = launched_file();
     if let Some(d) = f.parent() {
         let _ = fs::create_dir_all(d);
@@ -390,6 +395,8 @@ fn main() {
                 let mut s = shared.lock().unwrap();
                 let n = s.len();
                 prune(&mut s, now());
+                // A launched tmux session that vanished (killed before any hook) leaves no card behind.
+                s.retain(|x| x.id.strip_prefix(PLACEHOLDER).is_none_or(|n| act::tmux(&["has-session", "-t", &format!("={n}")]).is_ok()));
                 // Long-run / stalled chips depend on the clock, not on events: refresh them here instead of polling faster.
                 if tick(&mut s, now()) || s.len() != n {
                     persist_and_emit(&h, &s);

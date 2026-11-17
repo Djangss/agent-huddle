@@ -494,6 +494,21 @@ pub fn holds(ev: &Value) -> bool {
     }
 }
 
+/// Card id prefix of a just-launched session that sent no hook yet (an untrusted dir waits on the trust prompt first).
+pub const PLACEHOLDER: &str = "new:";
+pub const PLACEHOLDER_SECS: u64 = 600;
+
+/// Add the placeholder card for tmux session `name`; the first real event from `pane` replaces it.
+pub fn add_placeholder(sessions: &mut Vec<Session>, name: &str, dir: &str, pane: &str, now: u64) {
+    let id = format!("{PLACEHOLDER}{name}");
+    sessions.retain(|x| x.id != id);
+    let mut x = Session::new(&id, now);
+    (x.cwd, x.dir, x.tmux_pane, x.state) = (dir.into(), base(dir.trim_end_matches('/')).into(), Some(pane.into()), State::Waiting);
+    x.alert = Some(Alert { kind: "waiting".into(), detail: "Waiting in terminal — trust this folder?".into(), url: None });
+    x.derive(now);
+    sessions.push(x);
+}
+
 /// Fold one hook event into the session list. Unknown sessions are created on first sight.
 pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     let Some(id) = s(ev, "session_id") else { return };
@@ -504,6 +519,9 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     if (s(ev, "attended") == Some("0") && voice.is_none()) || name == "SessionEnd" {
         sessions.retain(|x| x.id != id);
         return;
+    }
+    if let Some(p) = s(ev, "tmux_pane") {
+        sessions.retain(|x| !(x.id.starts_with(PLACEHOLDER) && x.tmux_pane.as_deref() == Some(p)));
     }
     let i = sessions.iter().position(|x| x.id == id).unwrap_or_else(|| {
         sessions.push(Session::new(id, now));
@@ -718,6 +736,7 @@ pub fn clear_pending(sessions: &mut [Session], id: &str) {
 pub fn prune(sessions: &mut Vec<Session>, now: u64) {
     sessions.retain(|x| match x.ended_at {
         Some(_) => false,
+        None if x.id.starts_with(PLACEHOLDER) => now.saturating_sub(x.updated_at) <= PLACEHOLDER_SECS,
         None => now.saturating_sub(x.updated_at) <= PRUNE_STALE_SECS,
     });
 }
