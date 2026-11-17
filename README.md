@@ -1,5 +1,15 @@
 # Agent Huddle
 
+![Agent Huddle demo](docs/demo.gif)
+
+One always-on-top widget for every Claude Code session you run: see what each one is doing, answer its permission prompts and questions without leaving your game or editor, and jump to the terminal when you need to.
+
+- **Session cards**: mascot, task, activity and todo progress per session ([list](docs/screenshots/list.png)).
+- **Permission cards**: Allow / Deny / In terminal, a second click for risky commands, plan approval ([permission](docs/screenshots/permission.png)).
+- **Questions**: answer `AskUserQuestion` choices from the card ([question](docs/screenshots/question.png)).
+- **Detail view**: checklist, subagents, terminal tail, one-click summary ([detail](docs/screenshots/detail.png)).
+- **Voice agents**, a "Needs me" filter, a new-session button and an all-sessions digest ([voice](docs/screenshots/voice.png)).
+
 Always-on-top Linux widget that shows every running Claude Code session as a card: task, current activity, todo progress. Phase 3 adds Allow / Deny / In terminal for permission prompts, phase 4 answers `AskUserQuestion` (see `docs/SPEC.md`).
 
 ```
@@ -26,6 +36,10 @@ target/release/huddled &        # the widget
 HUDDLE_SIM_SOCKET=$XDG_RUNTIME_DIR/huddle.sock target/release/huddle-sim   # 4 fake sessions; refuses to run without HUDDLE_SIM_SOCKET or --real
 scripts/perf-idle               # 10 s idle CPU, RSS and defunct count of the running huddled (--pid N for a dev build)
 ```
+
+## Re-record the demo
+
+`scripts/record-demo` rebuilds, runs a throwaway dev `huddled` (temp XDG dirs, `HUDDLE_DEMO=1`, sound off) fed by `huddle-sim --demo`, films its window with `gpu-screen-recorder` and writes `docs/demo.gif` (≤ 5 MB) and `docs/screenshots/*.png`. KDE Plasma / Wayland only; it refuses to run while a fullscreen window is active, and `--dry-run` prints the commands. Nothing real is shown: project names, summaries and the project picker are canned in demo mode, which does nothing unless `HUDDLE_DEMO=1`. Still timestamps are constants at the top of the script; tune them if the UI changes.
 
 ## Install
 

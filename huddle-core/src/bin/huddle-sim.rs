@@ -1,6 +1,7 @@
 //! Fakes 4 Claude Code sessions by writing hook events to the huddle socket.
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::time::Instant;
 use std::{env, io::{BufRead, BufReader, Write}, os::unix::net::UnixStream, thread, thread::sleep, time::Duration};
 
 // Any other event from a session would supersede its open dialog, so the main loop pauses it (sim-0: permission, sim-1: question).
@@ -14,13 +15,27 @@ const SESSIONS: [(&str, &str, Todos); 4] = [
     ("Idea Scout", "", &[("Search trends", "Searching trends"), ("Cluster topics", "Clustering topics"), ("Rank ideas", "Ranking ideas"), ("Write summary", "Writing summary")]),
     ("Cheat sheet", "Tokens", &[("Collect prices", "Collecting prices"), ("Build table", "Building table"), ("Proofread", "Proofreading")]),
 ];
+/// `--demo` sessions: anonymised names; the last one is a whisrs voice agent (scripts/record-demo writes its agents.json).
+const DEMO_SESSIONS: [(&str, &str, Todos); 4] = [
+    ("atlas", "Auth refactor", &[("Read auth module", "Reading auth module"), ("Write token service", "Writing token service"), ("Update tests", "Updating tests"), ("Run test suite", "Running test suite"), ("Open PR", "Opening PR")]),
+    ("pixel-forge", "Shader pass", &[("Profile frame", "Profiling frame"), ("Write blur shader", "Writing blur shader"), ("Add bloom", "Adding bloom"), ("Render benchmark", "Rendering benchmark"), ("Tune tone-mapping", "Tuning tone-mapping")]),
+    ("notes", "Weekly digest", &[("Collect notes", "Collecting notes"), ("Group by topic", "Grouping by topic"), ("Draft digest", "Drafting digest"), ("Proofread", "Proofreading")]),
+    ("scout", "", &[("Check calendar", "Checking calendar"), ("Draft reply", "Drafting reply"), ("Read it out", "Reading it out")]),
+];
+static DEMO: AtomicBool = AtomicBool::new(false);
+fn table() -> &'static [(&'static str, &'static str, Todos); 4] {
+    if DEMO.load(Relaxed) { &DEMO_SESSIONS } else { &SESSIONS }
+}
 const TOOLS: [(&str, &str, &str); 3] = [("Bash", "command", "python render.py"), ("Read", "file_path", "/x/style-sheet.md"), ("Edit", "file_path", "/x/main.ts")];
 
 fn msg(ev: &str, k: usize, extra: Value) -> Value {
     let mut m = json!({
         "session_id": format!("sim-{k}"), "event": ev, "hook_event_name": ev,
-        "cwd": format!("/home/sim/{}", SESSIONS[k].0), "tmux_pane": format!("%{k}"), "ppid": 1,
+        "cwd": format!("/home/{}/{}", if DEMO.load(Relaxed) { "demo" } else { "sim" }, table()[k].0), "tmux_pane": format!("%{k}"), "ppid": 1,
     });
+    if DEMO.load(Relaxed) && k == 3 {
+        m["attended"] = json!("0"); // background session, shown only because agents.json lists it
+    }
     m.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
     m
 }
@@ -51,31 +66,93 @@ fn ask(k: usize, ev: Value) {
 }
 
 fn todos(k: usize, done: usize) -> Value {
-    let t: Vec<Value> = SESSIONS[k].2.iter().enumerate().map(|(i, (c, active))| {
+    let t: Vec<Value> = table()[k].2.iter().enumerate().map(|(i, (c, active))| {
         let status = if i < done { "completed" } else if i == done { "in_progress" } else { "pending" };
         json!({"content": c, "status": status, "activeForm": active})
     }).collect();
     json!(t)
 }
 
+/// What the `--demo` storyboard does at a given time. The widget's own demo script (huddled/src/demo.ts) clicks
+/// in reaction to these, so gaps between answerable steps must cover its click time (~3 s each).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Step {
+    Work(usize, usize),
+    Perm(usize),
+    Question,
+    Reply,
+    End,
+}
+/// (ms since start, step). Init (sessions, chips, subagents) runs at 0 before the first entry.
+const TIMELINE: [(u64, Step); 14] = [
+    (1500, Step::Work(0, 1)), (1500, Step::Work(1, 1)), (1500, Step::Work(2, 1)), (1500, Step::Work(3, 1)),
+    (3000, Step::Perm(0)),
+    (5000, Step::Question),
+    (7500, Step::Perm(1)),
+    (10500, Step::Perm(2)),
+    (12500, Step::Reply),
+    (14500, Step::Work(1, 2)),
+    (16500, Step::Work(1, 3)),
+    (18500, Step::Work(1, 4)),
+    (20000, Step::Work(3, 2)),
+    (31000, Step::End),
+];
+const DEMO_REQS: [(&str, &str); 3] = [("Bash", "npm test -- auth"), ("Bash", "rm -rf node_modules dist"), ("ExitPlanMode", "# Split the auth module\n1. Extract token service\n2. Add refresh flow\n3. Update the tests")];
+
+fn work(k: usize, done: usize) {
+    let (tool, key, val) = TOOLS[(k + done) % 3];
+    send("PreToolUse", k, json!({"tool_name": tool, "tool_input": {key: val}}));
+    let resp = match tool {
+        "Bash" => json!({"stdout": format!("PASS auth/session.test.ts\nPASS auth/token.test.ts\n{} tests passed\n", done * 7), "stderr": ""}),
+        "Read" => json!({"type": "text", "file": {"filePath": val, "content": "# Style sheet\nfont: Inter\naccent: #d4f53c"}}),
+        _ => json!({"filePath": val, "type": "update"}),
+    };
+    send("PostToolUse", k, json!({"tool_name": tool, "tool_input": {key: val}, "tool_response": resp}));
+    send("PostToolUse", k, json!({"tool_name": "TodoWrite", "tool_input": {"todos": todos(k, done)}}));
+}
+
+fn play() {
+    let t0 = Instant::now();
+    for (at, step) in TIMELINE {
+        sleep(Duration::from_millis(at).saturating_sub(t0.elapsed()));
+        match step {
+            Step::Work(k, n) => if !(k < 2 && ASKING[k].load(Relaxed)) { work(k, n) },
+            Step::Perm(i) => {
+                let (tool, cmd) = DEMO_REQS[i];
+                let input = if tool == "ExitPlanMode" { json!({"plan": cmd}) } else { json!({"command": cmd}) };
+                thread::spawn(move || ask(0, msg("PermissionRequest", 0, json!({"tool_name": tool, "tool_input": input, "request_id": "demo"}))));
+            }
+            Step::Question => {
+                let opt = |l: &str, d: &str| json!({"label": l, "description": d});
+                let q = json!([{"question": "Which hook style fits the intro?", "header": "HOOK", "multiSelect": false, "options": [opt("Question", "Open with a question"), opt("Bold claim", "Lead with a stat"), opt("Story", "Start mid-scene")]}]);
+                thread::spawn(move || ask(1, msg("PreToolUse", 1, json!({"tool_name": "AskUserQuestion", "tool_input": {"questions": q}, "request_id": "demo-q"}))));
+            }
+            Step::Reply => send("Stop", 2, json!({"last_assistant_message": "Digest drafted. Want me to add the Friday standup notes?"})),
+            Step::End => return,
+        }
+    }
+}
+
 fn main() {
     let a: Vec<String> = env::args().skip(1).collect();
     if a.iter().any(|x| x == "--help" || x == "-h") {
-        println!("usage: HUDDLE_SIM_SOCKET=/tmp/x/huddle.sock huddle-sim   (or --real for the live daemon's socket)\nFakes 4 sessions with supervision chips, a permission request (plain, risky, plan in turn) every 10 s and a question every 13 s.");
+        println!("usage: HUDDLE_SIM_SOCKET=/tmp/x/huddle.sock huddle-sim [--demo]   (or --real for the live daemon's socket)\n--demo plays a fixed ~30 s storyboard with anonymised sessions (for scripts/record-demo), then exits.\nFakes 4 sessions with supervision chips, a permission request (plain, risky, plan in turn) every 10 s and a question every 13 s.");
         return;
     }
     if env::var_os("HUDDLE_SIM_SOCKET").is_none() && !a.iter().any(|x| x == "--real") {
         eprintln!("huddle-sim: refusing to run: set HUDDLE_SIM_SOCKET to a dev huddled's socket, or pass --real to hit the live daemon");
         std::process::exit(2);
     }
+    let demo = a.iter().any(|x| x == "--demo");
+    DEMO.store(demo, Relaxed);
     let mut done = [0usize; 4];
     for k in 0..4 {
         send("SessionStart", k, json!({}));
-        send("UserPromptSubmit", k, json!({"prompt": if SESSIONS[k].1.is_empty() { "…" } else { SESSIONS[k].1 }}));
+        send("UserPromptSubmit", k, json!({"prompt": if table()[k].1.is_empty() { "…" } else { table()[k].1 }}));
         send("PostToolUse", k, json!({"tool_name": "TodoWrite", "tool_input": {"todos": todos(k, 0)}}));
     }
     // Supervision chips: bypass mode + edits, subagents + model, a failing tool, tests + push + PR.
-    send("SessionStart", 0, json!({"permission_mode": "bypassPermissions", "model": "claude-opus-4-7"}));
+    send("SessionStart", 0, json!({"permission_mode": if demo { "default" } else { "bypassPermissions" }, "model": "claude-opus-4-7"}));
     send("PostToolUse", 0, json!({"tool_name": "Edit", "tool_input": {"file_path": "/x/a.ts"}}));
     send("PostToolUse", 0, json!({"tool_name": "Write", "tool_input": {"file_path": "/x/b.ts"}}));
     for (i, (d, k)) in [("Find the render entry point", "Explore"), ("Write the intro script", "general-purpose")].iter().enumerate() {
@@ -84,6 +161,13 @@ fn main() {
         send("SubagentStart", 1, json!({"agent_id": id, "agent_type": k}));
         send("PreToolUse", 1, json!({"agent_id": id, "agent_type": k, "tool_name": if i == 0 { "Grep" } else { "Edit" }, "tool_input": {"pattern": "fn render", "file_path": "/x/intro.md"}}));
         send("PostToolUse", 1, json!({"agent_id": id, "agent_type": k, "tool_name": "Grep", "tool_input": {}, "tool_response": {"stdout": "src/main.rs:42: fn render()\nsrc/lib.rs:7: fn render_all()"}}));
+    }
+    if demo {
+        for k in 0..4 {
+            work(k, 0);
+        }
+        eprintln!("huddle-sim --demo: playing storyboard");
+        return play();
     }
     send("PermissionDenied", 2, json!({"tool_name": "Bash"}));
     send("PostToolUse", 3, json!({"tool_name": "Bash", "tool_input": {"command": "cargo test"}, "tool_response": {"stdout": "ok"}}));
@@ -119,7 +203,7 @@ fn main() {
             sleep(Duration::from_millis(1800));
             continue;
         }
-        let n = SESSIONS[k].2.len();
+        let n = table()[k].2.len();
         let (tool, key, val) = TOOLS[tick % 3];
         send("PreToolUse", k, json!({"tool_name": tool, "tool_input": {key: val}}));
         let resp = match tool {
@@ -151,5 +235,25 @@ fn main() {
             send("PostToolUse", k, json!({"tool_name": "TodoWrite", "tool_input": {"todos": todos(k, 0)}}));
         }
         sleep(Duration::from_millis(900));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn demo_timeline_is_ordered_and_bounded() {
+        assert!(TIMELINE.windows(2).all(|w| w[0].0 <= w[1].0));
+        assert_eq!(TIMELINE.last().unwrap().1, Step::End);
+        assert!(TIMELINE.last().unwrap().0 <= 35_000);
+        // answerable steps leave the UI script time to click
+        let asks: Vec<u64> = TIMELINE.iter().filter(|(_, s)| matches!(s, Step::Perm(_) | Step::Question)).map(|x| x.0).collect();
+        assert!(asks.windows(2).all(|w| w[1] - w[0] >= 2000));
+    }
+
+    #[test]
+    fn demo_names_are_anonymised() {
+        assert!(DEMO_SESSIONS.iter().all(|s| !s.0.contains("sim")));
     }
 }

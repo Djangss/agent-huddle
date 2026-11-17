@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Re-creates docs/demo.gif and docs/screenshots/*.png: a dev huddled (temp XDG dirs, HUDDLE_DEMO=1, sound off)
+# is fed by `huddle-sim --demo` and filmed with gpu-screen-recorder (KDE Plasma / Wayland).
+# usage: scripts/record-demo [--dry-run]     (--dry-run prints the commands and runs nothing)
+# Needs: make build, gpu-screen-recorder, ffmpeg, qdbus6, journalctl. Do not run it while gaming.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+DRY=0; [[ ${1:-} == --dry-run ]] && DRY=1
+TRIM=${DEMO_TRIM:-2.2}   # seconds of recorder warm-up cut from the start (recorder sleep 2 + start-up)
+# still name:seconds after the sim starts (see TIMELINE in huddle-sim.rs and the click timings in huddled/src/demo.ts)
+STILLS=(list:2.5 permission:3.4 question:5.9 detail:17.2 voice:23.9)
+x() { if ((DRY)); then echo "+ $*"; else "$@"; fi; }
+
+# Run a one-shot KWin script and print the line it logged (KWin scripts cannot return values: read the journal back).
+kwin() {
+  ((DRY)) && return 0
+  local tag="huddle-rec-$$-$RANDOM" f id out
+  f=$(mktemp --suffix=.js); echo "${1//TAG/$tag}" > "$f"
+  qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript huddle-rec >/dev/null 2>&1 || true
+  id=$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$f" huddle-rec)
+  qdbus6 org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null
+  qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript huddle-rec >/dev/null 2>&1 || true
+  rm -f "$f"
+  for _ in $(seq 20); do
+    out=$(journalctl --user -o cat --since "-10 seconds" -g "$tag " | tail -1) && [[ -n $out ]] && { echo "${out#"$tag "}"; return 0; }
+    sleep 0.1
+  done
+  return 1
+}
+
+echo "== game check"
+if ((DRY)); then echo "+ kwin: refuse (exit 3) when the active window is fullscreen"; else
+  full=$(kwin "const a = workspace.activeWindow; print('TAG ' + (a && a.fullScreen ? 1 : 0));") || { echo "record-demo: cannot ask KWin whether a game is running; refusing" >&2; exit 3; }
+  [[ $full == 0 ]] || { echo "record-demo: a fullscreen window is active (game?); refusing to run" >&2; exit 3; }
+fi
+
+echo "== build"
+x make build
+
+T=$(mktemp -d)
+HUDDLED=; REC=
+cleanup() { [[ -n $HUDDLED ]] && kill "$HUDDLED" 2>/dev/null || true; [[ -n $REC ]] && kill -INT "$REC" 2>/dev/null || true; rm -rf "$T"; }
+trap cleanup EXIT
+mkdir -p "$T"/{run,state,config/agent-huddle,data/whisrs,bin,out} docs/screenshots
+chmod 700 "$T/run"
+ln -s "${XDG_RUNTIME_DIR:-/run/user/$UID}/${WAYLAND_DISPLAY:-wayland-0}" "$T/run/"   # the dev widget still needs the compositor
+printf 'sound = false\ngame_mode = false\n' > "$T/config/agent-huddle/config.toml"
+echo '{"agents":{"scout":{"session_id":"sim-3","bg_id":"demo0001"}}}' > "$T/data/whisrs/agents.json"
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/notify-send"; chmod +x "$T/bin/notify-send"   # no real desktop popups
+
+echo "== dev huddled"
+ENVV=(XDG_RUNTIME_DIR="$T/run" XDG_STATE_HOME="$T/state" XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/data" HUDDLE_DEMO=1 PATH="$T/bin:$PATH")
+if ((DRY)); then echo "+ env ${ENVV[*]} target/release/huddled &"; GEOM="340x560+0+0"; else
+  env "${ENVV[@]}" target/release/huddled & HUDDLED=$!
+  GEOM=
+  for _ in $(seq 100); do
+    GEOM=$(kwin "const w = workspace.windowList().find(w => w.pid == $HUDDLED && w.caption === 'Agent Huddle'); const g = w && w.frameGeometry; print('TAG ' + (g ? Math.round(g.width) + 'x' + Math.round(g.height) + '+' + Math.round(g.x) + '+' + Math.round(g.y) : 'none'));") || true
+    [[ -n $GEOM && $GEOM != none ]] && break; GEOM=; sleep 0.3
+  done
+  [[ -n $GEOM ]] || { echo "record-demo: the dev widget never showed a window" >&2; exit 1; }
+fi
+echo "== window $GEOM"
+
+echo "== record"
+if ((DRY)); then echo "+ gpu-screen-recorder -w region -region $GEOM -f 30 -q high -cursor no -c mp4 -o $T/out/demo.mp4 &"; else
+  gpu-screen-recorder -w region -region "$GEOM" -f 30 -q high -cursor no -c mp4 -o "$T/out/demo.mp4" & REC=$!
+  sleep 2
+fi
+x env HUDDLE_SIM_SOCKET="$T/run/huddle.sock" target/release/huddle-sim --demo
+if ((!DRY)); then sleep 1; kill -INT "$REC"; wait "$REC" || true; REC=; fi
+
+gif() { # fps width
+  x ffmpeg -y -v error -ss "$TRIM" -i "$T/out/demo.mp4" -vf "fps=$1,scale=$2:-1:flags=lanczos,palettegen" "$T/out/pal.png"
+  x ffmpeg -y -v error -ss "$TRIM" -i "$T/out/demo.mp4" -i "$T/out/pal.png" -lavfi "fps=$1,scale=$2:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer" -loop 0 docs/demo.gif
+}
+echo "== gif"
+gif 15 400
+if ((!DRY)) && (( $(stat -c %s docs/demo.gif) > 5000000 )); then echo "gif over 5 MB, retrying smaller"; gif 12 340; fi
+if ((!DRY)) && (( $(stat -c %s docs/demo.gif) > 5000000 )); then echo "record-demo: docs/demo.gif still over 5 MB" >&2; exit 1; fi
+
+echo "== stills"
+for s in "${STILLS[@]}"; do
+  x ffmpeg -y -v error -ss "$(awk "BEGIN{print $TRIM + ${s#*:}}")" -i "$T/out/demo.mp4" -frames:v 1 "docs/screenshots/${s%%:*}.png"
+done
+((DRY)) || ls -l docs/demo.gif docs/screenshots

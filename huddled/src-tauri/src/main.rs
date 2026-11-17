@@ -1,4 +1,5 @@
 use huddle_core::act::{self, Game, Target};
+use huddle_core::demo;
 use huddle_core::config::{self, Config};
 use huddle_core::launch;
 use huddle_core::summarize::{self, Cache};
@@ -244,6 +245,9 @@ fn summary_of(cache: &Mutex<Cache>, x: &Session) -> Result<String, String> {
 #[tauri::command]
 async fn summarize(s: tauri::State<'_, Shared>, c: tauri::State<'_, Summaries>, id: String) -> Result<String, String> {
     let x = s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?;
+    if demo::on() {
+        return Ok(demo::summary(&x.cwd).into());
+    }
     let c = c.inner().clone();
     tauri::async_runtime::spawn_blocking(move || summary_of(&c, &x)).await.map_err(|e| e.to_string())?
 }
@@ -252,6 +256,10 @@ async fn summarize(s: tauri::State<'_, Shared>, c: tauri::State<'_, Summaries>, 
 #[tauri::command]
 async fn digest(s: tauri::State<'_, Shared>, c: tauri::State<'_, Summaries>, ids: Vec<String>) -> Result<Vec<serde_json::Value>, String> {
     let xs: Vec<Session> = { let s = s.lock().unwrap(); ids.iter().filter_map(|i| s.iter().find(|x| x.id == *i).cloned()).collect() };
+    if demo::on() {
+        thread::sleep(std::time::Duration::from_millis(1200)); // show the spinner
+        return Ok(xs.iter().map(|x| serde_json::json!({"id": x.id, "title": x.title(), "ok": true, "text": demo::summary(&x.cwd)})).collect());
+    }
     let c = c.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut out = vec![];
@@ -275,10 +283,19 @@ fn launched_file() -> PathBuf {
 /// Picker list: directories of sessions in state, past `~/.claude/projects` folders and recent launches, newest first.
 #[tauri::command]
 fn recent_dirs(s: tauri::State<Shared>) -> Vec<String> {
+    if demo::on() {
+        return demo::DIRS.map(String::from).into();
+    }
     let mut all: Vec<(String, u64)> = s.lock().unwrap().iter().map(|x| (x.cwd.clone(), x.updated_at)).collect();
     all.extend(launch::project_dirs(&PathBuf::from(env::var("HOME").unwrap_or_default()).join(".claude/projects")));
     all.extend(launch::parse_remembered(&fs::read_to_string(launched_file()).unwrap_or_default()));
     launch::merge_recent(all, |p| std::path::Path::new(p).is_dir())
+}
+
+/// True when `HUDDLE_DEMO=1`: the UI then plays its recording script (see `huddle_core::demo`).
+#[tauri::command]
+fn demo_mode() -> bool {
+    demo::on()
 }
 
 #[tauri::command]
@@ -422,7 +439,7 @@ fn main() {
                 set_shown(w.app_handle(), false);
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, summarize, digest])
+        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, summarize, digest, demo_mode])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

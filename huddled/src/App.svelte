@@ -52,6 +52,7 @@
       st.setProperty("--lime", t.accent);
       st.setProperty("--muted", t.muted);
     });
+    invoke<boolean>("demo_mode").then((d) => void (d && import("./demo").then((m) => m.runDemo())));
     invoke<boolean>("get_muted").then((m) => (muted = m));
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
