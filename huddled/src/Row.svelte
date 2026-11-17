@@ -47,8 +47,8 @@
   .body { flex: 1; min-width: 0; }
   .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .line :global(.chips) { margin: 0; flex: none; }
-  .name { font-weight: 700; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .word { color: var(--muted); font-size: 12px; flex: 1; white-space: nowrap; }
+  .name { font-weight: 700; min-width: 0; flex: 1 1 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .word { color: var(--muted); font-size: 12px; flex: none; white-space: nowrap; }
   .go { display: inline-flex; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; flex: none; }
   .go.danger { color: #fff; background: #d33; font: inherit; font-size: 12px; padding: 0 6px; }
   .go:hover { color: var(--text); background: #333; }
