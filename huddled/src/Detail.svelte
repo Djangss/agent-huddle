@@ -3,13 +3,18 @@
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import Chips from "./Chips.svelte";
+  import Footer from "./Footer.svelte";
+  import Refs from "./Refs.svelte";
+  import { md } from "./md";
   import Icon from "./Icon.svelte";
   import Mascot from "./Mascot.svelte";
   import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
   import type { Session } from "./types";
   let { s, answer, flash, fail }: { s: Session; answer: (id: string, choice: string) => void; flash?: string; fail?: (e: unknown) => void } = $props();
-  const need = $derived(s.chips[0]?.tone.startsWith("need") ? s.chips[0] : null);
+  const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
+  const last = $derived(s.exchanges.at(-1));
+  const older = $derived(s.exchanges.slice(0, -1).reverse());
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
   let openId = $state<string | null>(null);
   let now = $state(Math.floor(Date.now() / 1000));
@@ -33,18 +38,19 @@
     }
     busy = false;
   }
-  const copy = () => navigator.clipboard.writeText(sum).catch((e) => fail?.(e));
+  const copy = (text: string) => navigator.clipboard.writeText(text).catch((e) => fail?.(e));
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
   // Kind guessed from the todo text: terminal, edit, else file.
   const kind = (t: string) => (/\b(run|test|build|render|install|deploy|export|compile|lint|upload|start)/i.test(t) ? "command-line" : /\b(write|edit|add|fix|update|create|implement|change|rename|refactor|polish)/i.test(t) ? "pencil-square" : "document");
 </script>
 
-<div class="detail" class:live={s.state === "working" || s.state === "waiting"} in:fly={{ x: 24, duration: 150, easing: cubicOut }}>
+<div class="detail" data-need={need?.icon} class:live={s.state === "working" || s.state === "waiting"} in:fly={{ x: 24, duration: 150, easing: cubicOut }}>
   <div class="top">
     <Mascot id={s.id} state={s.state} need={need?.icon} />
     <div class="body">
       <div class="name">{title}</div>
-      <Chips chips={s.chips} all {fail} />
+      <Refs issue={s.issue} pr={s.pr} full {fail} />
+      <Chips chips={s.chips} {fail} />
       <div class="sub" class:lime={!!need || (!!flash && flash !== "Denied")}>{flash ?? s.subtitle}</div>
       <Perm {s} {answer} />
       <Ask {s} {answer} />
@@ -54,6 +60,27 @@
       {/if}
     </div>
   </div>
+  <Footer {s} {fail} />
+  {#if last}
+    <div class="talk">
+      {@render msg("You", last.prompt, false)}
+      {#if last.reply}
+        {@render msg("Claude", last.reply, true)}
+      {:else if s.state === "working"}
+        <div class="who">Claude</div>
+        <div class="progress">in progress… {s.subtitle}</div>
+      {/if}
+    </div>
+    {#if older.length}
+      <details class="fold">
+        <summary>Previous exchanges ({older.length})</summary>
+        {#each older as x}
+          {@render msg("You", x.prompt, false)}
+          {#if x.reply}{@render msg("Claude", x.reply, true)}{/if}
+        {/each}
+      </details>
+    {/if}
+  {/if}
   <div class="summary">
     <button class="sumbtn" disabled={busy} onclick={summarize}>
       {#if busy}<span class="spin"><Icon name="arrow-path" size={14} /></span> Summarizing…{:else}<Icon name="document-text" size={14} /> Summarize{/if}
@@ -61,11 +88,14 @@
     {#if sumErr}<div class="err">{sumErr}</div>{/if}
     {#if sum && !busy}
       <div class="out">
-        <button class="copy" title="Copy" onclick={copy}><Icon name="clipboard-document-list" size={14} /></button>
+        <button class="copy" title="Copy" onclick={() => copy(sum)}><Icon name="clipboard-document" size={14} /></button>
         <pre class="md">{sum}</pre>
       </div>
     {/if}
   </div>
+  {#if s.todos.length}
+  <details class="fold" open>
+    <summary>Tasks ({s.done}/{s.total})</summary>
   <ul>
     {#each s.todos as t}
       <li class={t.status}>
@@ -75,9 +105,11 @@
       </li>
     {/each}
   </ul>
+  </details>
+  {/if}
   {#if s.subs.length}
-    <div class="subs">
-      <div class="label">Subagents</div>
+    <details class="fold subs" open>
+      <summary>Subagents ({s.subs.length})</summary>
       {#each s.subs as g (g.id)}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="sub-row" class:fin={!!g.ended_at} onclick={() => (openId = openId === g.id ? null : g.id)}>
@@ -94,13 +126,14 @@
           {/if}
         </div>
       {/each}
-    </div>
+    </details>
   {/if}
-  <div class="term">
-    <div class="label">Terminal</div>
-    <pre>{#each s.output as l}<div>{l}</div>{:else}<div class="muted">no output yet</div>{/each}</pre>
-  </div>
 </div>
+
+{#snippet msg(who: string, text: string, rich: boolean)}
+  <div class="who">{who}<button class="copy" title="Copy" onclick={() => copy(text)}><Icon name="clipboard-document" size={13} /></button></div>
+  {#if rich}<div class="said md">{@html md(text)}</div>{:else}<div class="said">{text}</div>{/if}
+{/snippet}
 
 <style>
   .detail { padding: 0 12px 4px; display: flex; flex-direction: column; gap: 10px; }
@@ -135,7 +168,18 @@
   .act { color: var(--muted); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 26px; }
   .fin .txt { color: var(--muted); }
   .sub-row pre { margin-top: 6px; }
-  .term { background: #111; border-radius: 8px; padding: 8px 10px; }
+  .talk, .fold { display: flex; flex-direction: column; gap: 4px; }
+  .who { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .who .copy { position: static; opacity: 0.6; }
+  .said { user-select: text; white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
+  .said.md { white-space: normal; background: #111; border-radius: 8px; padding: 6px 10px; }
+  .said.md :global(p), .said.md :global(ul) { margin: 0 0 6px; }
+  .said.md :global(ul) { padding-left: 18px; }
+  .said.md :global(pre) { margin: 0 0 6px; background: #1c1c1c; padding: 6px 8px; border-radius: 6px; overflow-x: auto; }
+  .said.md :global(code) { font: 11.5px "JetBrains Mono", ui-monospace, monospace; }
+  .progress { color: var(--muted); font-style: italic; }
+  summary { color: var(--muted); font-size: 11px; cursor: pointer; margin-bottom: 4px; }
+  summary:hover { color: var(--text); }
   .label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
   pre { margin: 0; font: 11.5px/1.4 "JetBrains Mono", ui-monospace, monospace; user-select: text; }
   pre div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -145,7 +189,7 @@
   .spin { display: inline-flex; animation: spin 800ms linear infinite; }
   .err { color: #ff8a80; margin-top: 6px; }
   .out { position: relative; background: #111; border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
-  .md { white-space: pre-wrap; font: inherit; line-height: 1.45; padding-right: 22px; }
+  pre.md { white-space: pre-wrap; font: inherit; line-height: 1.45; padding-right: 22px; }
   .copy { position: absolute; top: 6px; right: 6px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; }
   .copy:hover { color: var(--lime); }
   @keyframes spin { to { transform: rotate(360deg); } }

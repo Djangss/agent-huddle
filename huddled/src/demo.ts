@@ -44,20 +44,24 @@ export async function runDemo() {
   await click(".allow", "Approve", 700); // plan
   await until(".card", "Friday"); // 5. plain-text question (Reply tag)
   await sleep(600);
-  await click(".card .name", "pixel-forge"); // 6. detail view
+  await click(".row .name", "pixel-forge"); // 6. detail view
   await sleep(700);
   await click(".sub-row");
   await sleep(800);
   await click("button[title=Back]");
-  await click("button[title='Needs me']"); // 7. filter, voice section
+  await click("button[title=Menu]"); // 7. filter (in the ⋯ menu), voice section
+  await click("button[title='Needs me']");
   await sleep(600);
+  await click("button[title=Menu]");
   await click("button[title='Needs me']");
   await click(".section", "Voice agents");
   await sleep(600);
   await click(".section", "Voice agents");
+  await click("button[title=Menu]");
   await click("button[title='New session']"); // picker
   await sleep(600);
   await click("button[title=Back]");
+  await click("button[title=Menu]");
   await click("button[title='Summarize all']"); // digest
   await until(".digest .row");
   await sleep(1200);

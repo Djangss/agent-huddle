@@ -38,6 +38,30 @@ export interface Sub {
   output: string[];
   result: string;
 }
+export interface Exchange {
+  prompt: string;
+  reply: string | null;
+  /** unix seconds */
+  at: number;
+}
+/** Issue or PR label. */
+export interface Ref {
+  number: number;
+  url: string | null;
+  title: string | null;
+  state: "open" | "merged" | "closed" | null;
+}
+export interface Limit {
+  pct: number;
+  /** unix seconds */
+  resets_at: number;
+  /** when the status line reported it, unix seconds */
+  at: number;
+}
+export interface Usage {
+  five_hour: Limit | null;
+  seven_day: Limit | null;
+}
 export interface Session {
   id: string;
   dir: string;
@@ -55,4 +79,13 @@ export interface Session {
   todos: Todo[];
   output: string[];
   subs: Sub[];
+  exchanges: Exchange[];
+  issue: Ref | null;
+  pr: Ref | null;
+  /** context window fill, percent; "~" in the UI when it is a transcript estimate (ctx_exact_at null) */
+  ctx_pct: number | null;
+  ctx_exact_at: number | null;
+  /** permission mode as sent by Claude Code: default, plan, auto, acceptEdits, bypassPermissions */
+  mode: string;
+  model: string | null;
 }

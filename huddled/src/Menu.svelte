@@ -1,0 +1,42 @@
+<script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { ui } from "./ui.svelte";
+  let { muted, needsOnly, onNew, onDigest, onNeeds, onMute, onSize }: { muted: boolean; needsOnly: boolean; onNew: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void } = $props();
+  let open = $state(false);
+  const run = (f: () => void) => () => ((open = false), f());
+  const sizes: Record<string, string> = { small: "S", medium: "M", large: "L", xl: "XL", custom: "Custom" };
+</script>
+
+<svelte:window onclick={() => (open = false)} />
+<div class="menu">
+  <button title="Menu" class:on={open} onclick={(e) => (e.stopPropagation(), (open = !open))}><Icon name="ellipsis-horizontal" /></button>
+  {#if open}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="pop" onclick={(e) => e.stopPropagation()}>
+      <button title="New session" onclick={run(onNew)}><Icon name="plus" size={14} /> New session</button>
+      <button title="Summarize all" onclick={run(onDigest)}><Icon name="queue-list" size={14} /> Summarize all</button>
+      <button title="Needs me" class:on={needsOnly} onclick={run(onNeeds)}><Icon name="funnel" size={14} /> Needs me only</button>
+      <button title="Mute" onclick={run(onMute)}><Icon name={muted ? "bell-slash" : "bell"} size={14} /> {muted ? "Unmute" : "Mute"}</button>
+      <div class="size">
+        <span><Icon name="arrows-pointing-out" size={14} /> Size</span>
+        <span class="spacer"></span>
+        <button title="Smaller" onclick={() => onSize(-1)}><Icon name="minus" size={14} /></button>
+        <b>{sizes[ui.size] ?? ui.size}</b>
+        <button title="Larger" onclick={() => onSize(1)}><Icon name="plus" size={14} /></button>
+      </div>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .menu { position: relative; display: inline-flex; }
+  .pop { position: absolute; right: 0; top: 100%; z-index: 20; margin-top: 4px; min-width: 170px; background: var(--card); border-radius: 10px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; }
+  .pop button { display: flex; align-items: center; gap: 8px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+  .pop button:hover { background: #333; }
+  .pop button.on { color: var(--lime); }
+  .size { display: flex; align-items: center; gap: 6px; padding: 2px 8px; color: var(--text); }
+  .size span:first-child { display: inline-flex; align-items: center; gap: 8px; }
+  .size .spacer { flex: 1; }
+  .size button { padding: 3px; }
+  .size b { min-width: 26px; text-align: center; font-weight: 600; }
+</style>

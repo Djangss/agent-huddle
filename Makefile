@@ -13,7 +13,7 @@ build:
 test:
 	cargo test --workspace --exclude huddled
 	scripts/test-install-hooks
-	cd huddled && pnpm check && pnpm build
+	cd huddled && node --experimental-strip-types --test src/*.test.ts && pnpm check && pnpm build
 
 install: build
 	install -Dm755 target/release/huddle-hook target/release/huddled target/release/huddle-sim -t $(BIN)

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import Chips from "./Chips.svelte";
+  import Footer from "./Footer.svelte";
   import Icon from "./Icon.svelte";
   import Mascot from "./Mascot.svelte";
   import Ask from "./Ask.svelte";
@@ -10,7 +11,8 @@
   let { s, open, answer, flash, fail, selected = false }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string; selected?: boolean } = $props();
   const wide = $derived(ui.size === "large" || ui.size === "xl");
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
-  const need = $derived(s.chips[0]?.tone.startsWith("need") ? s.chips[0] : null);
+  const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
+  const tags = $derived(s.chips.filter((c) => c.family !== "info").slice(0, 3));
   const live = $derived(s.subs.filter((g) => !g.ended_at));
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
   let confirm = $state(false);
@@ -29,11 +31,11 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="card" class:attn={!!need} class:selected onclick={open}>
+<div class="card" class:attn={!!need} class:selected data-need={need?.icon} onclick={open}>
   <Mascot id={s.id} state={s.state} need={need?.icon} />
   <div class="body">
     <div class="name">{title}</div>
-    <Chips chips={s.chips} {fail} />
+    <Chips chips={tags} {fail} />
     {#if live.length && wide}
       <div class="subrows">
         {#each live as g (g.id)}<div title="{g.kind}: {g.desc}"><Mascot id={s.id} state="working" size={14} /> <b>{g.kind}</b> {g.desc}</div>{/each}
@@ -51,6 +53,7 @@
       <div class="prog"><span class="n">{s.done}/{s.total}</span> {s.progress_label}</div>
       <div class="bar"><div class="fill" style:width="{pct}%"></div></div>
     {/if}
+    <Footer {s} {fail} />
   </div>
   <div class="btns">
     <button title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" /></button>
@@ -66,11 +69,12 @@
     transition: border-color 150ms ease-out;
     animation: slide 250ms ease-out;
   }
-  .card.attn { border-color: var(--lime); }
+  .card.attn { border-color: var(--need, var(--lime)); }
   .body { flex: 1; min-width: 0; }
   .name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 150ms ease-out; }
-  .sub.lime, .n { color: var(--lime); }
+  .sub.lime { color: var(--need, var(--lime)); }
+  .n { color: var(--lime); }
   .card.selected { background: #2e2e2e; }
   .subrows { margin-top: 4px; font-size: 11.5px; color: var(--muted); }
   .subrows div { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

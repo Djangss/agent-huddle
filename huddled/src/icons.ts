@@ -53,6 +53,11 @@ import CreditCardS from "heroicons/24/solid/credit-card.svg?raw";
 import ExclamationTriangleS from "heroicons/24/solid/exclamation-triangle.svg?raw";
 import MoonS from "heroicons/24/solid/moon.svg?raw";
 
+import EllipsisHorizontalO from "heroicons/24/outline/ellipsis-horizontal.svg?raw";
+import ArrowsPointingOutO from "heroicons/24/outline/arrows-pointing-out.svg?raw";
+import MinusO from "heroicons/24/outline/minus.svg?raw";
+import ChevronRightO from "heroicons/24/outline/chevron-right.svg?raw";
+import ClipboardDocumentO from "heroicons/24/outline/clipboard-document.svg?raw";
 export const outline: Record<string, string> = {
   "arrow-top-right-on-square": ArrowTopRightOnSquareO,
   "plus": PlusO,
@@ -96,6 +101,11 @@ export const outline: Record<string, string> = {
   "sparkles": SparklesO,
   microphone: MicrophoneO,
   "check-circle": CheckCircleO,
+  "ellipsis-horizontal": EllipsisHorizontalO,
+  "arrows-pointing-out": ArrowsPointingOutO,
+  "minus": MinusO,
+  "chevron-right": ChevronRightO,
+  "clipboard-document": ClipboardDocumentO,
 };
 export const solid: Record<string, string> = {
   "lock-closed": LockClosedS,

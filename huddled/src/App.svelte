@@ -4,11 +4,14 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
   import Card from "./Card.svelte";
+  import Menu from "./Menu.svelte";
+  import Row from "./Row.svelte";
+  import UsageBar from "./UsageBar.svelte";
   import Digest from "./Digest.svelte";
   import Detail from "./Detail.svelte";
   import NewSession from "./NewSession.svelte";
   import Icon from "./Icon.svelte";
-  import type { Session } from "./types";
+  import type { Session, Usage } from "./types";
   import { ui } from "./ui.svelte";
 
   let sessions = $state<Session[]>([]);
@@ -29,14 +32,19 @@
   $effect(() => void document.documentElement.classList.toggle("paused", collapsed || !shown || !docVisible));
   let muted = $state(false);
   let needsOnly = $state(false);
-  const shownSessions = $derived(needsOnly ? sessions.filter((x) => x.chips[0]?.tone.startsWith("need")) : sessions);
+  let usage = $state<Usage | null>(null);
+  const isNeed = (x: Session) => x.chips[0]?.family === "need";
+  const shownSessions = $derived(needsOnly ? sessions.filter(isNeed) : sessions);
   const terminals = $derived(shownSessions.filter((x) => !x.voice));
+  const needZone = $derived(terminals.filter(isNeed));
+  const restZone = $derived(needsOnly ? [] : terminals.filter((x) => !isNeed(x)));
+  const needN = $derived(sessions.filter(isNeed).length);
   const voices = $derived(sessions.filter((x) => x.voice));
   const shownVoices = $derived(shownSessions.filter((x) => x.voice));
   let voiceOff = $state(false);
   let picking = $state(false);
   let digestIds = $state<string[] | null>(null);
-  const needy = (x: Session) => (x.chips[0]?.tone.startsWith("need") ? 0 : 1);
+  const needy = (x: Session) => (isNeed(x) ? 0 : 1);
   const openDigest = () => ((sel = null), (picking = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
   $effect(() => void (document.documentElement.dataset.size = ui.size));
   const split = $derived(ui.size === "xl" && !!cur); // xl: detail beside the list
@@ -59,8 +67,9 @@
     invoke<string>("get_size").then((z) => (ui.size = z));
     invoke<boolean>("get_muted").then((m) => (muted = m));
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
+    invoke<Usage>("get_usage").then((u) => (usage = u));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
-    const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload))];
+    const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload))];
     return () => un.forEach((p) => void p.then((f) => f()));
   });
 </script>
@@ -81,12 +90,17 @@
       <span class="dot" data-tauri-drag-region></span>
     {/if}
     <span class="title" data-tauri-drag-region>Agent Huddle</span>
-    <span class="count" data-tauri-drag-region>{sessions.length - voices.length}</span>
+    {#if needN}<span class="need-count" data-tauri-drag-region>{needN} need{needN === 1 ? "s" : ""} you</span>{/if}
     <span class="spacer" data-tauri-drag-region></span>
-    <button title="Summarize all" class:on={!!digestIds} onclick={openDigest}><Icon name="queue-list" /></button>
-    <button title="New session" class:on={picking} onclick={() => ((sel = null), (digestIds = null), (picking = !picking))}><Icon name="plus" /></button>
-    <button title="Needs me" class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" /></button>
-    <button title="Mute" onclick={() => invoke("toggle_mute")}><Icon name={muted ? "bell-slash" : "bell"} /></button>
+    <Menu
+      {muted}
+      {needsOnly}
+      onNew={() => ((sel = null), (digestIds = null), (picking = !picking))}
+      onDigest={openDigest}
+      onNeeds={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}
+      onMute={() => invoke("toggle_mute")}
+      onSize={(d) => invoke("size_step", { d })}
+    />
     <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>
     <button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>
   </header>
@@ -99,11 +113,14 @@
   {:else if !collapsed}
     <div class="main">
     <div class="list" class:split>
-      {#each terminals as s (s.id)}
+      {#each needZone as s (s.id)}
         <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} selected={sel === s.id} />
-      {:else}
-        {#if !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
       {/each}
+      {#if needZone.length && restZone.length}<div class="zone-label">Others</div>{/if}
+      {#each restZone as s (s.id)}
+        <Row {s} {fail} open={() => (sel = s.id)} selected={sel === s.id} />
+      {/each}
+      {#if !needZone.length && !restZone.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
       {#if voices.length}
         <button class="section" onclick={() => invoke("set_flag", { name: "voice_collapsed", on: (voiceOff = !voiceOff) })}>
           <Icon name="microphone" size={14} /> Voice agents <span class="count">{voices.length}</span>
@@ -111,7 +128,11 @@
         </button>
         {#if !voiceOff}
           {#each shownVoices as s (s.id)}
-            <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} selected={sel === s.id} />
+            {#if isNeed(s)}
+              <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} selected={sel === s.id} />
+            {:else}
+              <Row {s} {fail} open={() => (sel = s.id)} selected={sel === s.id} />
+            {/if}
           {/each}
         {/if}
       {/if}
@@ -119,5 +140,6 @@
     {#if split && cur}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/if}
     </div>
   {/if}
+  {#if !collapsed && !picking && !digestIds && !(cur && !split)}<UsageBar {usage} active={shown && docVisible} />{/if}
   {#if toast}<div class="toast">{toast}</div>{/if}
 </div>

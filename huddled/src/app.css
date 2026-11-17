@@ -25,6 +25,16 @@ body {
   display: flex;
   flex-direction: column;
 }
+/* Need colour per kind, keyed by the chip icon (permission, risky, question, plan, reply, login/limit/error). */
+[data-need] { --need: var(--lime); }
+[data-need="lock-closed"] { --need: #f5a623; }
+[data-need="shield-exclamation"], [data-need="key"], [data-need="credit-card"], [data-need="exclamation-triangle"] { --need: #ef5350; }
+[data-need="question-mark-circle"], [data-need="document-text"], [data-need="user-group"] { --need: #5b9cf5; }
+[data-need="clipboard-document-list"] { --need: #a97cf5; }
+.chip.need[data-icon="lock-closed"] { --need: #f5a623; }
+.chip.need[data-icon="shield-exclamation"], .chip.need[data-icon="key"], .chip.need[data-icon="credit-card"], .chip.need[data-icon="exclamation-triangle"] { --need: #ef5350; color: #fff; }
+.chip.need[data-icon="question-mark-circle"], .chip.need[data-icon="document-text"], .chip.need[data-icon="user-group"] { --need: #5b9cf5; }
+.chip.need[data-icon="clipboard-document-list"] { --need: #a97cf5; }
 header {
   display: flex;
   align-items: center;
@@ -34,6 +44,8 @@ header {
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--lime); }
 .title { font-weight: 600; }
 .count, .muted { color: var(--muted); }
+.need-count { color: var(--lime); font-size: 12px; font-weight: 600; }
+.zone-label { color: var(--muted); font-size: 11px; padding: 4px 2px 0; text-transform: uppercase; letter-spacing: 0.05em; }
 .spacer { flex: 1; }
 header button {
   background: none; border: 0; color: var(--muted); cursor: pointer;
@@ -59,27 +71,17 @@ header button.on { color: var(--lime); }
 .main > .detail { flex: 1; min-width: 0; border-left: 1px solid #2e2e2e; padding-top: 4px; }
 :root[data-size="large"] .chip, :root[data-size="xl"] .chip { overflow: visible; white-space: normal; }
 :root[data-size="xl"] body { font-size: 15px; }
-:root[data-size="xl"] .chip { font-size: 12px; }
-:root[data-size="xl"] .card .body { display: grid; grid-template-columns: 1.5fr 1fr; column-gap: 14px; align-content: start; }
-:root[data-size="xl"] .card .body > * { grid-column: 1 / -1; }
-:root[data-size="xl"] .card .body > .sub { grid-row: 2; }
-:root[data-size="xl"] .card .body > :is(.subrows, .minis) { grid-row: 5; }
-:root[data-size="xl"] .card .body > :is(.cmd, .ask) { grid-row: 6; }
-:root[data-size="xl"] .card .body > .pills { grid-row: 7; }
-:root[data-size="xl"] .card .body > .chips { grid-column: 1; grid-row: 3; align-self: start; }
-:root[data-size="xl"] .card .body > .prog { grid-column: 2; grid-row: 3; margin-top: 5px; }
-:root[data-size="xl"] .card .body > .bar { grid-column: 2; grid-row: 4; }
 :root[data-size="xl"] .list.split .card .body { display: block; }
 :root[data-size="small"] .list { gap: 4px; }
-:root[data-size="small"] .card { align-items: center; padding: 4px 8px; gap: 8px; }
-:root[data-size="small"] .card > svg { width: 26px; height: 26px; }
+:root[data-size="small"] :is(.card, .row) { align-items: center; padding: 4px 8px; gap: 8px; }
+:root[data-size="small"] :is(.card, .row) > svg { width: 26px; height: 26px; }
 :root[data-size="small"] .card .body { display: flex; align-items: center; gap: 6px; }
-:root[data-size="small"] .card .name { flex: 1; min-width: 0; }
+:root[data-size="small"] .card .name { flex: 1 0 60px; min-width: 60px; }
 :root[data-size="small"] .card .chips { margin: 0; flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; max-width: 100px; }
-:root[data-size="small"] .card .name { min-width: 60px; flex: 1 0 60px; }
-:root[data-size="small"] header { gap: 4px; }
-:root[data-size="small"] header :is([title="Summarize all"], [title="Collapse"]) { display: none; }
+:root[data-size="small"] .footer, :root[data-size="small"] .usage, :root[data-size="small"] .row .subs { display: none; }
+:root[data-size="small"] .card :is(.sub, .minis, .subrows, .prog, .bar, .cmd, .ask, .pills) { display: none; }
+:root[data-size="small"] .card .chip:nth-child(n+2) { display: none; }
+:root[data-size="small"] header { gap: 4px; padding: 8px 8px 4px 12px; }
+:root[data-size="small"] header :is([title="Collapse"]) { display: none; }
 :root[data-size="small"] header button { padding: 2px 3px; }
-:root[data-size="small"] .card .chip:nth-child(n+2), :root[data-size="small"] .card :is(.sub, .minis, .subrows, .prog, .bar, .cmd, .ask, .pills) { display: none; }
-:root[data-size="small"] header { padding: 8px 8px 4px 12px; }
 :root[data-size="small"] .title { white-space: nowrap; }
