@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Merge/remove Agent Huddle hook entries in a Claude Code settings.json.
 
-usage: install-hooks install|uninstall SETTINGS_JSON [HOOK_BIN]
+usage: install-hooks install|uninstall SETTINGS_JSON [HOOK_BIN] [--no-statusline]
 Only entries whose command contains "huddle-hook" are ever added or removed.
+The status line is wrapped (`HOOK_BIN statusline` chains the previous command, remembered in
+$XDG_STATE_HOME/agent-huddle/statusline.prev.json) and restored exactly on uninstall.
 """
 import json, os, sys
 
@@ -18,7 +20,33 @@ MARK = "huddle-hook"
 def ours(h):
     return MARK in h.get("command", "")
 
-def main(mode, path, binary):
+def prev_path():
+    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    return os.path.join(state, "agent-huddle", "statusline.prev.json")
+
+def statusline(mode, cfg, binary, wrap):
+    sl = cfg.get("statusLine")
+    mine = isinstance(sl, dict) and ours(sl)
+    prev = prev_path()
+    if mode == "uninstall":
+        if mine:
+            old = json.load(open(prev)) if os.path.exists(prev) else {}
+            if old:
+                cfg["statusLine"] = old
+            else:
+                del cfg["statusLine"]
+        if os.path.exists(prev) and (mine or sl is None):
+            os.remove(prev)
+        return
+    if not wrap or (sl is not None and not (isinstance(sl, dict) and sl.get("type") == "command")):
+        return  # opted out, or a status line we cannot chain: leave it alone
+    if not mine:  # never remember our own wrapper as "previous"
+        os.makedirs(os.path.dirname(prev), exist_ok=True)
+        with open(prev, "w") as f:
+            json.dump(sl or {}, f, ensure_ascii=False)
+    cfg["statusLine"] = {**(sl or {"type": "command"}), "command": f"{binary} statusline"}
+
+def main(mode, path, binary, wrap=True):
     path = os.path.realpath(path)  # settings.json is often a symlink into a dotfiles repo; keep the link
     cfg = json.load(open(path)) if os.path.exists(path) else {}
     hooks = cfg.setdefault("hooks", {})
@@ -41,6 +69,7 @@ def main(mode, path, binary):
             hooks.pop(ev, None)
     if not hooks:
         del cfg["hooks"]
+    statusline(mode, cfg, binary, wrap)
     tmp = path + ".huddle-tmp"
     with open(tmp, "w") as f:
         json.dump(cfg, f, indent=2, ensure_ascii=False)
@@ -50,4 +79,5 @@ def main(mode, path, binary):
 if __name__ == "__main__":
     if len(sys.argv) < 3 or sys.argv[1] not in ("install", "uninstall"):
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else os.path.expanduser("~/.local/bin/huddle-hook"))
+    args = [a for a in sys.argv[3:] if a != "--no-statusline"]
+    main(sys.argv[1], sys.argv[2], args[0] if args else os.path.expanduser("~/.local/bin/huddle-hook"), "--no-statusline" not in sys.argv)

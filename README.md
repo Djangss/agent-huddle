@@ -43,7 +43,7 @@ scripts/perf-idle               # 10 s idle CPU, RSS and defunct count of the ru
 
 ## Install
 
-`make install` copies binaries to `~/.local/bin`, installs `~/.config/systemd/user/huddled.service`, and merges hook entries into `~/.claude/settings.json` (existing hooks are kept; re-running is a no-op). `make uninstall` removes only hook entries whose command contains `huddle-hook`. Enable the widget with `systemctl --user enable --now huddled`. Override paths with `BIN=`, `SETTINGS=`, `UNIT_DIR=`.
+`make install` copies binaries to `~/.local/bin`, installs `~/.config/systemd/user/huddled.service`, and merges hook entries into `~/.claude/settings.json` (existing hooks are kept; re-running is a no-op). `make install` also wraps your `statusLine` command in `huddle-hook statusline`: it forwards Claude Code's status-line JSON (exact model, context %, 5h/week usage) to the widget and runs your previous command with the same input, printing exactly its output; the previous command is remembered in `$XDG_STATE_HOME/agent-huddle/statusline.prev.json` (default `~/.local/state`). `make install STATUSLINE=no` leaves your status line alone. `make uninstall` removes only hook entries whose command contains `huddle-hook` and restores your original `statusLine` exactly. Enable the widget with `systemctl --user enable --now huddled`. Override paths with `BIN=`, `SETTINGS=`, `UNIT_DIR=`.
 
 ## Always on top (KDE Plasma, Wayland)
 

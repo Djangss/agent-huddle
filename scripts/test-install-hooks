@@ -3,6 +3,8 @@
 set -eu
 d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
 s=$d/settings.json
+export XDG_STATE_HOME=$d/state   # the wrapper remembers the previous status line here; never the real one
+prev=$d/state/agent-huddle/statusline.prev.json
 cat > "$s" <<'J'
 {"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"notify-send done"}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"guard.sh"}]}]},"permissions":{"allow":["Bash(ls)"]}}
 J
@@ -10,7 +12,7 @@ cp "$s" "$d/orig.json"
 h=$(dirname "$0")/install-hooks
 $h install "$s" /x/huddle-hook
 $h install "$s" /x/huddle-hook   # idempotent
-[ "$(grep -c huddle-hook "$s")" = 17 ] || { echo "expected 17 entries"; exit 1; }
+[ "$(grep -c huddle-hook "$s")" = 18 ] || { echo "expected 17 hooks + the status line"; exit 1; }
 jq -e '.hooks.Stop | length == 2' "$s" >/dev/null
 jq -e '.hooks.PermissionRequest[0].hooks[0].timeout == 130 and .hooks.PreToolUse[1].hooks[0].timeout == 130 and .hooks.Stop[1].hooks[0].timeout == 5' "$s" >/dev/null
 $h uninstall "$s"
@@ -25,4 +27,27 @@ echo '{"a":1}' > "$d/real.json"; ln -sf real.json "$d/link.json"; $h install "$d
 echo '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"/old/huddle-hook PreToolUse","timeout":5}]}]}}' > "$s"
 $h install "$s" /x/huddle-hook
 jq -e '(.hooks.PreToolUse | length == 1) and .hooks.PreToolUse[0].hooks[0].timeout == 130 and .hooks.PreToolUse[0].hooks[0].command == "/x/huddle-hook PreToolUse"' "$s" >/dev/null || { echo "upgrade did not refresh"; exit 1; }
+# status line: wrap, keep padding, remember the previous command; twice must not remember our own
+sl='{"statusLine":{"type":"command","command":"x","padding":2}}'
+echo "$sl" > "$s"; $h install "$s" /x/huddle-hook; $h install "$s" /x/huddle-hook
+jq -e '.statusLine.command == "/x/huddle-hook statusline" and .statusLine.padding == 2 and .statusLine.type == "command"' "$s" >/dev/null || { echo "statusLine not wrapped"; exit 1; }
+jq -e '.command == "x"' "$prev" >/dev/null || { echo "previous status line lost"; exit 1; }
+# upgrade from an older install (other binary path): still wrapped once, prev kept
+$h install "$s" /y/huddle-hook
+jq -e '.statusLine.command == "/y/huddle-hook statusline"' "$s" >/dev/null && jq -e '.command == "x"' "$prev" >/dev/null || { echo "upgrade broke the chain"; exit 1; }
+$h uninstall "$s"
+[ "$(jq -S .statusLine "$s")" = "$(echo "$sl" | jq -S .statusLine)" ] || { echo "statusLine not restored"; exit 1; }
+# no statusLine before: ours is added, uninstall removes the key
+echo '{"a":1}' > "$s"; $h install "$s" /x/huddle-hook
+jq -e '.statusLine.command == "/x/huddle-hook statusline"' "$s" >/dev/null && [ "$(jq -c . "$prev")" = '{}' ] || { echo "fresh statusLine wrong"; exit 1; }
+$h uninstall "$s"
+[ "$(jq -c . "$s")" = '{"a":1}' ] || { echo "statusLine key not removed"; exit 1; }
+# not a command status line, or --no-statusline: untouched
+echo '{"statusLine":{"type":"static","text":"hi"}}' > "$s"; $h install "$s" /x/huddle-hook
+jq -e '.statusLine == {"type":"static","text":"hi"}' "$s" >/dev/null || { echo "non-command statusLine touched"; exit 1; }
+echo "$sl" > "$s"; $h install "$s" /x/huddle-hook --no-statusline
+[ "$(jq -S .statusLine "$s")" = "$(echo "$sl" | jq -S .statusLine)" ] || { echo "--no-statusline ignored"; exit 1; }
+# symlinked settings keeps the status line wrapped through the link
+echo "$sl" > "$d/real.json"; $h install "$d/link.json" /x/huddle-hook
+[ -L "$d/link.json" ] && jq -e '.statusLine.command == "/x/huddle-hook statusline"' "$d/real.json" >/dev/null || { echo "symlink statusLine"; exit 1; }
 echo "install-hooks: ok"
