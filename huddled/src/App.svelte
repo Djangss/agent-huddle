@@ -65,11 +65,12 @@
     });
     invoke<boolean>("demo_mode").then((d) => void (d && import("./demo").then((m) => m.runDemo())));
     invoke<string>("get_size").then((z) => (ui.size = z));
+    invoke<boolean>("get_dictate").then((d) => (ui.dictate = d));
     invoke<boolean>("get_muted").then((m) => (muted = m));
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<Usage>("get_usage").then((u) => (usage = u));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
-    const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload))];
+    const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload))];
     return () => un.forEach((p) => void p.then((f) => f()));
   });
 </script>

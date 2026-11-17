@@ -3,6 +3,7 @@
   import Chips from "./Chips.svelte";
   import Footer from "./Footer.svelte";
   import Icon from "./Icon.svelte";
+  import Mic from "./Mic.svelte";
   import Mascot from "./Mascot.svelte";
   import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
@@ -56,6 +57,7 @@
     <Footer {s} {fail} />
   </div>
   <div class="btns">
+    <Mic {s} {fail} />
     <button title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" /></button>
     <button title={s.voice ? "Stop agent" : "Close session"} class:danger={confirm} onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" />{/if}</button>
   </div>

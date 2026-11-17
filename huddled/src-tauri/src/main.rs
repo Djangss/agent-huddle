@@ -3,7 +3,7 @@ use huddle_core::demo;
 use huddle_core::config::{self, clamp_size, Config, Size};
 use huddle_core::launch;
 use huddle_core::summarize::{self, Cache};
-use huddle_core::voice::{agents_path, Voices};
+use huddle_core::voice::{self, agents_path, Voices};
 use huddle_core::{add_placeholder, apply, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_usage, tick, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -271,17 +271,91 @@ fn answer(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waiting>, id:
     persist_and_emit(&app, &s);
 }
 
-#[tauri::command]
-fn jump(s: tauri::State<Shared>, id: String) -> Result<(), String> {
-    let x = s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?;
+fn jump_to(x: &Session) -> Result<(), String> {
     if let (Some(n), Some(b)) = (&x.voice, &x.bg_id) {
         return act::jump_voice(n, b);
     }
-    match act::target(&x) {
+    match act::target(x) {
         Target::Tmux(p) => act::jump_tmux(&p),
         Target::Vscode(cwd) => act::run(Command::new("code").args(["--reuse-window", &cwd])).map(drop),
         Target::Unknown => Err("can't locate terminal".into()),
     }
+}
+
+#[tauri::command]
+fn jump(s: tauri::State<Shared>, id: String) -> Result<(), String> {
+    jump_to(&s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?)
+}
+
+/// Session whose voice turn or dictation is being recorded (one mic). Cleared by the next prompt that session
+/// receives, so a silence auto-stop never leaves the button pulsing; no polling.
+struct Rec(Mutex<Option<String>>);
+
+fn set_rec(app: &AppHandle, id: Option<String>) {
+    *app.state::<Rec>().0.lock().unwrap() = id.clone();
+    let _ = app.emit("recording", id);
+}
+
+/// The mic buttons do nothing while a fullscreen window is focused.
+fn gate(app: &AppHandle) -> Result<(), String> {
+    if app.state::<Config>().game_mode && act::fullscreen_active().is_some_and(|g| g.0) {
+        return Err("Game mode: fullscreen window focused".into());
+    }
+    Ok(())
+}
+
+/// One click on a mic: stop if recording (`whisrs status` decides for whisrs, else our own toggle), else run `before` then start.
+fn toggle_rec(app: &AppHandle, id: &str, argv: &[String], before: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    gate(app)?;
+    let status = voice::is_whisrs(&argv[0]).then(|| act::run(Command::new("whisrs").arg("status")).ok()).flatten();
+    let stop = voice::stopping(app.state::<Rec>().0.lock().unwrap().is_some(), &argv[0], status.as_deref());
+    if !stop {
+        before()?;
+    }
+    act::spawn_wait(argv, 3000)?;
+    set_rec(app, (!stop).then(|| id.to_string()));
+    Ok(())
+}
+
+fn find(app: &AppHandle, id: &str) -> Result<Session, String> {
+    app.state::<Shared>().lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or_else(|| "unknown session".into())
+}
+
+#[tauri::command]
+fn get_dictate(c: tauri::State<Config>) -> bool {
+    c.dictate(&env::var("PATH").unwrap_or_default()).is_some()
+}
+
+/// Terminal-session mic: jump to its pane, then toggle the dictation tool (it types at the cursor).
+#[tauri::command]
+async fn dictate(app: AppHandle, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let x = find(&app, &id)?;
+        let argv = app.state::<Config>().dictate(&env::var("PATH").unwrap_or_default()).ok_or("no dictation tool")?;
+        if x.voice.is_some() || matches!(act::target(&x), Target::Unknown) {
+            return Err("can't locate terminal".into());
+        }
+        toggle_rec(&app, &id, &argv, || jump_to(&x))
+    }).await.map_err(|e| e.to_string())?
+}
+
+/// Voice-agent Talk: `whisrs agent <name>` (again to stop and send); `fresh` adds `--new`.
+#[tauri::command]
+async fn talk(app: AppHandle, id: String, fresh: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = find(&app, &id)?.voice.ok_or("not a voice agent")?;
+        toggle_rec(&app, &id, &voice::agent_argv(&name, fresh, None)?, || Ok(()))
+    }).await.map_err(|e| e.to_string())?
+}
+
+/// Typed message for a voice agent instead of speaking it.
+#[tauri::command]
+async fn say(app: AppHandle, id: String, text: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = find(&app, &id)?.voice.ok_or("not a voice agent")?;
+        gate(&app)?;
+        act::spawn_wait(&voice::agent_argv(&name, false, Some(&text))?, 3000)
+    }).await.map_err(|e| e.to_string())?
 }
 
 /// Cached summary when the transcript is unchanged, else one `claude -p` run (nothing locked while it runs).
@@ -435,6 +509,9 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 let main_turn = ev.get("agent_id").is_none();
                 let usage = (main_turn && name == "Stop").then(|| ev["transcript_path"].as_str().and_then(|p| act::read_tail(p, 65536)).and_then(|t| tail_usage(&t))).flatten();
                 let git = (main_turn && matches!(name, "Stop" | "SessionStart")).then(|| ev["cwd"].as_str().map(act::git_head)).flatten();
+                if name == "UserPromptSubmit" && app.state::<Rec>().0.lock().unwrap().as_deref() == Some(sid) {
+                    set_rec(&app, None);
+                }
                 let mut s = shared.lock().unwrap();
                 let before = s.iter().find(|x| x.id == sid).map_or((None, false), mark);
                 apply(&mut s, &ev, now());
@@ -517,6 +594,7 @@ fn main() {
         .manage(Summaries::default())
         .manage(cfg)
         .manage(Mutex::new(Game::default()))
+        .manage(Rec(Mutex::new(None)))
         .manage(Muted(AtomicBool::new(mute_file().exists())))
         .on_window_event(|w, e| {
             // Closing the widget hides it; the tray brings it back.
@@ -535,7 +613,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_size, size_step, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, summarize, digest, demo_mode])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_size, size_step, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, summarize, digest, demo_mode])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

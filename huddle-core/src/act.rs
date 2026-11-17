@@ -89,10 +89,17 @@ fn gh_view(gh: &std::path::Path, cwd: &str, args: &[&str]) -> Option<Ref> {
     None
 }
 
+/// Executable `name` in the `path` dirs (or `name` itself when it holds a '/').
+pub fn which(path: &str, name: &str) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let direct = name.contains('/').then(|| std::path::PathBuf::from(name));
+    let mut cands = direct.into_iter().chain(path.split(':').filter(|_| !name.contains('/')).map(|d| std::path::Path::new(d).join(name)));
+    cands.find(|g| g.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
+}
+
 /// (issue, pr) for the branch checked out in `cwd`, asking GitHub through `gh` found in the `path` dirs. No gh: (None, None).
 fn lookup(path: &str, cwd: &str, branch: &str) -> (Option<Ref>, Option<Ref>) {
-    use std::os::unix::fs::PermissionsExt;
-    let Some(gh) = path.split(':').map(|d| std::path::Path::new(d).join("gh")).find(|g| g.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)) else { return (None, None) };
+    let Some(gh) = which(path, "gh") else { return (None, None) };
     let issue = issue_from_branch(branch).and_then(|n| gh_view(&gh, cwd, &["issue", "view", &n.to_string()]));
     (issue, gh_view(&gh, cwd, &["pr", "view"]))
 }
@@ -117,6 +124,26 @@ pub fn read_head(path: &std::path::Path, n: u64) -> Option<String> {
     let mut b = vec![];
     fs::File::open(path).ok()?.take(n).read_to_end(&mut b).ok()?;
     Some(String::from_utf8_lossy(&b).into())
+}
+
+/// Run `argv` (no shell). A failure within `wait_ms` returns its stderr; still running after that counts as started
+/// (a reaper thread waits for it, so no <defunct>). Recording commands may stay up until the user stops them.
+pub fn spawn_wait(argv: &[String], wait_ms: u64) -> Result<(), String> {
+    use std::process::Stdio;
+    let (prog, args) = argv.split_first().ok_or("no command")?;
+    let mut c = Command::new(prog).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| format!("{prog}: {e}"))?;
+    for _ in 0..wait_ms / 20 {
+        if let Some(st) = c.try_wait().map_err(|e| e.to_string())? {
+            let mut err = String::new();
+            if let Some(mut e) = c.stderr.take() {
+                let _ = std::io::Read::read_to_string(&mut e, &mut err);
+            }
+            return if st.success() { Ok(()) } else { Err(if err.trim().is_empty() { format!("{prog} failed ({st})") } else { err.trim().into() }) };
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    std::thread::spawn(move || drop(c.wait()));
+    Ok(())
 }
 
 pub fn run(cmd: &mut Command) -> Result<String, String> {
@@ -228,7 +255,7 @@ pub fn current_client(clients: &str) -> Option<(u64, &str, &str)> {
 }
 
 /// Agent names and bg ids come from whisrs' file: refuse anything that could read as a flag.
-fn plain(s: &str) -> bool {
+pub fn plain(s: &str) -> bool {
     !s.starts_with('-') && !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
@@ -377,6 +404,24 @@ mod tests {
         assert_eq!(read_tail(d.join("t").to_str().unwrap(), 4).as_deref(), Some("6789"));
         assert_eq!(read_tail(d.join("t").to_str().unwrap(), 99).as_deref(), Some("0123456789"));
         let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn spawn_wait_reports_failure_and_reaps() {
+        let sh = |c: &str| vec!["sh".to_string(), "-c".into(), c.into()];
+        assert_eq!(spawn_wait(&sh("exit 0"), 2000), Ok(()));
+        assert_eq!(spawn_wait(&sh("echo boom >&2; exit 3"), 2000), Err("boom".into()));
+        assert_eq!(spawn_wait(&sh("exit 3"), 2000).unwrap_err(), "sh failed (exit status: 3)");
+        assert_eq!(spawn_wait(&sh("sleep 0.3"), 60), Ok(())); // still running: started
+        assert!(spawn_wait(&["/nonexistent/x".to_string()], 60).is_err() && spawn_wait(&[], 60).is_err());
+    }
+
+    #[test]
+    fn which_finds_executables() {
+        assert!(which("/usr/bin:/bin", "sh").is_some());
+        assert!(which("/nonexistent", "sh").is_none());
+        assert!(which("", "/bin/sh").is_some() && which("/bin", "/nope/sh").is_none());
+        assert!(which("/usr/bin:/bin", "/bin/sh/..").is_none());
     }
 
     #[test]

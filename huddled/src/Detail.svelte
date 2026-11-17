@@ -7,6 +7,7 @@
   import Refs from "./Refs.svelte";
   import { md } from "./md";
   import Icon from "./Icon.svelte";
+  import Mic from "./Mic.svelte";
   import Mascot from "./Mascot.svelte";
   import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
@@ -38,6 +39,8 @@
     }
     busy = false;
   }
+  let typed = $state("");
+  const send = () => invoke("say", { id: s.id, text: typed }).then(() => (typed = "")).catch((e) => fail?.(e));
   const copy = (text: string) => navigator.clipboard.writeText(text).catch((e) => fail?.(e));
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
   // Kind guessed from the todo text: terminal, edit, else file.
@@ -61,6 +64,14 @@
     </div>
   </div>
   <Footer {s} {fail} />
+  {#if s.voice}
+    <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
+      <Mic {s} fail={(e) => fail?.(e)} />
+      <button type="button" class="newbtn" title="Start a fresh session and talk" onclick={() => invoke("talk", { id: s.id, fresh: true }).catch((e) => fail?.(e))}>New</button>
+      <input bind:value={typed} placeholder="Type instead…" />
+      <button class="newbtn" disabled={!typed.trim()}>Send</button>
+    </form>
+  {/if}
   {#if last}
     <div class="talk">
       {@render msg("You", last.prompt, false)}
@@ -183,6 +194,11 @@
   .label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
   pre { margin: 0; font: 11.5px/1.4 "JetBrains Mono", ui-monospace, monospace; user-select: text; }
   pre div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .say { display: flex; align-items: center; gap: 6px; }
+  .say input { flex: 1; min-width: 0; background: #111; color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; }
+  .newbtn { background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  .newbtn:hover:not(:disabled) { color: var(--lime); }
+  .newbtn:disabled { color: var(--muted); cursor: default; }
   .sumbtn { display: inline-flex; align-items: center; gap: 6px; background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
   .sumbtn:hover:not(:disabled) { color: var(--lime); }
   .sumbtn:disabled { color: var(--muted); cursor: default; }

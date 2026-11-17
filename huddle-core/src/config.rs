@@ -84,6 +84,16 @@ pub struct Config {
     pub theme: Theme,
     /// Empty = every tool that raises PermissionRequest.
     pub permission_tools: Vec<String>,
+    /// argv of the dictation toggle (`["whisrs", "toggle"]` when unset and whisrs exists); `[]` disables the mic button.
+    pub dictate_command: Option<Vec<String>>,
+}
+
+impl Config {
+    /// The dictation command to run, or None (button hidden): the configured one if its program exists, else whisrs.
+    pub fn dictate(&self, path: &str) -> Option<Vec<String>> {
+        let cmd = self.dictate_command.clone().unwrap_or_else(|| vec!["whisrs".into(), "toggle".into()]);
+        crate::act::which(path, cmd.first()?).map(|_| cmd)
+    }
 }
 
 impl Default for Config {
@@ -102,6 +112,7 @@ impl Default for Config {
             game_mode: true,
             theme: Theme { bg: "#1a1a1a".into(), card: "#242424".into(), accent: "#d4f53c".into(), muted: "#8a8a8a".into() },
             permission_tools: vec![],
+            dictate_command: None,
         }
     }
 }
@@ -122,6 +133,11 @@ pub fn load() -> (Config, Vec<String>) {
 
 fn str_val(v: &str) -> Option<String> {
     v.strip_prefix('"')?.strip_suffix('"').map(str::to_string)
+}
+
+/// One-line array of strings: `["a", "b"]`.
+fn str_array(v: &str) -> Option<Vec<String>> {
+    v.strip_prefix('[')?.strip_suffix(']')?.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str_val).collect()
 }
 
 fn color(v: &str) -> Option<String> {
@@ -161,12 +177,8 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
                 ("", "sound_volume") => v.parse::<f32>().map(|x| c.sound_volume = x.clamp(0.0, 1.0)).is_ok(),
                 ("", "sound_attention") => str_val(v).map(|x| c.sound_attention = Some(x)).is_some(),
                 ("", "sound_done") => str_val(v).map(|x| c.sound_done = Some(x)).is_some(),
-                ("", "permission_tools") => v
-                    .strip_prefix('[')
-                    .and_then(|v| v.strip_suffix(']'))
-                    .and_then(|v| v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str_val).collect::<Option<Vec<_>>>())
-                    .map(|x| c.permission_tools = x)
-                    .is_some(),
+                ("", "permission_tools") => str_array(v).map(|x| c.permission_tools = x).is_some(),
+                ("", "dictate_command") => str_array(v).map(|x| c.dictate_command = Some(x)).is_some(),
                 ("theme", "bg") => color(v).map(|x| c.theme.bg = x).is_some(),
                 ("theme", "card") => color(v).map(|x| c.theme.card = x).is_some(),
                 ("theme", "accent") => color(v).map(|x| c.theme.accent = x).is_some(),
@@ -204,6 +216,22 @@ mod tests {
     fn game_mode_key() {
         assert!(parse("").0.game_mode);
         assert_eq!(parse("game_mode = false\n"), (Config { game_mode: false, ..Config::default() }, vec![]));
+    }
+
+    #[test]
+    fn dictate_command_key() {
+        assert_eq!(parse("").0.dictate_command, None);
+        let (c, w) = parse("dictate_command = [\"nerd-dictation\", \"begin\"]\n");
+        assert!(w.is_empty(), "{w:?}");
+        assert_eq!(c.dictate_command, Some(vec!["nerd-dictation".into(), "begin".into()]));
+        assert_eq!(parse("dictate_command = []\n").0.dictate_command, Some(vec![]));
+        assert_eq!(parse("dictate_command = \"x\"\n").1.len(), 1);
+        // resolution: configured program must exist; unset falls back to whisrs on PATH; [] disables
+        assert_eq!(c.dictate("/usr/bin:/bin"), None);
+        let sh = Config { dictate_command: Some(vec!["sh".into(), "-c".into()]), ..Config::default() };
+        assert_eq!(sh.dictate("/bin:/usr/bin"), Some(vec!["sh".into(), "-c".into()]));
+        assert_eq!(Config { dictate_command: Some(vec![]), ..Config::default() }.dictate("/bin"), None);
+        assert_eq!(Config::default().dictate("/nonexistent"), None);
     }
 
     #[test]

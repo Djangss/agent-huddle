@@ -16,6 +16,39 @@ pub fn bg_id_of(text: &str, name: &str) -> Option<String> {
     v.get("agents")?.get(name)?.get("bg_id")?.as_str().filter(|b| !b.is_empty()).map(Into::into)
 }
 
+/// `whisrs agent <name> [--new] [--text=<msg>]`: no shell, the name is validated, and `--text=` keeps a message starting with '-' a value.
+pub fn agent_argv(name: &str, new: bool, text: Option<&str>) -> Result<Vec<String>, String> {
+    if !crate::act::plain(name) {
+        return Err("bad agent name".into());
+    }
+    let mut v: Vec<String> = ["whisrs", "agent", name].map(Into::into).into();
+    if new {
+        v.push("--new".into());
+    }
+    if let Some(t) = text {
+        let t = t.trim();
+        if t.is_empty() {
+            return Err("empty message".into());
+        }
+        v.push(format!("--text={t}"));
+    }
+    Ok(v)
+}
+
+pub fn is_whisrs(argv0: &str) -> bool {
+    std::path::Path::new(argv0).file_name().is_some_and(|n| n == "whisrs")
+}
+
+/// `whisrs status` prints `idle`, `recording` or `transcribing` (first word; a profile may follow).
+pub fn recording(status: &str) -> bool {
+    status.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("recording"))
+}
+
+/// Does this click stop a recording? whisrs tells (`status`, read around the click); other tools: our own toggle.
+pub fn stopping(local: bool, argv0: &str, status: Option<&str>) -> bool {
+    status.filter(|_| is_whisrs(argv0)).map_or(local, recording)
+}
+
 pub fn parse(text: &str) -> HashMap<String, (String, String)> {
     let v: Value = serde_json::from_str(text).unwrap_or(Value::Null);
     let agents = v.get("agents").and_then(Value::as_object).into_iter().flatten();
@@ -59,6 +92,28 @@ mod tests {
         assert_eq!(super::bg_id_of(t, "claude").as_deref(), Some("5b326a0d"));
         assert_eq!(super::bg_id_of(t, "nope"), None);
         assert_eq!(super::bg_id_of("garbage", "claude"), None);
+    }
+
+    #[test]
+    fn argv_for_talk_new_text() {
+        let v = |n, new, t| agent_argv(n, new, t).unwrap();
+        assert_eq!(v("claude", false, None), ["whisrs", "agent", "claude"]);
+        assert_eq!(v("claude", true, None), ["whisrs", "agent", "claude", "--new"]);
+        assert_eq!(v("a_b-1", false, Some("  -rf $(x) \"a\"  ")), ["whisrs", "agent", "a_b-1", "--text=-rf $(x) \"a\""]);
+        for n in ["", "-x", "a b", "a;b"] {
+            assert!(agent_argv(n, false, None).is_err(), "{n}");
+        }
+        assert!(agent_argv("claude", false, Some("  ")).is_err());
+    }
+
+    #[test]
+    fn status_parsing_and_stop_decision() {
+        assert!(recording("recording") && recording("Recording\nprofile: base") && !recording("idle") && !recording("transcribing") && !recording(""));
+        assert!(is_whisrs("whisrs") && is_whisrs("/usr/bin/whisrs") && !is_whisrs("nerd-dictation"));
+        assert!(stopping(false, "whisrs", Some("recording"))); // started by hotkey
+        assert!(!stopping(true, "/usr/bin/whisrs", Some("idle"))); // auto-stopped: this click starts
+        assert!(stopping(true, "whisrs", None) && !stopping(false, "whisrs", None)); // status unreadable: local
+        assert!(stopping(true, "nerd-dictation", Some("idle")) && !stopping(false, "nerd-dictation", Some("recording"))); // other tools: local
     }
 
     use super::*;
