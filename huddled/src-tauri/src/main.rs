@@ -71,7 +71,11 @@ fn play(app: &AppHandle, attention: bool) {
     let f = custom.clone().unwrap_or_else(|| format!("/usr/share/sounds/freedesktop/stereo/{}.oga", if attention { "message-new-instant" } else { "complete" }));
     for player in ["pw-play", "paplay", "canberra-gtk-play"] {
         let mut c = Command::new(player);
-        if player == "canberra-gtk-play" { c.arg("-f"); }
+        match player {
+            "pw-play" => { c.arg(format!("--volume={}", cfg.sound_volume)); }
+            "paplay" => { c.arg(format!("--volume={}", (cfg.sound_volume * 65536.0) as u32)); }
+            _ => { c.arg("-f"); }
+        }
         if c.arg(&f).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok() {
             return;
         }

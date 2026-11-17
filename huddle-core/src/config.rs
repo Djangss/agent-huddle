@@ -17,6 +17,7 @@ pub struct Config {
     pub permission_timeout_secs: f64,
     pub question_timeout_secs: f64,
     pub sound: bool,
+    pub sound_volume: f32,
     pub sound_attention: Option<String>,
     pub sound_done: Option<String>,
     pub theme: Theme,
@@ -30,6 +31,7 @@ impl Default for Config {
             permission_timeout_secs: 120.0,
             question_timeout_secs: 30.0,
             sound: true,
+            sound_volume: 0.4,
             sound_attention: None,
             sound_done: None,
             theme: Theme { bg: "#1a1a1a".into(), card: "#242424".into(), accent: "#d4f53c".into(), muted: "#8a8a8a".into() },
@@ -85,6 +87,7 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
                 ("", "permission_timeout_secs") => secs(v).map(|x| c.permission_timeout_secs = x).is_some(),
                 ("", "question_timeout_secs") => secs(v).map(|x| c.question_timeout_secs = x).is_some(),
                 ("", "sound") => v.parse().map(|x| c.sound = x).is_ok(),
+                ("", "sound_volume") => v.parse::<f32>().map(|x| c.sound_volume = x.clamp(0.0, 1.0)).is_ok(),
                 ("", "sound_attention") => str_val(v).map(|x| c.sound_attention = Some(x)).is_some(),
                 ("", "sound_done") => str_val(v).map(|x| c.sound_done = Some(x)).is_some(),
                 ("", "permission_tools") => v
@@ -118,9 +121,10 @@ mod tests {
 
     #[test]
     fn full_file() {
-        let (c, w) = parse("# c\npermission_timeout_secs = 60\nquestion_timeout_secs = 5.5 # short\nsound = false\nsound_done = \"/a/b.oga\"\npermission_tools = [\"Bash\", \"Write\"]\n[theme]\nbg = \"#000\"\naccent = \"#ff00aa\"\n");
+        let (c, w) = parse("# c\npermission_timeout_secs = 60\nquestion_timeout_secs = 5.5 # short\nsound = false\nsound_volume = 0.2\nsound_done = \"/a/b.oga\"\npermission_tools = [\"Bash\", \"Write\"]\n[theme]\nbg = \"#000\"\naccent = \"#ff00aa\"\n");
         assert!(w.is_empty(), "{w:?}");
         assert_eq!((c.permission_timeout_secs, c.question_timeout_secs, c.sound), (60.0, 5.5, false));
+        assert_eq!(c.sound_volume, 0.2);
         assert_eq!((c.sound_done.as_deref(), c.permission_tools), (Some("/a/b.oga"), vec!["Bash".into(), "Write".into()]));
         assert_eq!((c.theme.bg.as_str(), c.theme.accent.as_str(), c.theme.card.as_str()), ("#000", "#ff00aa", "#242424"));
     }
@@ -130,6 +134,7 @@ mod tests {
         let (c, w) = parse("permission_timeout_secs = soon\nsound = maybe\nnope = 1\n[theme]\nbg = \"url(x)\"\n\u{0}garbage\ncard = \"#abc\"\n");
         assert_eq!(w.len(), 5, "{w:?}");
         assert_eq!(c.theme.card, "#abc");
+        assert_eq!(parse("sound_volume = 9\n").0.sound_volume, 1.0);
         assert_eq!((c.permission_timeout_secs, c.sound, c.theme.bg.as_str()), (120.0, true, "#1a1a1a"));
         assert!(parse("permission_timeout_secs = -3\n").1.len() == 1);
     }

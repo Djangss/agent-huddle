@@ -4,6 +4,7 @@
 permission_timeout_secs = 120   # how long the hook waits for Allow/Deny before the terminal prompt shows (max 125)
 question_timeout_secs = 30      # same, for AskUserQuestion: shorter so a terminal user isn't held
 sound = true                    # false silences attention/done sounds (tray "Mute" still works on top)
+sound_volume = 0.4             # 0.0-1.0
 # sound_attention = "/path/to/attention.oga"
 # sound_done = "/path/to/done.oga"
 # permission_tools = ["Bash", "Write", "Edit"]   # only these tools raise permission cards; empty/absent = all

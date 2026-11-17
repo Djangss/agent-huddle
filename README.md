@@ -61,6 +61,7 @@ Optional `~/.config/agent-huddle/config.toml` (`$XDG_CONFIG_HOME` honoured), rea
 | `question_timeout_secs` | 30 | Same for `AskUserQuestion`. |
 | `permission_tools` | `[]` | Tool names that raise permission cards; others get the terminal prompt at once, nothing is sent. Empty = all. One-line array. |
 | `sound` | `true` | Attention/done sounds. The tray Mute toggle (state-dir `muted` file) still applies. |
+| `sound_volume` | `0.4` | 0.0-1.0, passed to `pw-play`/`paplay` (`canberra-gtk-play` ignores it). |
 | `sound_attention`, `sound_done` | freedesktop `message-new-instant` / `complete` | Path to a sound file, played with `pw-play`, `paplay` or `canberra-gtk-play`. |
 | `[theme]` `bg` `card` `accent` `muted` | `#1a1a1a` `#242424` `#d4f53c` `#8a8a8a` | Hex colours (`#rgb`, `#rrggbb`, with alpha too). Applied as CSS variables at startup. |
 
