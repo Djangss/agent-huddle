@@ -49,6 +49,26 @@ pub fn kwin_script(pids: &[u64]) -> String {
     )
 }
 
+/// Branch and whether `cwd` is a linked worktree (`.git` is a file), found by walking up to the nearest `.git`.
+pub fn git_head(cwd: &str) -> Option<(String, bool)> {
+    let dot = std::path::Path::new(cwd).ancestors().map(|d| d.join(".git")).find(|g| g.exists())?;
+    let (dir, wt) = match fs::read_to_string(&dot) {
+        Ok(f) => (std::path::PathBuf::from(f.strip_prefix("gitdir:")?.trim()), true), // linked worktree: `.git` is a file
+        Err(_) => (dot, false),
+    };
+    Some((crate::head_branch(&fs::read_to_string(dir.join("HEAD")).ok()?), wt))
+}
+
+/// Last `n` bytes of a file (transcripts are big; only the tail has the latest usage).
+pub fn read_tail(path: &str, n: u64) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = fs::File::open(path).ok()?;
+    f.seek(SeekFrom::End(-(n.min(f.metadata().ok()?.len()) as i64))).ok()?;
+    let mut b = vec![];
+    f.take(n).read_to_end(&mut b).ok()?;
+    Some(String::from_utf8_lossy(&b).into())
+}
+
 pub fn run(cmd: &mut Command) -> Result<String, String> {
     let o = cmd.output().map_err(|e| e.to_string())?;
     if o.status.success() {
@@ -125,6 +145,25 @@ mod tests {
         assert_eq!(pick_client(c, "$1"), Some((11, "/dev/pts/1")));
         assert_eq!(pick_client(c, "$9"), Some((10, "/dev/pts/0")));
         assert_eq!(pick_client("", "$0"), None);
+    }
+
+    #[test]
+    fn git_head_and_tail() {
+        let d = env::temp_dir().join(format!("huddle-git-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("repo/.git")).unwrap();
+        fs::create_dir_all(d.join("repo/sub")).unwrap();
+        fs::write(d.join("repo/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        assert_eq!(git_head(d.join("repo/sub").to_str().unwrap()), Some(("main".into(), false)));
+        fs::create_dir_all(d.join("wt")).unwrap();
+        fs::create_dir_all(d.join("gd")).unwrap();
+        fs::write(d.join("gd/HEAD"), "ref: refs/heads/feat\n").unwrap();
+        fs::write(d.join("wt/.git"), format!("gitdir: {}\n", d.join("gd").display())).unwrap();
+        assert_eq!(git_head(d.join("wt").to_str().unwrap()), Some(("feat".into(), true)));
+        fs::write(d.join("t"), "0123456789").unwrap();
+        assert_eq!(read_tail(d.join("t").to_str().unwrap(), 4).as_deref(), Some("6789"));
+        assert_eq!(read_tail(d.join("t").to_str().unwrap(), 99).as_deref(), Some("0123456789"));
+        let _ = fs::remove_dir_all(d);
     }
 
     #[test]

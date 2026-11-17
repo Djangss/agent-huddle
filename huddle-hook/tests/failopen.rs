@@ -128,6 +128,21 @@ fn permission_deny_has_message() {
 }
 
 #[test]
+fn plan_allow_echoes_the_input() {
+    let (out, _, _) = with_cfg("p-plan", None, "PermissionRequest", r##"{"session_id":"s","hook_event_name":"PermissionRequest","tool_name":"ExitPlanMode","tool_input":{"plan":"# P","planFilePath":"/x"}}"##, Some("allow"));
+    let d = &serde_json::from_str::<serde_json::Value>(out.trim()).unwrap()["hookSpecificOutput"]["decision"];
+    assert_eq!((d["behavior"].as_str(), d["updatedInput"]["plan"].as_str()), (Some("allow"), Some("# P")));
+}
+
+#[test]
+fn permission_keep_planning_denies_with_message() {
+    let (out, _) = perm("p-keep", Some("keep"), "5");
+    let d = &serde_json::from_str::<serde_json::Value>(out.trim()).unwrap()["hookSpecificOutput"]["decision"];
+    assert_eq!(d["behavior"], "deny");
+    assert!(d["message"].as_str().unwrap().contains("keep planning"));
+}
+
+#[test]
 fn permission_terminal_or_garbage_is_no_output() {
     for (n, r) in [("p-term", "terminal"), ("p-junk", "{x")] {
         assert_eq!(perm(n, Some(r), "5").0, "");

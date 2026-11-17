@@ -131,7 +131,7 @@ fn permission_request_sets_pending_and_later_event_clears_it() {
     e["session_id"] = id.clone().into();
     apply(&mut v, &e, 2000);
     let p = v[0].pending.clone().unwrap();
-    assert_eq!((p.tool.as_str(), p.detail.as_str(), v[0].subtitle.as_str()), ("Bash", "rm -rf node_modules", "needs permission"));
+    assert_eq!((p.tool.as_str(), p.detail.as_str(), v[0].subtitle.as_str()), ("Bash", "rm -rf node_modules", "risky command"));
     // Notification(permission_prompt) and subagent events do not answer it
     apply(&mut v, &serde_json::json!({"session_id": id, "event": "Notification", "notification_type": "permission_prompt"}), 2001);
     apply(&mut v, &serde_json::json!({"session_id": id, "event": "PostToolUse", "agent_id": "a", "tool_name": "Read"}), 2002);
@@ -211,7 +211,7 @@ fn stop_failure_is_error_until_next_activity() {
     let mut v = vec![];
     apply(&mut v, &ev("UserPromptSubmit", serde_json::json!({"prompt": "go"})), 1);
     apply(&mut v, &ev("StopFailure", serde_json::json!({"error": "rate_limit"})), 2);
-    assert_eq!((v[0].state, v[0].subtitle.as_str()), (State::Error, "Error"));
+    assert_eq!((v[0].state, v[0].subtitle.as_str()), (State::Error, "rate_limit"));
     apply(&mut v, &ev("UserPromptSubmit", serde_json::json!({"prompt": "retry"})), 3);
     assert_eq!(v[0].state, State::Working);
     // subagent failures do not flip the parent
@@ -253,4 +253,124 @@ fn session_end_and_widget_close_remove_at_once() {
     let mut v = qrun(2);
     end_session(&mut v, "q1");
     assert!(v.is_empty());
+}
+
+#[test]
+fn every_needs_you_signal_gets_its_tag() {
+    let mut n = 0;
+    for l in include_str!("../../tests/fixtures/needs.ndjson").lines() {
+        let e: Value = serde_json::from_str(l).unwrap();
+        let mut v = vec![];
+        apply(&mut v, &e, 1);
+        let want = e["_icon"].as_str().unwrap();
+        assert_eq!(v[0].need().map(|c| c.icon.as_str()), Some(want), "{}", e["_case"]);
+        assert!(v[0].need_key().is_some());
+        n += 1;
+    }
+    assert!(n >= 25);
+}
+
+#[test]
+fn needs_clear_on_next_activity() {
+    for case in ["form-elicitation", "login-auth", "waiting", "reply"] {
+        let e = include_str!("../../tests/fixtures/needs.ndjson").lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).find(|e| e["_case"] == case).unwrap();
+        let mut v = vec![];
+        apply(&mut v, &e, 1);
+        assert!(v[0].need().is_some());
+        let next = if case == "reply" { "UserPromptSubmit" } else { "PreToolUse" };
+        apply(&mut v, &ev_s("n", next, serde_json::json!({"prompt": "go", "tool_name": "Read"})), 2);
+        assert!(v[0].need().is_none(), "{case}");
+    }
+}
+
+fn ev_s(id: &str, name: &str, extra: Value) -> Value {
+    let mut v = serde_json::json!({"session_id": id, "event": name, "cwd": "/x/proj"});
+    v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    v
+}
+
+fn chips(s: &Session) -> Vec<String> {
+    s.chips.iter().map(|c| format!("{}:{}", c.icon, c.label)).collect()
+}
+
+#[test]
+fn plan_pending_carries_plan_and_risky_flag() {
+    let mut v = vec![];
+    apply(&mut v, &ev_s("p", "PermissionRequest", serde_json::json!({"tool_name": "ExitPlanMode", "tool_input": {"plan": "# Title\nstep"}})), 1);
+    let p = v[0].pending.as_ref().unwrap();
+    assert_eq!((p.kind.as_str(), p.plan.as_deref(), p.detail.as_str(), v[0].subtitle.as_str()), ("plan", Some("# Title\nstep"), "Title", "plan ready"));
+    apply(&mut v, &ev_s("r", "PermissionRequest", serde_json::json!({"tool_name": "Bash", "tool_input": {"command": "ls"}})), 1);
+    assert_eq!(v[1].pending.as_ref().unwrap().kind, "perm");
+    assert_eq!(chips(&v[1])[0], "lock-closed:Permission · Bash");
+}
+
+#[test]
+fn info_chips_follow_their_signals() {
+    let mut v = vec![];
+    macro_rules! go { ($n:expr, $e:expr, $t:expr) => { apply(&mut v, &ev_s("i", $n, $e), $t) }; }
+    go!("SessionStart", serde_json::json!({"permission_mode": "bypassPermissions", "model": "claude-opus-4-7-20251101"}), 1);
+    go!("UserPromptSubmit", serde_json::json!({"prompt": "go"}), 2);
+    go!("PermissionDenied", serde_json::json!({"tool_name": "Bash"}), 3);
+    go!("SubagentStart", serde_json::json!({"agent_id": "a"}), 4);
+    go!("PreCompact", serde_json::json!({}), 5);
+    go!("PostToolUse", serde_json::json!({"tool_name": "Edit", "tool_input": {"file_path": "/a.rs"}}), 6);
+    go!("PostToolUse", serde_json::json!({"tool_name": "Write", "tool_input": {"file_path": "/a.rs"}}), 7);
+    go!("PostToolUse", serde_json::json!({"tool_name": "Bash", "tool_input": {"command": "git push origin x"}, "tool_response": {"stdout": ""}}), 8);
+    go!("PostToolUse", serde_json::json!({"tool_name": "Bash", "tool_input": {"command": "gh pr create"}, "tool_response": {"stdout": "Creating...\nhttps://github.com/o/r/pull/12\n"}}), 9);
+    go!("PostToolUse", serde_json::json!({"tool_name": "Bash", "tool_input": {"command": "cargo test"}, "tool_response": {"stdout": "ok"}}), 10);
+    let c = chips(&v[0]);
+    for want in ["shield-exclamation:bypass", "beaker:Tests pass", "no-symbol:Auto-denied ×1", "cpu-chip:×1 subagents", "circle-stack:Compacting", "arrow-up-tray:Pushed", "link:PR #12", "sparkles:opus-4-7", "pencil-square:1 file"] {
+        assert!(c.contains(&want.to_string()), "{want} in {c:?}");
+    }
+    assert_eq!(v[0].chips.iter().find(|c| c.icon == "link").unwrap().url.as_deref(), Some("https://github.com/o/r/pull/12"));
+    go!("SubagentStop", serde_json::json!({"agent_id": "a"}), 11);
+    go!("PostCompact", serde_json::json!({}), 12);
+    go!("PostModelSwitch", serde_json::json!({"to_model": "claude-sonnet-5-5"}), 13);
+    let c = chips(&v[0]);
+    assert!(!c.iter().any(|x| x.starts_with("cpu-chip") || x.contains("Compacting")) && c.contains(&"sparkles:sonnet-5-5".to_string()));
+    go!("PostToolUseFailure", serde_json::json!({"tool_name": "Bash", "tool_input": {"command": "pytest"}}), 14);
+    assert!(chips(&v[0]).contains(&"beaker:Tests fail".to_string()));
+    go!("UserPromptSubmit", serde_json::json!({"prompt": "again"}), 15); // per-turn counters reset
+    assert!(!chips(&v[0]).iter().any(|x| x.starts_with("beaker") || x.starts_with("no-symbol") || x.starts_with("pencil")));
+}
+
+#[test]
+fn same_tool_failing_three_times_is_a_loop() {
+    let mut v = vec![];
+    let fail = |t: &str| ev_s("l", "PostToolUseFailure", serde_json::json!({"tool_name": t}));
+    for _ in 0..2 { apply(&mut v, &fail("Edit"), 1); }
+    assert!(chips(&v[0]).contains(&"x-circle:Failures ×2".to_string()));
+    apply(&mut v, &fail("Edit"), 2);
+    assert!(chips(&v[0]).contains(&"arrow-path:Loop · Edit".to_string()));
+    apply(&mut v, &ev_s("l", "PostToolUse", serde_json::json!({"tool_name": "Read"})), 3); // a success breaks the run
+    apply(&mut v, &fail("Edit"), 4);
+    assert!(!chips(&v[0]).iter().any(|c| c.starts_with("arrow-path")));
+}
+
+#[test]
+fn long_run_and_stalled_come_from_timestamps_on_tick() {
+    let mut v = vec![];
+    apply(&mut v, &ev_s("t", "UserPromptSubmit", serde_json::json!({"prompt": "go"})), 1000);
+    apply(&mut v, &ev_s("t", "PreToolUse", serde_json::json!({"tool_name": "Bash", "tool_input": {"command": "sleep 999"}})), 1000);
+    assert!(!tick(&mut v, 1100));
+    assert!(tick(&mut v, 1000 + 190));
+    assert!(chips(&v[0]).contains(&"clock:Bash 3m".to_string()));
+    apply(&mut v, &ev_s("t", "PostToolUse", serde_json::json!({"tool_name": "Bash"})), 1200);
+    assert!(tick(&mut v, 1200 + 301));
+    assert!(chips(&v[0]).contains(&"pause-circle:Stalled".to_string()));
+    apply(&mut v, &ev_s("t", "Stop", serde_json::json!({"last_assistant_message": "All set.\nmore"})), 1600);
+    assert!(chips(&v[0]).contains(&"check-circle:All set.".to_string()));
+}
+
+#[test]
+fn transcript_tail_gives_model_and_context() {
+    let t = "garbage cut line\n{\"type\":\"user\"}\n{\"type\":\"assistant\",\"message\":{\"model\":\"claude-opus-4-7\",\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":90000,\"cache_creation_input_tokens\":0,\"output_tokens\":5}}}\n{\"type\":\"system\"}\n";
+    let (m, n) = tail_usage(t).unwrap();
+    assert_eq!((m.as_str(), n), ("claude-opus-4-7", 90010));
+    let mut v = vec![];
+    apply(&mut v, &ev_s("u", "SessionStart", serde_json::json!({})), 1);
+    set_usage(&mut v, "u", &m, n);
+    assert!(chips(&v[0]).contains(&"circle-stack:ctx 45%".to_string()));
+    assert_eq!(head_branch("ref: refs/heads/9-supervision-tags\n"), "9-supervision-tags");
+    assert_eq!(head_branch("0123456789abcdef"), "0123456");
 }

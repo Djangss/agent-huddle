@@ -40,7 +40,9 @@ header button {
   font-size: 14px; padding: 2px 6px; border-radius: 6px;
   transition: color 150ms ease-out, background 150ms ease-out;
 }
+header button { display: inline-flex; align-items: center; }
 header button:hover { color: var(--text); background: var(--card); }
+header button.on { color: var(--lime); }
 .list, .detail { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
 .list:hover, .detail:hover { scrollbar-color: var(--lime) transparent; }
 .list { display: flex; flex-direction: column; gap: 8px; padding: 0 8px; }

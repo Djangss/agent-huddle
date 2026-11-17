@@ -1,23 +1,27 @@
 <script lang="ts">
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
+  import Chips from "./Chips.svelte";
+  import Icon from "./Icon.svelte";
   import Mascot from "./Mascot.svelte";
   import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
   import type { Session } from "./types";
-  let { s, answer, flash }: { s: Session; answer: (id: string, choice: string) => void; flash?: string } = $props();
+  let { s, answer, flash, fail }: { s: Session; answer: (id: string, choice: string) => void; flash?: string; fail?: (e: unknown) => void } = $props();
+  const need = $derived(s.chips[0]?.tone.startsWith("need") ? s.chips[0] : null);
   const title = $derived(s.task ? `${s.dir} · ${s.task}` : s.dir);
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
   // Kind guessed from the todo text: terminal, edit, else file.
-  const kind = (t: string) => (/\b(run|test|build|render|install|deploy|export|compile|lint|upload|start)/i.test(t) ? "$" : /\b(write|edit|add|fix|update|create|implement|change|rename|refactor|polish)/i.test(t) ? "✎" : "▤");
+  const kind = (t: string) => (/\b(run|test|build|render|install|deploy|export|compile|lint|upload|start)/i.test(t) ? "command-line" : /\b(write|edit|add|fix|update|create|implement|change|rename|refactor|polish)/i.test(t) ? "pencil-square" : "document");
 </script>
 
 <div class="detail" class:live={s.state === "working" || s.state === "waiting"} in:fly={{ x: 24, duration: 150, easing: cubicOut }}>
   <div class="top">
-    <Mascot id={s.id} state={s.state} asking={!!s.pending?.questions} />
+    <Mascot id={s.id} state={s.state} need={need?.icon} />
     <div class="body">
       <div class="name">{title}</div>
-      <div class="sub" class:lime={!!s.pending || flash?.endsWith("✓")}>{flash ?? s.subtitle}</div>
+      <Chips chips={s.chips} all {fail} />
+      <div class="sub" class:lime={!!need || (!!flash && flash !== "Denied")}>{flash ?? s.subtitle}</div>
       <Perm {s} {answer} />
       <Ask {s} {answer} />
       {#if s.total}
@@ -29,8 +33,8 @@
   <ul>
     {#each s.todos as t}
       <li class={t.status}>
-        <span class="st">{#if t.status === "completed"}✓{/if}</span>
-        <span class="kind">{kind(t.content)}</span>
+        <span class="st">{#if t.status === "completed"}<Icon name="check" size={11} />{/if}</span>
+        <span class="kind"><Icon name={kind(t.content)} size={14} /></span>
         <span class="txt">{t.content}</span>
       </li>
     {/each}

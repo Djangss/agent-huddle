@@ -31,6 +31,36 @@ pub struct Pending {
     /// AskUserQuestion's `questions` array, verbatim; None for permission requests.
     #[serde(default)]
     pub questions: Option<Value>,
+    /// "perm", "risky" (destructive Bash command), "plan" (ExitPlanMode) or "choice" (AskUserQuestion).
+    #[serde(default)]
+    pub kind: String,
+    /// ExitPlanMode's `plan` text.
+    #[serde(default)]
+    pub plan: Option<String>,
+}
+
+/// A non-dialog "needs you" signal (Notification, StopFailure, Elicitation). Cleared by the next prompt or tool event.
+/// kind: form, input, login, limit, error, waiting, perm.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Alert {
+    pub kind: String,
+    pub detail: String,
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+/// One tag on a card. icon = Heroicons file name; tone: "need" (+ " bad" when risky), "ok", "warn", "bad" or "" (muted).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Chip {
+    pub icon: String,
+    pub label: String,
+    pub tone: String,
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+fn chip(icon: &str, label: impl Into<String>, tone: &str) -> Chip {
+    Chip { icon: icon.into(), label: label.into(), tone: tone.into(), url: None }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -56,6 +86,48 @@ pub struct Session {
     /// Never loaded from disk: the hook connection it belongs to dies with the daemon.
     #[serde(default, skip_deserializing)]
     pub pending: Option<Pending>,
+    #[serde(default)]
+    pub alert: Option<Alert>,
+    /// Needs-you chips first (priority order), then info chips. Derived; refreshed by `apply` and `tick`.
+    #[serde(default)]
+    pub chips: Vec<Chip>,
+    #[serde(default)]
+    pub mode: String,
+    // Per-turn counters, reset by the next prompt.
+    #[serde(default)]
+    pub denied: u32,
+    #[serde(default)]
+    pub fails: u32,
+    #[serde(default)]
+    pub fail_tool: String,
+    #[serde(default)]
+    pub fail_run: u32,
+    #[serde(default)]
+    pub tests: Option<bool>,
+    #[serde(default)]
+    pub pushed: bool,
+    #[serde(default)]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub subagents: u32,
+    /// Tool started by PreToolUse and not yet finished: (name, unix secs).
+    #[serde(default)]
+    pub running: Option<(String, u64)>,
+    #[serde(default)]
+    pub compacting: bool,
+    #[serde(default)]
+    pub ctx_pct: Option<u32>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub worktree: bool,
+    #[serde(default)]
+    pub pr_url: Option<String>,
+    /// First line of the last reply (Stop).
+    #[serde(default)]
+    pub reply: Option<String>,
     pub tmux_pane: Option<String>,
     pub term_program: Option<String>,
     pub ppid: Option<u64>,
@@ -63,6 +135,9 @@ pub struct Session {
     pub ended_at: Option<u64>,
 }
 
+/// Seconds a tool may run before the "Bash 3m" chip, and silence before "Stalled".
+pub const LONG_RUN_SECS: u64 = 120;
+pub const STALL_SECS: u64 = 300;
 pub const OUT_LINES: usize = 5;
 pub const OUT_COLS: usize = 200;
 // shortcut: crashed sessions never send SessionEnd, so drop after 12h of silence.
@@ -134,7 +209,96 @@ fn question(msg: &str) -> Option<String> {
     Some(short(&format!("{}?", body[start..].trim_matches(md)), 200))
 }
 
+// shortcut: substring match on the lowercased command, no shell parsing; misses obfuscated forms, may flag `echo "rm -rf"`.
+const RISKY: [&str; 13] = ["rm -r", "rm -fr", "git push --force", "git push -f", "git reset --hard", "git clean -f", "drop table", "drop database", "kubectl delete", "mkfs", "dd if=", "chmod -r 777", "> /dev/sd"];
+const TESTS: [&str; 9] = ["cargo test", "pytest", "npm test", "npm run test", "pnpm test", "yarn test", "go test", "make test", "vitest"];
+
+fn has_any(cmd: &str, list: &[&str]) -> bool {
+    let c = cmd.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    list.iter().any(|k| c.contains(k))
+}
+
+fn tool_kind(tool: &str) -> &str {
+    match tool {
+        "Edit" | "Write" | "MultiEdit" | "NotebookEdit" => "Edit",
+        "WebFetch" | "WebSearch" => "Web",
+        t if t.starts_with("mcp__") => "MCP",
+        t => t,
+    }
+}
+
+/// `https://github.com/o/r/pull/12` in command output.
+fn pr_url(text: &str) -> Option<String> {
+    text.split_whitespace().map(|w| w.trim_matches(|c: char| "\"'<>()".contains(c))).find(|w| w.starts_with("https://") && w.contains("/pull/") && w.rsplit('/').next().is_some_and(|n| n.parse::<u32>().is_ok())).map(Into::into)
+}
+
+/// `claude-opus-4-7-20251101[1m]` -> `opus-4-7`.
+fn model_name(m: &str) -> String {
+    let m = m.split('[').next().unwrap_or(m).trim_start_matches("claude-");
+    match m.rsplit_once('-') {
+        Some((a, d)) if d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()) => a.into(),
+        _ => m.into(),
+    }
+}
+
+/// Model and context tokens of the last assistant turn in a transcript tail (JSONL; the first line may be cut).
+pub fn tail_usage(tail: &str) -> Option<(String, u64)> {
+    tail.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find_map(|v| {
+        let m = v.get("message")?;
+        let u = m.get("usage")?;
+        let n = |k| u.get(k).and_then(Value::as_u64).unwrap_or(0);
+        let model = m.get("model")?.as_str()?;
+        (!model.starts_with('<')).then(|| (model.to_string(), n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens")))
+    })
+}
+
+/// Branch name from `.git/HEAD` text; a detached HEAD gives the short hash.
+pub fn head_branch(head: &str) -> String {
+    let h = head.trim();
+    h.strip_prefix("ref: refs/heads/").map_or_else(|| h.chars().take(7).collect(), Into::into)
+}
+
+/// Daemon-side enrichment: model and context size from the transcript tail.
+// shortcut: window is 1M when the model id says 1m or usage already exceeds 200k, else 200k; the transcript does not record it.
+pub fn set_usage(sessions: &mut [Session], id: &str, model: &str, tokens: u64) {
+    if let Some(x) = sessions.iter_mut().find(|x| x.id == id) {
+        let win = if model.contains("1m") || tokens > 200_000 { 1_000_000 } else { 200_000 };
+        x.model = Some(model_name(model));
+        x.ctx_pct = Some((tokens * 100 / win).min(100) as u32);
+        x.derive(x.updated_at);
+    }
+}
+
+pub fn set_git(sessions: &mut [Session], id: &str, branch: Option<String>, worktree: bool) {
+    if let Some(x) = sessions.iter_mut().find(|x| x.id == id) {
+        (x.branch, x.worktree) = (branch, worktree);
+        x.derive(x.updated_at);
+    }
+}
+
+/// Re-derive time-based chips (long run, stalled). True when any session's chips changed.
+pub fn tick(sessions: &mut [Session], now: u64) -> bool {
+    let mut changed = false;
+    for x in sessions {
+        let before = std::mem::take(&mut x.chips);
+        x.derive(now);
+        changed |= x.chips != before;
+    }
+    changed
+}
+
 impl Session {
+    /// Top-priority needs-you chip.
+    pub fn need(&self) -> Option<&Chip> {
+        self.chips.first().filter(|c| c.tone.starts_with("need"))
+    }
+
+    /// Identity of the current top need, so the daemon fires one sound and one notification per new request.
+    pub fn need_key(&self) -> Option<String> {
+        let d = self.pending.as_ref().map(|p| &p.detail).or(self.question.as_ref()).or(self.alert.as_ref().map(|a| &a.detail));
+        self.need().map(|c| format!("{}|{}", c.icon, d.map_or("", |d| d)))
+    }
+
     pub fn title(&self) -> String {
         self.task.as_ref().map_or_else(|| self.dir.clone(), |t| format!("{} · {t}", self.dir))
     }
@@ -143,12 +307,14 @@ impl Session {
         Session {
             id: id.into(), cwd: String::new(), dir: String::new(), task: None, renamed: false,
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
-            done: 0, total: 0, state: State::Idle, question: None, pending: None, tmux_pane: None, term_program: None, ppid: None,
+            done: 0, total: 0, state: State::Idle, question: None, pending: None, alert: None, chips: vec![], mode: String::new(),
+            denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subagents: 0, running: None,
+            compacting: false, ctx_pct: None, model: None, branch: None, worktree: false, pr_url: None, reply: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
     }
 
-    fn derive(&mut self) {
+    fn derive(&mut self, now: u64) {
         self.done = self.todos.iter().filter(|t| t.status == "completed").count();
         self.total = self.todos.len();
         let cur = self.todos.iter().find(|t| t.status == "in_progress");
@@ -156,11 +322,15 @@ impl Session {
             .or_else(|| self.todos.iter().find(|t| t.status == "pending"))
             .or(self.todos.last())
             .map_or(String::new(), |t| t.content.clone());
+        let kind = self.pending.as_ref().map_or("", |p| p.kind.as_str());
         self.subtitle = match self.state {
-            _ if self.pending.as_ref().is_some_and(|p| p.questions.is_some()) => "asks a question".into(),
+            _ if kind == "choice" => "asks a question".into(),
+            _ if kind == "plan" => "plan ready".into(),
+            _ if kind == "risky" => "risky command".into(),
             _ if self.pending.is_some() => "needs permission".into(),
+            s if s != State::Working && self.question.is_some() => self.question.clone().unwrap_or_default(),
+            s if s != State::Working && self.alert.is_some() => self.alert.as_ref().map(|a| a.detail.clone()).unwrap_or_default(),
             State::Waiting => "Needs attention".into(),
-            State::Done if self.question.is_some() => self.question.clone().unwrap_or_default(),
             State::Done => "Done".into(),
             State::Idle => "Idle".into(),
             State::Ended => "Ended".into(),
@@ -171,6 +341,92 @@ impl Session {
                 .or(self.last_tool.clone())
                 .unwrap_or_else(|| "Working".into()),
         };
+        self.chips = self.chips(now);
+    }
+
+    fn chips(&self, now: u64) -> Vec<Chip> {
+        let mut c = vec![];
+        if let Some(p) = &self.pending {
+            c.push(match p.kind.as_str() {
+                "plan" => chip("clipboard-document-list", "Plan", "need"),
+                "choice" => chip("question-mark-circle", "Choice", "need"),
+                "risky" => chip("shield-exclamation", "Risky", "need bad"),
+                _ => chip("lock-closed", format!("Permission · {}", tool_kind(&p.tool)), "need"),
+            });
+        }
+        if self.question.is_some() {
+            c.push(chip("chat-bubble-left-ellipsis", "Reply", "need"));
+        }
+        if let Some(a) = &self.alert {
+            let (icon, label) = match a.kind.as_str() {
+                "form" => ("document-text", "Form"),
+                "input" => ("user-group", "Input"),
+                "login" => ("key", "Login"),
+                "limit" => ("credit-card", "Limit"),
+                "error" => ("exclamation-triangle", "Error"),
+                "waiting" => ("moon", "Waiting"),
+                _ if self.pending.is_some() => ("", ""), // the dialog is already shown
+                _ => ("lock-closed", "Permission"),
+            };
+            if !icon.is_empty() {
+                c.push(Chip { url: a.url.clone(), ..chip(icon, label, "need") });
+            }
+        }
+        match self.mode.as_str() {
+            "plan" => c.push(chip("shield-check", "plan", "")),
+            "auto" => c.push(chip("shield-check", "auto", "")),
+            "acceptEdits" => c.push(chip("shield-check", "accept", "")),
+            "bypassPermissions" => c.push(chip("shield-exclamation", "bypass", "bad")),
+            _ => {}
+        }
+        if self.fail_run >= 3 {
+            c.push(chip("arrow-path", format!("Loop · {}", self.fail_tool), "bad"));
+        } else if self.fails > 0 {
+            c.push(chip("x-circle", format!("Failures ×{}", self.fails), "warn"));
+        }
+        match self.tests {
+            Some(true) => c.push(chip("beaker", "Tests pass", "ok")),
+            Some(false) => c.push(chip("beaker", "Tests fail", "bad")),
+            None => {}
+        }
+        match &self.running {
+            Some((t, at)) if self.state == State::Working && now.saturating_sub(*at) > LONG_RUN_SECS => c.push(chip("clock", format!("{t} {}m", now.saturating_sub(*at) / 60), "warn")),
+            None if self.state == State::Working && now.saturating_sub(self.updated_at) > STALL_SECS => c.push(chip("pause-circle", "Stalled", "warn")),
+            _ => {}
+        }
+        if self.denied > 0 {
+            c.push(chip("no-symbol", format!("Auto-denied ×{}", self.denied), "warn"));
+        }
+        if self.subagents > 0 {
+            c.push(chip("cpu-chip", format!("×{} subagents", self.subagents), ""));
+        }
+        if self.compacting {
+            c.push(chip("circle-stack", "Compacting", "warn"));
+        } else if let Some(p) = self.ctx_pct {
+            c.push(chip("circle-stack", format!("ctx {p}%"), if p >= 85 { "warn" } else { "" }));
+        }
+        if let Some(b) = &self.branch {
+            c.push(chip("code-bracket-square", b.clone(), ""));
+        }
+        if self.pushed {
+            c.push(chip("arrow-up-tray", "Pushed", "ok"));
+        }
+        if let Some(u) = &self.pr_url {
+            c.push(Chip { url: Some(u.clone()), ..chip("link", format!("PR #{}", u.rsplit('/').next().unwrap_or("")), "") });
+        }
+        if self.worktree {
+            c.push(chip("folder-open", self.dir.clone(), ""));
+        }
+        if let Some(m) = &self.model {
+            c.push(chip("sparkles", m.clone(), ""));
+        }
+        if !self.files.is_empty() {
+            c.push(chip("pencil-square", format!("{} file{}", self.files.len(), if self.files.len() == 1 { "" } else { "s" }), ""));
+        }
+        if let (State::Done, None, Some(r)) = (self.state, &self.question, &self.reply) {
+            c.push(chip("check-circle", short(r, 40), "ok"));
+        }
+        c
     }
 }
 
@@ -207,7 +463,11 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     x.tmux_pane = s(ev, "tmux_pane").map(Into::into).or(x.tmux_pane.take());
     x.term_program = s(ev, "term_program").map(Into::into).or(x.term_program.take());
     x.ppid = ev.get("ppid").and_then(Value::as_u64).or(x.ppid);
+    x.mode = s(ev, "permission_mode").map_or(std::mem::take(&mut x.mode), Into::into);
     let sub = ev.get("agent_id").is_some(); // subagent events must not flip the parent's state
+    if !sub && matches!(name, "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "Stop" | "SessionStart") {
+        x.alert = None;
+    }
     // Any other event means the dialog was answered elsewhere. Notification (permission_prompt) fires while it is still open.
     if !sub && !holds(ev) && name != "PermissionRequest" && name != "Notification" {
         x.pending = None;
@@ -216,19 +476,48 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         "PreToolUse" if !sub && holds(ev) => {
             let q = ev.pointer("/tool_input/questions").filter(|q| q.is_array()).cloned();
             let head = q.as_ref().and_then(|q| s(&q[0], "header")).unwrap_or("question");
-            x.pending = Some(Pending { tool: "AskUserQuestion".into(), detail: short(head, 200), questions: q });
+            x.pending = Some(Pending { tool: "AskUserQuestion".into(), detail: short(head, 200), questions: q, kind: "choice".into(), plan: None });
             x.state = State::Waiting;
         }
         "PermissionRequest" if s(ev, "tool_name") == Some("AskUserQuestion") => x.state = State::Waiting,
         "PermissionRequest" => {
             let input = ev.get("tool_input").unwrap_or(&Value::Null);
             let detail = ["command", "file_path", "pattern", "url"].iter().find_map(|k| s(input, k)).map_or_else(|| short(&input.to_string(), 200), |d| short(d, 200));
-            x.pending = Some(Pending { tool: s(ev, "tool_name").unwrap_or("tool").into(), detail, questions: None });
+            let tool = s(ev, "tool_name").unwrap_or("tool");
+            let plan = if tool == "ExitPlanMode" { s(input, "plan").map(String::from) } else { None };
+            let kind = if tool == "ExitPlanMode" { "plan" } else if tool == "Bash" && has_any(s(input, "command").unwrap_or(""), &RISKY) { "risky" } else { "perm" };
+            let detail = plan.as_deref().map_or(detail, |p| short(p.trim_start_matches(['#', ' ']), 200));
+            x.pending = Some(Pending { tool: tool.into(), detail, questions: None, kind: kind.into(), plan });
+            x.running = None; // the wait for the answer is not run time
             x.state = State::Waiting;
         }
         "SessionStart" => {
             x.state = State::Idle;
             x.ended_at = None;
+            x.running = None;
+            x.subagents = 0;
+            x.model = s(ev, "model").map(model_name).or(x.model.take());
+        }
+        "PostModelSwitch" => x.model = s(ev, "to_model").map(model_name).or(x.model.take()),
+        "SubagentStart" => x.subagents += 1,
+        "SubagentStop" => x.subagents = x.subagents.saturating_sub(1),
+        "PreCompact" => x.compacting = true,
+        "PostCompact" => x.compacting = false,
+        "PermissionDenied" if !sub => x.denied += 1,
+        "PostToolUseFailure" if !sub => {
+            let tool = s(ev, "tool_name").unwrap_or("");
+            x.state = State::Working;
+            x.running = None;
+            x.fails += 1;
+            x.fail_run = if x.fail_tool == tool { x.fail_run + 1 } else { 1 };
+            x.fail_tool = tool.into();
+            if tool == "Bash" && ev.get("is_interrupt") != Some(&Value::Bool(true)) && has_any(s(ev.get("tool_input").unwrap_or(&Value::Null), "command").unwrap_or(""), &TESTS) {
+                x.tests = Some(false);
+            }
+        }
+        "Elicitation" if !sub => {
+            x.state = State::Waiting;
+            x.alert = Some(Alert { kind: "form".into(), detail: short(s(ev, "message").unwrap_or("MCP form"), 120), url: s(ev, "url").map(Into::into) });
         }
         "UserPromptSubmit" => {
             let p = s(ev, "prompt").unwrap_or("").trim();
@@ -241,6 +530,9 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 }
                 x.state = State::Working;
                 x.question = None;
+                x.reply = None;
+                (x.denied, x.fails, x.fail_run, x.tests, x.pushed) = (0, 0, 0, None, false);
+                x.files.clear();
             }
         }
         "PreToolUse" | "PostToolUse" if !sub => {
@@ -253,6 +545,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 }
             } else if name == "PreToolUse" {
                 x.last_tool = Some(tool_subtitle(tool, input));
+                x.running = Some((tool.into(), now));
             } else if let Some(r) = ev.get("tool_response") {
                 let mut buf = String::new();
                 out_text(r, &mut buf);
@@ -261,20 +554,63 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 new.reverse();
                 x.output.extend(new);
                 x.output.drain(..x.output.len().saturating_sub(OUT_LINES));
+                if tool == "Bash" && s(input, "command").is_some_and(|c| c.contains("gh pr create")) {
+                    x.pr_url = pr_url(&buf).or(x.pr_url.take());
+                }
+            }
+            if name == "PostToolUse" {
+                x.running = None;
+                x.fail_run = 0;
+                let cmd = s(input, "command").unwrap_or("");
+                if tool == "Bash" {
+                    x.pushed |= cmd.contains("git push") && !cmd.contains("--dry-run");
+                    if has_any(cmd, &TESTS) {
+                        x.tests = Some(true);
+                    }
+                }
+                if let (true, Some(f)) = (matches!(tool, "Edit" | "Write" | "MultiEdit" | "NotebookEdit"), s(input, "file_path")) {
+                    if !x.files.iter().any(|g| g == f) {
+                        x.files.push(f.into());
+                    }
+                }
             }
         }
         "Notification" => {
-            x.state = if s(ev, "notification_type") == Some("idle_prompt") { State::Idle } else { State::Waiting };
+            let msg = short(s(ev, "message").unwrap_or(""), 120);
+            let al = |k: &str, d: &str| Some(Alert { kind: k.into(), detail: if msg.is_empty() { d.into() } else { msg.clone() }, url: None });
+            match s(ev, "notification_type").unwrap_or("") {
+                "idle_prompt" => (x.state, x.alert) = (State::Idle, al("waiting", "Waiting for you")),
+                "permission_prompt" => (x.state, x.alert) = (State::Waiting, al("perm", "needs permission")),
+                "elicitation_dialog" | "elicitation_url_dialog" => (x.state, x.alert) = (State::Waiting, al("form", "MCP form")),
+                "agent_needs_input" => (x.state, x.alert) = (State::Waiting, al("input", "needs input")),
+                "auth_storage_failure" => (x.state, x.alert) = (State::Error, Some(Alert { kind: "login".into(), detail: "Run `claude auth login`".into(), url: None })),
+                "quota_auto_resume_stale" | "quota_auto_resume_disabled" => (x.state, x.alert) = (State::Error, al("limit", "usage limit")),
+                "quota_auto_resume_fired" | "auth_success" | "elicitation_complete" | "elicitation_response" => x.alert = None,
+                _ => {}
+            }
         }
         "Stop" => {
             x.state = State::Done;
-            x.question = s(ev, "last_assistant_message").and_then(question);
+            let msg = s(ev, "last_assistant_message");
+            x.question = msg.and_then(question);
+            x.reply = msg.map(|m| short(m, 120)).filter(|m| !m.is_empty());
+            (x.running, x.subagents) = (None, 0);
         }
         // Turn ended on an API error (rate limit, auth, billing...). Next prompt or tool event clears it.
-        "StopFailure" if !sub => x.state = State::Error,
+        "StopFailure" if !sub => {
+            let err = s(ev, "error").unwrap_or("unknown");
+            let (kind, detail) = match err {
+                "authentication_failed" | "oauth_org_not_allowed" | "cloud_credential_error" => ("login", "Run `claude auth login`"),
+                "rate_limit" | "billing_error" | "account_on_hold" => ("limit", s(ev, "error_details").unwrap_or(err)),
+                _ => ("error", err),
+            };
+            x.state = State::Error;
+            x.running = None;
+            x.alert = Some(Alert { kind: kind.into(), detail: short(detail, 120), url: None });
+        }
         _ => {}
     }
-    x.derive();
+    x.derive(now);
 }
 
 /// The widget (or a dead hook) resolved the pending request.
@@ -282,7 +618,7 @@ pub fn clear_pending(sessions: &mut [Session], id: &str) {
     if let Some(x) = sessions.iter_mut().find(|x| x.id == id && x.pending.is_some()) {
         x.pending = None;
         x.state = State::Working;
-        x.derive();
+        x.derive(x.updated_at);
     }
 }
 

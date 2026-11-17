@@ -1,18 +1,34 @@
 <script lang="ts">
   import type { Session } from "./types";
   let { s, answer }: { s: Session; answer: (id: string, choice: string) => void } = $props();
+  const risky = $derived(s.pending?.kind === "risky");
+  const plan = $derived(s.pending?.kind === "plan");
+  // Risky commands need a second click: the first arms the red button for 3s.
+  let armed = $state(false);
+  let timer: ReturnType<typeof setTimeout>;
   const go = (c: string) => (e: Event) => {
     e.stopPropagation();
+    if (c === "allow" && risky && !armed) {
+      armed = true;
+      timer = setTimeout(() => (armed = false), 3000);
+      return;
+    }
+    clearTimeout(timer);
+    armed = false;
     answer(s.id, c);
   };
 </script>
 
 {#if s.pending && !s.pending.questions}
-  <div class="cmd">{s.pending.tool}: {s.pending.detail}</div>
+  {#if plan}
+    <div class="cmd plan">{s.pending.plan ?? s.pending.detail}</div>
+  {:else}
+    <div class="cmd" class:risky>{s.pending.tool}: {s.pending.detail}</div>
+  {/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="pills" onclick={(e) => e.stopPropagation()}>
-    <button class="allow" onclick={go("allow")}>Allow</button>
-    <button onclick={go("deny")}>Deny</button>
+    <button class="allow" class:risky class:armed onclick={go("allow")}>{plan ? "Approve" : armed ? "Confirm allow" : "Allow"}</button>
+    <button onclick={go(plan ? "keep" : "deny")}>{plan ? "Keep planning" : "Deny"}</button>
     <button onclick={go("terminal")}>In terminal</button>
   </div>
 {/if}
@@ -23,6 +39,8 @@
     font: 11.5px/1.4 "JetBrains Mono", ui-monospace, monospace;
     word-break: break-all; max-height: 4.2em; overflow: hidden; user-select: text;
   }
+  .cmd.risky { border: 1px solid #d33; }
+  .cmd.plan { white-space: pre-wrap; max-height: 11em; overflow-y: auto; scrollbar-width: thin; }
   .pills { display: flex; gap: 6px; margin-top: 8px; }
   button {
     background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px;
@@ -30,4 +48,6 @@
   }
   button:hover { filter: brightness(1.25); }
   .allow { background: var(--lime); color: #111; font-weight: 600; }
+  .allow.risky { background: #d33; color: #fff; }
+  .allow.armed { background: #f33; box-shadow: 0 0 0 2px #fff3; }
 </style>

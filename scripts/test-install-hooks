@@ -10,7 +10,7 @@ cp "$s" "$d/orig.json"
 h=$(dirname "$0")/install-hooks
 $h install "$s" /x/huddle-hook
 $h install "$s" /x/huddle-hook   # idempotent
-[ "$(grep -c huddle-hook "$s")" = 10 ] || { echo "expected 10 entries"; exit 1; }
+[ "$(grep -c huddle-hook "$s")" = 17 ] || { echo "expected 17 entries"; exit 1; }
 jq -e '.hooks.Stop | length == 2' "$s" >/dev/null
 jq -e '.hooks.PermissionRequest[0].hooks[0].timeout == 130 and .hooks.PreToolUse[1].hooks[0].timeout == 130 and .hooks.Stop[1].hooks[0].timeout == 5' "$s" >/dev/null
 $h uninstall "$s"

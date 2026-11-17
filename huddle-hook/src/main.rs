@@ -72,8 +72,11 @@ fn decision(reply: &str, ev: &str, input: &Value) -> Option<Value> {
         return Some(json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": u}}));
     }
     let d = match reply.trim() {
+        // ExitPlanMode (the only tool whose input has `plan`) ignores a bare allow: the input must be echoed back as updatedInput (hooks docs, PreToolUse "allow with updatedInput").
+        "allow" if input.get("plan").is_some() => json!({"behavior": "allow", "updatedInput": input}),
         "allow" => json!({"behavior": "allow"}),
         "deny" => json!({"behavior": "deny", "message": "Denied via Agent Huddle"}),
+        "keep" => json!({"behavior": "deny", "message": "Plan not approved: the user asked to keep planning (via Agent Huddle)"}),
         _ => return None,
     };
     Some(json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": d}}))

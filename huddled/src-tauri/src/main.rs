@@ -1,6 +1,6 @@
 use huddle_core::act::{self, Target};
 use huddle_core::config::{self, Config};
-use huddle_core::{apply, clear_pending, end_session, holds, prune, Session, State};
+use huddle_core::{apply, clear_pending, end_session, holds, prune, set_git, set_usage, tail_usage, tick, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
@@ -44,6 +44,39 @@ fn set_mute(app: &AppHandle, on: bool) {
         let _ = fs::remove_file(mute_file());
     }
     let _ = app.emit("muted", on);
+}
+
+fn filter_file() -> PathBuf {
+    state_file().with_file_name("needs_only")
+}
+
+/// "Needs me" header filter, persisted like mute: the existence of a file in the state dir.
+#[tauri::command]
+fn get_filter() -> bool {
+    filter_file().exists()
+}
+
+#[tauri::command]
+fn set_filter(on: bool) {
+    if on {
+        if let Some(d) = filter_file().parent() {
+            let _ = fs::create_dir_all(d);
+        }
+        let _ = fs::write(filter_file(), "");
+    } else {
+        let _ = fs::remove_file(filter_file());
+    }
+}
+
+/// Open a chip's link (PR, elicitation URL) in the default browser. https only.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("only https links".into());
+    }
+    let mut c = Command::new("xdg-open").arg(url).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    thread::spawn(move || drop(c.wait()));
+    Ok(())
 }
 
 #[tauri::command]
@@ -98,9 +131,9 @@ fn set_shown(app: &AppHandle, on: bool) {
     let _ = app.emit("shown", on);
 }
 
-/// Needs attention (waiting or a pending dialog) or just finished.
-fn mark(s: &Session) -> (bool, bool) {
-    (matches!(s.state, State::Waiting | State::Error) || s.pending.is_some() || s.question.is_some(), s.state == State::Done)
+/// (identity of the top needs-you tag, just finished): a change of the first is a new request.
+fn mark(s: &Session) -> (Option<String>, bool) {
+    (s.need_key(), s.state == State::Done)
 }
 
 fn persist_and_emit(app: &AppHandle, sessions: &[Session]) {
@@ -186,18 +219,26 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, listener: UnixListene
                         }
                     }
                 }
+                // Disk reads happen before taking the lock. Subagent events (agent_id) carry the parent's session_id: skip them.
+                let main_turn = ev.get("agent_id").is_none();
+                let usage = (main_turn && name == "Stop").then(|| ev["transcript_path"].as_str().and_then(|p| act::read_tail(p, 65536)).and_then(|t| tail_usage(&t))).flatten();
+                let git = (main_turn && matches!(name, "Stop" | "SessionStart")).then(|| ev["cwd"].as_str().map(act::git_head)).flatten();
                 let mut s = shared.lock().unwrap();
-                let before = s.iter().find(|x| x.id == sid).map_or((false, false), mark);
-                let asked = s.iter().any(|x| x.id == sid && x.question.is_some());
+                let before = s.iter().find(|x| x.id == sid).map_or((None, false), mark);
                 apply(&mut s, &ev, now());
-                let after = s.iter().find(|x| x.id == sid).map_or((false, false), mark);
-                let q = s.iter().find(|x| x.id == sid).and_then(|x| x.question.clone().map(|q| (x.title(), q)));
+                if let Some((m, n)) = usage {
+                    set_usage(&mut s, sid, &m, n);
+                }
+                if let Some(g) = git {
+                    set_git(&mut s, sid, g.clone().map(|g| g.0), g.is_some_and(|g| g.1));
+                }
+                let after = s.iter().find(|x| x.id == sid).map_or((None, false), mark);
+                let note = s.iter().find(|x| x.id == sid).filter(|_| after.0.is_some() && after.0 != before.0)
+                    .map(|x| (x.title(), x.pending.as_ref().map_or_else(|| x.subtitle.clone(), |p| format!("{}: {}", p.tool, p.detail))));
                 persist_and_emit(&app, &s);
                 drop(s);
-                if let (Some((t, q)), false) = (q, asked) {
-                    notify(&t, &q);
-                }
-                if after.0 && !before.0 {
+                if let Some((t, body)) = note {
+                    notify(&t, &body);
                     play(&app, true);
                 } else if after.1 && !before.1 {
                     play(&app, false);
@@ -250,7 +291,7 @@ fn main() {
                 set_shown(w.app_handle(), false);
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute, get_theme])
+        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, open_url])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
@@ -284,7 +325,8 @@ fn main() {
                 let mut s = shared.lock().unwrap();
                 let n = s.len();
                 prune(&mut s, now());
-                if s.len() != n {
+                // Long-run / stalled chips depend on the clock, not on events: refresh them here instead of polling faster.
+                if tick(&mut s, now()) || s.len() != n {
                     persist_and_emit(&h, &s);
                 }
             });

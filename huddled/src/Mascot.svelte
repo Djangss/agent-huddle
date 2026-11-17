@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { solid } from "./icons";
   import type { State } from "./types";
-  let { id, state, asking = false }: { id: string; state: State; asking?: boolean } = $props();
+  /** need: Heroicons name of the top needs-you tag, shown in the bubble. */
+  let { id, state, need = "" }: { id: string; state: State; need?: string } = $props();
 
   const COLORS = ["#4c8dff", "#ff6fb5", "#ff9a3c", "#a276ff", "#4cd964", "#2ec4b6"];
   const color = $derived(COLORS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length]);
@@ -37,10 +39,10 @@
       {/if}
     </g>
   {/key}
-  {#if state === "waiting"}
+  {#if need}
     <g class="bubble">
-      <circle cx="31" cy="7" r="6" fill="var(--lime)" />
-      <text x="31" y="10.5" text-anchor="middle" font-size="10" font-weight="700" fill="#111">{asking ? "?" : "!"}</text>
+      <circle cx="31" cy="7" r="6.5" fill="var(--lime)" />
+      <svg x="26" y="2" width="10" height="10" style="color:#111">{@html solid[need] ?? ""}</svg>
     </g>
   {/if}
 </svg>

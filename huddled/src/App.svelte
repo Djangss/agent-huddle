@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import Card from "./Card.svelte";
   import Detail from "./Detail.svelte";
+  import Icon from "./Icon.svelte";
   import type { Session } from "./types";
 
   let sessions = $state<Session[]>([]);
@@ -14,7 +15,7 @@
   let flash = $state<Record<string, string>>({});
   function answer(id: string, choice: string) {
     if (choice !== "terminal") {
-      flash[id] = choice === "allow" ? "Allowed ✓" : choice === "deny" ? "Denied" : "Answered ✓";
+      flash[id] = choice === "allow" ? "Allowed" : choice === "deny" ? "Denied" : choice === "keep" ? "Still planning" : "Answered";
       setTimeout(() => delete flash[id], 2000);
     }
     invoke("answer", { id, choice });
@@ -24,6 +25,8 @@
   let docVisible = $state(document.visibilityState === "visible");
   $effect(() => void document.documentElement.classList.toggle("paused", collapsed || !shown || !docVisible));
   let muted = $state(false);
+  let needsOnly = $state(false);
+  const shownSessions = $derived(needsOnly ? sessions.filter((x) => x.chips[0]?.tone.startsWith("need")) : sessions);
   let toast = $state("");
   function fail(e: unknown) {
     toast = String(e);
@@ -40,6 +43,7 @@
       st.setProperty("--muted", t.muted);
     });
     invoke<boolean>("get_muted").then((m) => (muted = m));
+    invoke<boolean>("get_filter").then((f) => (needsOnly = f));
     const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload))];
     return () => un.forEach((p) => void p.then((f) => f()));
   });
@@ -51,25 +55,26 @@
 <div class="panel">
   <header data-tauri-drag-region>
     {#if cur}
-      <button title="Back" onclick={() => (sel = null)}>←</button>
+      <button title="Back" onclick={() => (sel = null)}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
     <span class="title" data-tauri-drag-region>Agent Huddle</span>
     <span class="count" data-tauri-drag-region>{sessions.length}</span>
     <span class="spacer" data-tauri-drag-region></span>
-    <button title="Mute" onclick={() => invoke("toggle_mute")}>{muted ? "🔇" : "🔔"}</button>
-    <button title="Collapse" onclick={() => (collapsed = !collapsed)}>{collapsed ? "⌄" : "⌃"}</button>
-    <button title="Close" onclick={() => getCurrentWindow().close()}>✕</button>
+    <button title="Needs me" class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" /></button>
+    <button title="Mute" onclick={() => invoke("toggle_mute")}><Icon name={muted ? "bell-slash" : "bell"} /></button>
+    <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>
+    <button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>
   </header>
   {#if !collapsed && cur}
-    <Detail s={cur} {answer} flash={flash[cur.id]} />
+    <Detail s={cur} {answer} {fail} flash={flash[cur.id]} />
   {:else if !collapsed}
     <div class="list">
-      {#each sessions as s (s.id)}
+      {#each shownSessions as s (s.id)}
         <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} />
       {:else}
-        <div class="empty">No Claude Code sessions</div>
+        <div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>
       {/each}
     </div>
   {/if}

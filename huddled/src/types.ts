@@ -13,6 +13,15 @@ export interface Pending {
   tool: string;
   detail: string;
   questions: Question[] | null;
+  kind: "perm" | "risky" | "plan" | "choice";
+  plan: string | null;
+}
+export interface Chip {
+  icon: string;
+  label: string;
+  /** "need" (+ " bad" when risky), "ok", "warn", "bad" or "" */
+  tone: string;
+  url: string | null;
 }
 export interface Session {
   id: string;
@@ -25,6 +34,7 @@ export interface Session {
   state: State;
   question: string | null;
   pending: Pending | null;
+  chips: Chip[];
   todos: Todo[];
   output: string[];
 }
