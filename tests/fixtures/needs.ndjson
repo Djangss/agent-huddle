@@ -25,5 +25,4 @@
 {"_case": "error-model", "_icon": "exclamation-triangle", "session_id": "n", "cwd": "/x/proj", "permission_mode": "default", "hook_event_name": "StopFailure", "event": "StopFailure", "error": "model_not_found"}
 {"_case": "error-max", "_icon": "exclamation-triangle", "session_id": "n", "cwd": "/x/proj", "permission_mode": "default", "hook_event_name": "StopFailure", "event": "StopFailure", "error": "max_output_tokens"}
 {"_case": "error-unknown", "_icon": "exclamation-triangle", "session_id": "n", "cwd": "/x/proj", "permission_mode": "default", "hook_event_name": "StopFailure", "event": "StopFailure", "error": "unknown"}
-{"_case": "waiting", "_icon": "moon", "session_id": "n", "cwd": "/x/proj", "permission_mode": "default", "hook_event_name": "Notification", "event": "Notification", "notification_type": "idle_prompt"}
 {"_case": "terminal-permission", "_icon": "lock-closed", "session_id": "n", "cwd": "/x/proj", "permission_mode": "default", "hook_event_name": "Notification", "event": "Notification", "notification_type": "permission_prompt"}

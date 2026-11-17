@@ -272,7 +272,7 @@ fn every_needs_you_signal_gets_its_tag() {
 
 #[test]
 fn needs_clear_on_next_activity() {
-    for case in ["form-elicitation", "login-auth", "waiting", "reply"] {
+    for case in ["form-elicitation", "login-auth", "reply"] {
         let e = include_str!("../../tests/fixtures/needs.ndjson").lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).find(|e| e["_case"] == case).unwrap();
         let mut v = vec![];
         apply(&mut v, &e, 1);
@@ -659,4 +659,26 @@ fn gh_pr_create_output_sets_pr_ref() {
     apply(&mut v, &e, 1);
     let pr = v[0].pr.as_ref().unwrap();
     assert_eq!((pr.number, pr.url.as_deref(), pr.state.as_deref()), (22, Some("https://github.com/o/r/pull/22"), Some("open")));
+}
+
+fn fam<'a>(s: &'a Session, label: &str) -> &'a str {
+    &s.chips.iter().find(|c| c.label == label).unwrap_or_else(|| panic!("no chip {label}: {:?}", s.chips)).family
+}
+
+#[test]
+fn chip_families() {
+    let mut v = vec![];
+    apply(&mut v, &serde_json::json!({"session_id": "f", "event": "PostToolUseFailure", "tool_name": "Bash", "tool_input": {"command": "cargo test"}}), 1);
+    apply(&mut v, &serde_json::json!({"session_id": "f", "event": "PostToolUse", "tool_name": "Edit", "tool_input": {"file_path": "/a/b.rs"}}), 2);
+    set_git(&mut v, "f", Some("main".into()), false);
+    let s = &v[0];
+    assert_eq!((fam(s, "Tests fail"), fam(s, "main"), fam(s, "1 file")), ("status", "info", "info"));
+    let mut v = vec![];
+    apply(&mut v, &serde_json::json!({"session_id": "f", "event": "PreToolUse", "tool_name": "AskUserQuestion", "tool_input": {"questions": []}, "request_id": "r"}), 1);
+    assert_eq!(fam(&v[0], "Choice"), "need");
+    // waiting for the next prompt is a status, never a need
+    let mut v = vec![];
+    apply(&mut v, &serde_json::json!({"session_id": "f", "event": "Notification", "notification_type": "idle_prompt"}), 1);
+    assert!(v[0].need().is_none());
+    assert_eq!(fam(&v[0], "Waiting"), "status");
 }

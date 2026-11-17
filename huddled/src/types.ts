@@ -21,6 +21,8 @@ export interface Chip {
   label: string;
   /** "need" (+ " bad" when risky), "ok", "warn", "bad" or "" */
   tone: string;
+  /** need = asks something of you; status = what it is doing; info = branch, files, model */
+  family: "need" | "status" | "info";
   url: string | null;
 }
 export interface Sub {

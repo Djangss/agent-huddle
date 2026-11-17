@@ -56,13 +56,20 @@ pub struct Alert {
 }
 
 /// One tag on a card. icon = Heroicons file name; tone: "need" (+ " bad" when risky), "ok", "warn", "bad" or "" (muted).
+/// family: "need" (asks something of the user), "status" (what the session is doing) or "info" (branch, files, model...).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Chip {
     pub icon: String,
     pub label: String,
     pub tone: String,
+    #[serde(default = "info")]
+    pub family: String,
     #[serde(default)]
     pub url: Option<String>,
+}
+
+fn info() -> String {
+    "info".into()
 }
 
 /// One prompt and its final reply (Stop). The reply is None while the turn runs.
@@ -118,7 +125,12 @@ pub struct Sub {
 pub const SUB_KEEP_SECS: u64 = 600;
 
 fn chip(icon: &str, label: impl Into<String>, tone: &str) -> Chip {
-    Chip { icon: icon.into(), label: label.into(), tone: tone.into(), url: None }
+    let family = if tone.starts_with("need") { "need" } else { "info" };
+    Chip { icon: icon.into(), label: label.into(), tone: tone.into(), family: family.into(), url: None }
+}
+
+fn status(icon: &str, label: impl Into<String>, tone: &str) -> Chip {
+    Chip { family: "status".into(), ..chip(icon, label, tone) }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -402,7 +414,7 @@ impl Session {
 
     /// Top-priority needs-you chip.
     pub fn need(&self) -> Option<&Chip> {
-        self.chips.first().filter(|c| c.tone.starts_with("need"))
+        self.chips.first().filter(|c| c.family == "need")
     }
 
     /// Identity of the current top need, so the daemon fires one sound and one notification per new request.
@@ -486,7 +498,9 @@ impl Session {
                 _ => ("lock-closed", "Permission"),
             };
             if !icon.is_empty() {
-                c.push(Chip { url: a.url.clone(), ..chip(icon, label, "need") });
+                // Waiting for the next prompt is a status: it would otherwise put every idle session in the needs-you zone.
+                let base = if a.kind == "waiting" { status(icon, label, "") } else { chip(icon, label, "need") };
+                c.push(Chip { url: a.url.clone(), ..base });
             }
         }
         match self.mode.as_str() {
@@ -497,28 +511,28 @@ impl Session {
             _ => {}
         }
         if self.fail_run >= 3 {
-            c.push(chip("arrow-path", format!("Loop · {}", self.fail_tool), "bad"));
+            c.push(status("arrow-path", format!("Loop · {}", self.fail_tool), "bad"));
         } else if self.fails > 0 {
-            c.push(chip("x-circle", format!("Failures ×{}", self.fails), "warn"));
+            c.push(status("x-circle", format!("Failures ×{}", self.fails), "warn"));
         }
         match self.tests {
-            Some(true) => c.push(chip("beaker", "Tests pass", "ok")),
-            Some(false) => c.push(chip("beaker", "Tests fail", "bad")),
+            Some(true) => c.push(status("beaker", "Tests pass", "ok")),
+            Some(false) => c.push(status("beaker", "Tests fail", "bad")),
             None => {}
         }
         match &self.running {
-            Some((t, at)) if self.state == State::Working && now.saturating_sub(*at) > LONG_RUN_SECS => c.push(chip("clock", format!("{t} {}m", now.saturating_sub(*at) / 60), "warn")),
-            None if self.state == State::Working && now.saturating_sub(self.updated_at) > STALL_SECS => c.push(chip("pause-circle", "Stalled", "warn")),
+            Some((t, at)) if self.state == State::Working && now.saturating_sub(*at) > LONG_RUN_SECS => c.push(status("clock", format!("{t} {}m", now.saturating_sub(*at) / 60), "warn")),
+            None if self.state == State::Working && now.saturating_sub(self.updated_at) > STALL_SECS => c.push(status("pause-circle", "Stalled", "warn")),
             _ => {}
         }
         if self.denied > 0 {
-            c.push(chip("no-symbol", format!("Auto-denied ×{}", self.denied), "warn"));
+            c.push(status("no-symbol", format!("Auto-denied ×{}", self.denied), "warn"));
         }
         if self.running() > 0 {
-            c.push(chip("cpu-chip", format!("×{} subagents", self.running()), ""));
+            c.push(status("cpu-chip", format!("×{} subagents", self.running()), ""));
         }
         if self.compacting {
-            c.push(chip("circle-stack", "Compacting", "warn"));
+            c.push(status("circle-stack", "Compacting", "warn"));
         } else if let Some(p) = self.ctx_pct {
             c.push(chip("circle-stack", format!("ctx {p}%"), if p >= 85 { "warn" } else { "" }));
         }
@@ -526,7 +540,7 @@ impl Session {
             c.push(chip("code-bracket-square", b.clone(), ""));
         }
         if self.pushed {
-            c.push(chip("arrow-up-tray", "Pushed", "ok"));
+            c.push(status("arrow-up-tray", "Pushed", "ok"));
         }
         if let Some(u) = &self.pr_url {
             c.push(Chip { url: Some(u.clone()), ..chip("link", format!("PR #{}", u.rsplit('/').next().unwrap_or("")), "") });
@@ -541,7 +555,7 @@ impl Session {
             c.push(chip("pencil-square", format!("{} file{}", self.files.len(), if self.files.len() == 1 { "" } else { "s" }), ""));
         }
         if let (State::Done, None, Some(r), None) = (self.state, &self.question, &self.reply, &self.voice) {
-            c.push(chip("check-circle", short(r, 40), "ok"));
+            c.push(status("check-circle", short(r, 40), "ok"));
         }
         c
     }
@@ -568,7 +582,7 @@ pub fn add_placeholder(sessions: &mut Vec<Session>, name: &str, dir: &str, pane:
     sessions.retain(|x| x.id != id);
     let mut x = Session::new(&id, now);
     (x.cwd, x.dir, x.tmux_pane, x.state) = (dir.into(), base(dir.trim_end_matches('/')).into(), Some(pane.into()), State::Waiting);
-    x.alert = Some(Alert { kind: "waiting".into(), detail: "Waiting in terminal — trust this folder?".into(), url: None });
+    x.alert = Some(Alert { kind: "perm".into(), detail: "Waiting in terminal — trust this folder?".into(), url: None });
     x.derive(now);
     sessions.push(x);
 }
