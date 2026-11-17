@@ -1,4 +1,4 @@
-use huddle_core::act::{self, Target};
+use huddle_core::act::{self, Game, Target};
 use huddle_core::config::{self, Config};
 use huddle_core::launch;
 use huddle_core::summarize::{self, Cache};
@@ -154,7 +154,23 @@ fn notify(title: &str, body: &str) {
     }
 }
 
+/// Game mode: true when sound and notify-send must stay silent (a fullscreen window is focused).
+/// Also sends the single catch-up notice once the game is left. `fires`: something wants to make noise now.
+fn silenced(app: &AppHandle, shared: &Shared, fires: bool) -> bool {
+    if !app.state::<Config>().game_mode {
+        return false;
+    }
+    let needs = shared.lock().unwrap().iter().filter(|x| x.need_key().is_some()).count();
+    let (silent, catch) = app.state::<Mutex<Game>>().lock().unwrap().step(now(), fires, needs, || act::fullscreen_active().is_some_and(|g| g.0));
+    if let Some(n) = catch {
+        notify("Agent Huddle", &format!("{n} session{} need{} you", if n == 1 { "" } else { "s" }, if n == 1 { "s" } else { "" }));
+    }
+    silent
+}
+
 /// Show or hide the widget and tell the UI, which freezes its animations while hidden.
+/// Only the tray and the close button call this: the daemon must never show or focus the window on events
+/// (it would steal focus from a fullscreen game; the KWin game-mode script minimizes it there).
 fn set_shown(app: &AppHandle, on: bool) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = if on { w.show() } else { w.hide() };
@@ -347,11 +363,14 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                     .map(|x| (x.title(), x.pending.as_ref().map_or_else(|| x.subtitle.clone(), |p| format!("{}: {}", p.tool, p.detail))));
                 persist_and_emit(&app, &s);
                 drop(s);
-                if let Some((t, body)) = note {
-                    notify(&t, &body);
-                    play(&app, true);
-                } else if after.1 && !before.1 {
-                    play(&app, false);
+                let fires = note.is_some() || (after.1 && !before.1);
+                if !silenced(&app, &shared, fires) {
+                    if let Some((t, body)) = note {
+                        notify(&t, &body);
+                        play(&app, true);
+                    } else if fires {
+                        play(&app, false);
+                    }
                 }
             }
             // Hook gave up (timeout) or died: the card must not keep offering buttons.
@@ -394,6 +413,7 @@ fn main() {
         .manage(waiting.clone())
         .manage(Summaries::default())
         .manage(cfg)
+        .manage(Mutex::new(Game::default()))
         .manage(Muted(AtomicBool::new(mute_file().exists())))
         .on_window_event(|w, e| {
             // Closing the widget hides it; the tray brings it back.
@@ -434,6 +454,7 @@ fn main() {
             thread::spawn(move || serve(h2, s2, waiting, voices, listener));
             thread::spawn(move || loop {
                 thread::sleep(Duration::from_secs(30));
+                silenced(&h, &shared, false); // catch-up notice after a game, if something was silenced
                 let mut s = shared.lock().unwrap();
                 let n = s.len();
                 prune(&mut s, now());

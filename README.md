@@ -79,6 +79,7 @@ Optional `~/.config/agent-huddle/config.toml` (`$XDG_CONFIG_HOME` honoured), rea
 | `question_timeout_secs` | 30 | Same for `AskUserQuestion`. |
 | `permission_tools` | `[]` | Tool names that raise permission cards; others get the terminal prompt at once, nothing is sent. Empty = all. One-line array. |
 | `sound` | `true` | Attention/done sounds. The tray Mute toggle (state-dir `muted` file) still applies. |
+| `game_mode` | `true` | While a fullscreen window is focused, no sound and no `notify-send`; leaving it sends at most one "N sessions need you" notice. `false` turns the silence off (the KWin script that minimizes the widget stays installed: disable it in System Settings > Window Management > KWin Scripts, or `make uninstall`). |
 | `sound_volume` | `0.4` | 0.0-1.0, passed to `pw-play`/`paplay` (`canberra-gtk-play` ignores it). |
 | `sound_attention`, `sound_done` | freedesktop `message-new-instant` / `complete` | Path to a sound file, played with `pw-play`, `paplay` or `canberra-gtk-play`. |
 | `[theme]` `bg` `card` `accent` `muted` | `#1a1a1a` `#242424` `#d4f53c` `#8a8a8a` | Hex colours (`#rgb`, `#rrggbb`, with alpha too). Applied as CSS variables at startup. |
@@ -90,3 +91,10 @@ Fonts: Inter and JetBrains Mono are bundled (`huddled/src/assets/fonts`, SIL OFL
 ## Limits
 
 Crashed sessions (no `SessionEnd`) are pruned after 12h of silence. Collapse state is not persisted.
+
+## Game mode (KDE Plasma 6 / Wayland)
+
+- `kwin/agent-huddle-gamemode/` is a KWin script installed by `make install` into `~/.local/share/kwin/scripts/` and enabled in `kwinrc`. It minimizes the "Agent Huddle" window while the active window is fullscreen and restores it afterwards (only if it minimized it). `make uninstall` disables and removes it.
+- Silence: right before a sound or `notify-send`, `huddled` asks KWin whether the active window is fullscreen (and not Agent Huddle). KWin scripts cannot return values, so a one-shot script (same D-Bus path as jump/raise) prints a nonce-tagged line that is read back from the user journal (`journalctl --user`). No polling: it only runs when something would make noise, and the answer is cached for 2 s. If the probe fails it counts as "no game". Feral `gamemoded` is not used.
+- Nothing is queued: the needs-you tags stay on the cards. When a later event or the 30 s tick finds no game, one "N sessions need you" notification is sent, only if something was silenced and tags are still present.
+- The daemon never shows or focuses the window on events (that would steal focus from the game).

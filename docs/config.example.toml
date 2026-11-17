@@ -5,6 +5,7 @@ permission_timeout_secs = 120   # how long the hook waits for Allow/Deny before 
 question_timeout_secs = 30      # same, for AskUserQuestion: shorter so a terminal user isn't held
 sound = true                    # false silences attention/done sounds (tray "Mute" still works on top)
 sound_volume = 0.4             # 0.0-1.0
+game_mode = true               # no sound/notification while a fullscreen window is focused; one catch-up notice after
 # sound_attention = "/path/to/attention.oga"
 # sound_done = "/path/to/done.oga"
 # permission_tools = ["Bash", "Write", "Edit"]   # only these tools raise permission cards; empty/absent = all

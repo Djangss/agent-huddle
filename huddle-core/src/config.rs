@@ -20,6 +20,8 @@ pub struct Config {
     pub sound_volume: f32,
     pub sound_attention: Option<String>,
     pub sound_done: Option<String>,
+    /// Stay silent (no sound, no notify-send) while a fullscreen window is focused.
+    pub game_mode: bool,
     pub theme: Theme,
     /// Empty = every tool that raises PermissionRequest.
     pub permission_tools: Vec<String>,
@@ -34,6 +36,7 @@ impl Default for Config {
             sound_volume: 0.4,
             sound_attention: None,
             sound_done: None,
+            game_mode: true,
             theme: Theme { bg: "#1a1a1a".into(), card: "#242424".into(), accent: "#d4f53c".into(), muted: "#8a8a8a".into() },
             permission_tools: vec![],
         }
@@ -87,6 +90,7 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
                 ("", "permission_timeout_secs") => secs(v).map(|x| c.permission_timeout_secs = x).is_some(),
                 ("", "question_timeout_secs") => secs(v).map(|x| c.question_timeout_secs = x).is_some(),
                 ("", "sound") => v.parse().map(|x| c.sound = x).is_ok(),
+                ("", "game_mode") => v.parse().map(|x| c.game_mode = x).is_ok(),
                 ("", "sound_volume") => v.parse::<f32>().map(|x| c.sound_volume = x.clamp(0.0, 1.0)).is_ok(),
                 ("", "sound_attention") => str_val(v).map(|x| c.sound_attention = Some(x)).is_some(),
                 ("", "sound_done") => str_val(v).map(|x| c.sound_done = Some(x)).is_some(),
@@ -127,6 +131,12 @@ mod tests {
         assert_eq!(c.sound_volume, 0.2);
         assert_eq!((c.sound_done.as_deref(), c.permission_tools), (Some("/a/b.oga"), vec!["Bash".into(), "Write".into()]));
         assert_eq!((c.theme.bg.as_str(), c.theme.accent.as_str(), c.theme.card.as_str()), ("#000", "#ff00aa", "#242424"));
+    }
+
+    #[test]
+    fn game_mode_key() {
+        assert!(parse("").0.game_mode);
+        assert_eq!(parse("game_mode = false\n"), (Config { game_mode: false, ..Config::default() }, vec![]));
     }
 
     #[test]

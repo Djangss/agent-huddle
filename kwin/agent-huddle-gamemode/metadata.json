@@ -1,0 +1,12 @@
+{
+  "KPlugin": {
+    "Id": "agent-huddle-gamemode",
+    "Name": "Agent Huddle game mode",
+    "Description": "Minimize Agent Huddle while a fullscreen window (game) is active, restore it after",
+    "License": "MIT",
+    "EnabledByDefault": true
+  },
+  "X-Plasma-API": "javascript",
+  "X-Plasma-API-Minimum-Version": "6.0",
+  "KPackageStructure": "KWin/Script"
+}

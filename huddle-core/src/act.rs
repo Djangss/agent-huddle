@@ -86,11 +86,10 @@ pub fn run(cmd: &mut Command) -> Result<String, String> {
     }
 }
 
-/// Raise the KDE window of the first of `pids` that has one: temp KWin script loaded over D-Bus.
-pub fn raise(pids: &[u64]) -> Result<(), String> {
-    let f = env::temp_dir().join(format!("huddle-raise-{}.js", std::process::id()));
-    fs::write(&f, kwin_script(pids)).map_err(|e| e.to_string())?;
-    let name = "huddle-raise";
+/// Run a one-shot KWin script over D-Bus. Its `print()` output goes to the user journal (see `fullscreen_active`).
+fn run_script(name: &str, js: &str) -> Result<(), String> {
+    let f = env::temp_dir().join(format!("{name}-{}.js", std::process::id()));
+    fs::write(&f, js).map_err(|e| e.to_string())?;
     let q = |a: &[&str]| run(Command::new("qdbus6").arg("org.kde.KWin").args(a));
     let _ = q(&["/Scripting", "org.kde.kwin.Scripting.unloadScript", name]);
     let id = q(&["/Scripting", "org.kde.kwin.Scripting.loadScript", &f.to_string_lossy(), name]);
@@ -98,6 +97,71 @@ pub fn raise(pids: &[u64]) -> Result<(), String> {
     let _ = q(&["/Scripting", "org.kde.kwin.Scripting.unloadScript", name]);
     let _ = fs::remove_file(f);
     ran.map(drop)
+}
+
+/// Raise the KDE window of the first of `pids` that has one.
+pub fn raise(pids: &[u64]) -> Result<(), String> {
+    run_script("huddle-raise", &kwin_script(pids))
+}
+
+/// KWin script: print `huddle-game <nonce> 1|0` (1 = active window is fullscreen and not Agent Huddle) plus its caption.
+pub fn game_script(nonce: &str) -> String {
+    format!("const a = workspace.activeWindow;\nprint('huddle-game {nonce} ' + (a && a.fullScreen && a.caption !== 'Agent Huddle' ? 1 : 0) + ' ' + (a ? a.caption : ''));\n")
+}
+
+/// Find our nonce's line in journal text: `Some((fullscreen, caption))`.
+pub fn parse_game(journal: &str, nonce: &str) -> Option<(bool, String)> {
+    let l = journal.lines().rev().find_map(|l| l.split_once(&format!("huddle-game {nonce} ")))?.1;
+    Some((l.starts_with('1'), l.get(2..).unwrap_or("").into()))
+}
+
+/// Is the active window a fullscreen non-huddle window? KWin scripts cannot return values, so the one-shot script
+/// prints a nonce-tagged line and we read it back from the user journal (a few retries: journald lags a little).
+/// Any failure reads as "no game": a missed silence beats a lost notification.
+pub fn fullscreen_active() -> Option<(bool, String)> {
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+    static N: AtomicU32 = AtomicU32::new(0);
+    let nonce = format!("{}-{}", std::process::id(), N.fetch_add(1, Relaxed));
+    run_script("huddle-game", &game_script(&nonce)).ok()?;
+    for _ in 0..10 {
+        let j = run(Command::new("journalctl").args(["--user", "-o", "cat", "--since", "-10 seconds", "-g", &format!("huddle-game {nonce} ")])).unwrap_or_default();
+        if let Some(r) = parse_game(&j, &nonce) {
+            return Some(r);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    None
+}
+
+/// Game-mode gate: caches the fullscreen probe for 2 s and remembers silenced events for one catch-up notification.
+#[derive(Default)]
+pub struct Game {
+    cache: Option<(u64, bool)>,
+    missed: bool,
+}
+
+impl Game {
+    /// `fires`: a sound/notification wants to go out now. `needs`: sessions with a needs-you tag now.
+    /// Returns (stay silent, catch-up count to announce). Probes only when `fires` or something was missed: no polling.
+    pub fn step(&mut self, now: u64, fires: bool, needs: usize, probe: impl FnOnce() -> bool) -> (bool, Option<usize>) {
+        if !fires && !self.missed {
+            return (false, None);
+        }
+        let game = match self.cache {
+            Some((t, g)) if now.saturating_sub(t) < 2 => g,
+            _ => {
+                let g = probe();
+                self.cache = Some((now, g));
+                g
+            }
+        };
+        if game {
+            self.missed |= fires;
+            return (true, None);
+        }
+        let catch = std::mem::take(&mut self.missed) && needs > 0;
+        (false, catch.then_some(needs))
+    }
 }
 
 pub fn tmux(args: &[&str]) -> Result<String, String> {
@@ -213,6 +277,38 @@ mod tests {
     #[test]
     fn script_lists_pids() {
         assert!(kwin_script(&[3, 2]).contains("const pids = [3,2];"));
+    }
+
+    #[test]
+    fn game_probe_parse() {
+        let j = "noise\nhuddle-game 7-0 0 old\nhuddle-game 7-1 1 Iron Nest: X\n";
+        assert_eq!(parse_game(j, "7-1"), Some((true, "Iron Nest: X".into())));
+        assert_eq!(parse_game(j, "7-0"), Some((false, "old".into())));
+        assert_eq!(parse_game(j, "7-2"), None);
+        assert!(game_script("n").contains("huddle-game n "));
+    }
+
+    #[test]
+    fn game_gate() {
+        let mut g = Game::default();
+        assert_eq!(g.step(0, false, 3, || panic!("idle must not probe")), (false, None));
+        assert_eq!(g.step(10, true, 1, || true), (true, None)); // game: silent, remembered
+        assert_eq!(g.step(11, true, 1, || panic!("cached")), (true, None)); // cache hit within 2 s
+        assert_eq!(g.step(30, false, 2, || false), (false, Some(2))); // left: one catch-up
+        assert_eq!(g.step(60, false, 2, || panic!("nothing missed")), (false, None)); // no repeat
+        assert_eq!(g.step(70, true, 1, || true), (true, None));
+        assert_eq!(g.step(100, false, 0, || false), (false, None)); // tags gone: none
+        let mut g = Game::default();
+        assert_eq!(g.step(5, true, 1, || false), (false, None)); // normal fire, nothing missed
+        assert_eq!(g.step(6, true, 1, || true), (false, None)); // 1 s old cache still "no game"
+        assert_eq!(g.step(8, true, 1, || true), (true, None)); // expired: re-probed
+    }
+
+    /// Real probe (read-only): `cargo test -p huddle-core -- --ignored game_real --nocapture`
+    #[test]
+    #[ignore]
+    fn game_real() {
+        println!("fullscreen_active = {:?}", fullscreen_active());
     }
 
     /// Real jump: `HUDDLE_TEST_PANE=%N cargo test -p huddle-core -- --ignored jump_real`

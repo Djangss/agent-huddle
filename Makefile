@@ -1,5 +1,6 @@
 BIN ?= $(HOME)/.local/bin
 SETTINGS ?= $(HOME)/.claude/settings.json
+KWIN_DIR ?= $(HOME)/.local/share/kwin/scripts
 UNIT_DIR ?= $(HOME)/.config/systemd/user
 
 .PHONY: build test install uninstall
@@ -19,10 +20,17 @@ install: build
 	install -Dm644 desktop/huddled.desktop -t $(HOME)/.local/share/applications
 	install -Dm644 huddled/src-tauri/icons/icon.svg $(HOME)/.local/share/icons/hicolor/scalable/apps/huddled.svg
 	scripts/install-hooks install $(SETTINGS) $(BIN)/huddle-hook
+	# Game mode: minimizes the widget while a fullscreen window is active
+	mkdir -p $(KWIN_DIR) && rm -rf $(KWIN_DIR)/agent-huddle-gamemode && cp -r kwin/agent-huddle-gamemode $(KWIN_DIR)/
+	kwriteconfig6 --file kwinrc --group Plugins --key agent-huddle-gamemodeEnabled true
+	-qdbus6 org.kde.KWin /KWin reconfigure
 	@echo "Enable the widget: systemctl --user daemon-reload && systemctl --user enable --now huddled"
 
 uninstall:
 	rm -f $(HOME)/.local/share/applications/huddled.desktop $(HOME)/.local/share/icons/hicolor/scalable/apps/huddled.svg
 	scripts/install-hooks uninstall $(SETTINGS)
+	-kwriteconfig6 --file kwinrc --group Plugins --key agent-huddle-gamemodeEnabled false
+	rm -rf $(KWIN_DIR)/agent-huddle-gamemode
+	-qdbus6 org.kde.KWin /KWin reconfigure
 	-systemctl --user disable --now huddled
 	rm -f $(BIN)/huddle-hook $(BIN)/huddled $(BIN)/huddle-sim $(UNIT_DIR)/huddled.service
