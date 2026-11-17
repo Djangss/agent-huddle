@@ -22,17 +22,21 @@ install: build
 	install -Dm644 desktop/huddled.desktop -t $(HOME)/.local/share/applications
 	install -Dm644 huddled/src-tauri/icons/icon.svg $(HOME)/.local/share/icons/hicolor/scalable/apps/huddled.svg
 	scripts/install-hooks install $(SETTINGS) $(BIN)/huddle-hook $(if $(filter no,$(STATUSLINE)),--no-statusline)
-	# Game mode: minimizes the widget while a fullscreen window is active
-	mkdir -p $(KWIN_DIR) && rm -rf $(KWIN_DIR)/agent-huddle-gamemode && cp -r kwin/agent-huddle-gamemode $(KWIN_DIR)/
-	kwriteconfig6 --file kwinrc --group Plugins --key agent-huddle-gamemodeEnabled true
-	-qdbus6 org.kde.KWin /KWin reconfigure
+	# Game mode (KDE only): minimizes the widget while a fullscreen window is active. Skipped without KDE tools: the widget runs without it.
+	@if command -v kwriteconfig6 >/dev/null && command -v qdbus6 >/dev/null; then \
+		mkdir -p $(KWIN_DIR) && rm -rf $(KWIN_DIR)/agent-huddle-gamemode && cp -r kwin/agent-huddle-gamemode $(KWIN_DIR)/ && \
+		kwriteconfig6 --file kwinrc --group Plugins --key agent-huddle-gamemodeEnabled true && \
+		{ qdbus6 org.kde.KWin /KWin reconfigure || true; }; \
+	else echo "KDE tools not found: skipping the KWin game-mode script"; fi
 	@echo "Enable the widget: systemctl --user daemon-reload && systemctl --user enable --now huddled"
 
 uninstall:
 	rm -f $(HOME)/.local/share/applications/huddled.desktop $(HOME)/.local/share/icons/hicolor/scalable/apps/huddled.svg
 	scripts/install-hooks uninstall $(SETTINGS)
-	-kwriteconfig6 --file kwinrc --group Plugins --key agent-huddle-gamemodeEnabled false
-	rm -rf $(KWIN_DIR)/agent-huddle-gamemode
-	-qdbus6 org.kde.KWin /KWin reconfigure
+	@if command -v kwriteconfig6 >/dev/null && command -v qdbus6 >/dev/null; then \
+		kwriteconfig6 --file kwinrc --group Plugins --key agent-huddle-gamemodeEnabled false; \
+		rm -rf $(KWIN_DIR)/agent-huddle-gamemode; \
+		qdbus6 org.kde.KWin /KWin reconfigure || true; \
+	fi
 	-systemctl --user disable --now huddled
 	rm -f $(BIN)/huddle-hook $(BIN)/huddled $(BIN)/huddle-sim $(UNIT_DIR)/huddled.service

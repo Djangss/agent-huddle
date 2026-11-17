@@ -148,8 +148,8 @@ mod tests {
 
     #[test]
     fn names() {
-        assert_eq!(sanitize("/home/djg/my.app v2"), "my-app-v2");
-        assert_eq!(sanitize("/home/djg/.config"), "config");
+        assert_eq!(sanitize("/home/alice/my.app v2"), "my-app-v2");
+        assert_eq!(sanitize("/home/alice/.config"), "config");
         assert_eq!(sanitize("/"), "claude");
         let taken = |n: &str| ["gantry", "gantry-2"].contains(&n);
         assert_eq!(unique("gantry", taken), "gantry-3");
@@ -165,10 +165,10 @@ mod tests {
 
     #[test]
     fn decode() {
-        let dirs = ["/home", "/home/djg", "/home/djg/claude-config", "/home/djg/claude"];
+        let dirs = ["/home", "/home/alice", "/home/alice/claude-config", "/home/alice/claude"];
         let is_dir = |p: &Path| dirs.contains(&p.to_str().unwrap());
-        assert_eq!(decode_project("-home-djg-claude-config", &is_dir), Some("/home/djg/claude-config".into()));
-        assert_eq!(decode_project("-home-djg", &is_dir), Some("/home/djg".into()));
+        assert_eq!(decode_project("-home-alice-claude-config", &is_dir), Some("/home/alice/claude-config".into()));
+        assert_eq!(decode_project("-home-alice", &is_dir), Some("/home/alice".into()));
         assert_eq!(decode_project("-home-nope", &is_dir), None);
     }
 

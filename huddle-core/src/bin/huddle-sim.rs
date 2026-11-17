@@ -52,6 +52,16 @@ fn send(ev: &str, k: usize, extra: Value) {
     }
 }
 
+/// What Claude Code's status line would hand `huddle-hook statusline`: exact model and context, plus the account's limits.
+fn statusline(k: usize, model: &str, ctx: u32) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let m = json!({"event": "StatusLine", "session_id": format!("sim-{k}"), "model": {"display_name": model}, "context_window": {"used_percentage": ctx},
+        "rate_limits": {"five_hour": {"used_percentage": 45, "resets_at": now + 2 * 3600}, "seven_day": {"used_percentage": 46, "resets_at": now + 3 * 86400}}});
+    if let Err(e) = UnixStream::connect(sock()).and_then(|mut s| writeln!(s, "{m}")) {
+        eprintln!("{}: {e} (is huddled running?)", sock());
+    }
+}
+
 /// Behaves like a blocking `huddle-hook`: sends the event, then blocks for the widget's reply line.
 fn ask(k: usize, ev: Value) {
     ASKING[k].store(true, Relaxed);
@@ -148,11 +158,20 @@ fn main() {
     let mut done = [0usize; 4];
     for k in 0..4 {
         send("SessionStart", k, json!({}));
+        if k == 1 {
+            // an earlier exchange, so the detail view has a "You" / "Claude" pair and a folded history
+            send("UserPromptSubmit", k, json!({"prompt": "Profile the frame time of the shader pass"}));
+            send("Stop", k, json!({"last_assistant_message": "The blur pass costs **2.1 ms**. Notes:\n\n- `bloom` is cheap\n- tone-mapping is next\n\n```\nblur: 2.1 ms\nbloom: 0.4 ms\n```"}));
+        }
         send("UserPromptSubmit", k, json!({"prompt": if table()[k].1.is_empty() { "…" } else { table()[k].1 }}));
         send("PostToolUse", k, json!({"tool_name": "TodoWrite", "tool_input": {"todos": todos(k, 0)}}));
     }
     // Supervision chips: bypass mode + edits, subagents + model, a failing tool, tests + push + PR.
     send("SessionStart", 0, json!({"permission_mode": if demo { "default" } else { "bypassPermissions" }, "model": "claude-opus-4-7"}));
+    for (k, model, ctx) in [(0, "Opus", 62), (1, "Haiku", 18), (2, "Sonnet", 35), (3, "Opus", 91)] {
+        statusline(k, model, ctx);
+    }
+    send("PostToolUse", 0, json!({"tool_name": "Bash", "tool_input": {"command": "gh pr create"}, "tool_response": {"stdout": "https://github.com/demo/atlas/pull/16\n"}}));
     send("PostToolUse", 0, json!({"tool_name": "Edit", "tool_input": {"file_path": "/x/a.ts"}}));
     send("PostToolUse", 0, json!({"tool_name": "Write", "tool_input": {"file_path": "/x/b.ts"}}));
     for (i, (d, k)) in [("Find the render entry point", "Explore"), ("Write the intro script", "general-purpose")].iter().enumerate() {
