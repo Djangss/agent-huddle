@@ -23,8 +23,12 @@ def main(mode, path, binary):
     for ev in EVENTS:
         groups = hooks.get(ev, [])
         if mode == "install":
-            if not any(ours(h) for g in groups for h in g.get("hooks", [])):
-                groups.append({"hooks": [{"type": "command", "command": f"{binary} {ev}", "timeout": TIMEOUT.get(ev, 5)}]})
+            entry = {"type": "command", "command": f"{binary} {ev}", "timeout": TIMEOUT.get(ev, 5)}
+            mine = [h for g in groups for h in g.get("hooks", []) if ours(h)]
+            if mine:
+                mine[0].update(entry)  # upgrade: refresh command/timeout of an older install
+            else:
+                groups.append({"hooks": [entry]})
         else:
             for g in groups:
                 g["hooks"] = [h for h in g.get("hooks", []) if not ours(h)]
