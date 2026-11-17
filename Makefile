@@ -4,6 +4,7 @@ UNIT_DIR ?= $(HOME)/.config/systemd/user
 
 .PHONY: build test install uninstall
 build:
+	cargo build --release -p huddle-hook -p huddle-core
 	cd huddled && pnpm install --frozen-lockfile && pnpm tauri build --no-bundle
 
 test:
