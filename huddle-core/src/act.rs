@@ -197,13 +197,27 @@ pub fn jump_voice(name: &str, bg_id: &str) -> Result<(), String> {
     }
     let clients = tmux(&["list-clients", "-F", "#{client_activity} #{client_pid} #{client_tty} #{session_id}"])?;
     let (pid, _, sid) = current_client(&clients).ok_or("no tmux client attached")?;
+    // whisrs gives the agent a new bg id per session: trust its file at click time over our cached id.
+    let fresh = std::fs::read_to_string(crate::voice::agents_path()).ok().and_then(|t| crate::voice::bg_id_of(&t, name));
+    let bg_id = fresh.as_deref().filter(|b| plain(b)).unwrap_or(bg_id);
     let (win, target) = (format!("voice:{name}"), format!("{sid}:"));
-    let open = tmux(&["list-windows", "-t", &target, "-F", "#{window_id} #{window_name}"])?;
-    match open.lines().find_map(|l| l.split_once(' ').filter(|w| w.1 == win)) {
-        Some((id, _)) => tmux(&["select-window", "-t", id])?,
+    let open = tmux(&["list-windows", "-t", &target, "-F", "#{window_id}\t#{window_name}\t#{pane_start_command}"])?;
+    match pick_window(&open, &win, bg_id) {
+        Some(id) => tmux(&["select-window", "-t", id])?,
         None => tmux(&["new-window", "-t", &target, "-n", &win, "claude", "attach", bg_id])?,
     };
     raise(&ancestors(pid, parent_of))
+}
+
+/// The voice window to reuse: same name AND its pane still runs `claude attach <bg_id>`.
+/// A same-named window running anything else (e.g. restored by tmux-resurrect as `claude --continue`) is never reused.
+pub fn pick_window<'a>(listing: &'a str, win: &str, bg_id: &str) -> Option<&'a str> {
+    listing.lines().find_map(|l| {
+        let mut f = l.splitn(3, '\t');
+        let (id, name, cmd) = (f.next()?, f.next()?, f.next().unwrap_or(""));
+        let attached = cmd.split_whitespace().collect::<Vec<_>>().windows(3).any(|w| w[0].ends_with("claude") && w[1] == "attach" && w[2] == bg_id);
+        (name == win && attached).then_some(id)
+    })
 }
 
 pub enum Target {
@@ -222,6 +236,22 @@ pub fn target(s: &Session) -> Target {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore] // opens a real tmux window: HUDDLE_TEST_VOICE=<agent name> cargo test -- --ignored voice_jump_real
+    fn voice_jump_real() {
+        let n = std::env::var("HUDDLE_TEST_VOICE").expect("HUDDLE_TEST_VOICE");
+        super::jump_voice(&n, "stale0000").unwrap();
+    }
+
+    #[test]
+    fn voice_window_reused_only_when_attached_to_this_session() {
+        let l = "@1\tvoice:claude\tclaude --continue\n@2\tvoice:claude\tclaude attach old123\n@3\tvoice:claude\tclaude attach 5b326a0d\n";
+        assert_eq!(super::pick_window(l, "voice:claude", "5b326a0d"), Some("@3"));
+        assert_eq!(super::pick_window(l, "voice:claude", "zzz"), None);
+        assert_eq!(super::pick_window("@1\tvoice:claude\tclaude --continue\n", "voice:claude", "5b326a0d"), None);
+        assert_eq!(super::pick_window(l, "voice:other", "5b326a0d"), None);
+    }
+
     use super::*;
 
     #[test]

@@ -10,6 +10,12 @@ pub fn agents_path() -> PathBuf {
 }
 
 /// session_id -> (agent name, bg_id). Garbage or a missing `agents` object gives an empty map.
+/// Current bg id of the named agent in whisrs' agents.json.
+pub fn bg_id_of(text: &str, name: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    v.get("agents")?.get(name)?.get("bg_id")?.as_str().filter(|b| !b.is_empty()).map(Into::into)
+}
+
 pub fn parse(text: &str) -> HashMap<String, (String, String)> {
     let v: Value = serde_json::from_str(text).unwrap_or(Value::Null);
     let agents = v.get("agents").and_then(Value::as_object).into_iter().flatten();
@@ -47,6 +53,14 @@ impl Voices {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bg_id_of_reads_current_id() {
+        let t = r#"{"agents":{"claude":{"bg_id":"5b326a0d","session_id":"x"}}}"#;
+        assert_eq!(super::bg_id_of(t, "claude").as_deref(), Some("5b326a0d"));
+        assert_eq!(super::bg_id_of(t, "nope"), None);
+        assert_eq!(super::bg_id_of("garbage", "claude"), None);
+    }
+
     use super::*;
     use serde_json::json;
     use std::time::Duration;
