@@ -518,3 +518,16 @@ fn placeholder_replaced_by_first_event_from_its_pane() {
     prune(&mut v, 100 + PLACEHOLDER_SECS + 1);
     assert!(v.iter().all(|x| x.id == "real"));
 }
+
+#[test]
+fn summariser_run_never_shows_and_transcript_is_kept() {
+    // Events a `claude -p` summariser really emits (captured: attended "0" on all four).
+    let mut v = vec![];
+    for e in ["SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"] {
+        apply(&mut v, &ev_s("sum", e, serde_json::json!({"attended": "0", "transcript_path": "/t/s.jsonl"})), 1);
+        assert!(v.is_empty(), "{e}");
+    }
+    apply(&mut v, &ev_s("a", "UserPromptSubmit", serde_json::json!({"prompt": "x", "transcript_path": "/t/a.jsonl"})), 1);
+    apply(&mut v, &ev_s("a", "Stop", serde_json::json!({})), 2);
+    assert_eq!(v[0].transcript.as_deref(), Some("/t/a.jsonl"));
+}

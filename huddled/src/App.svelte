@@ -4,6 +4,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
   import Card from "./Card.svelte";
+  import Digest from "./Digest.svelte";
   import Detail from "./Detail.svelte";
   import NewSession from "./NewSession.svelte";
   import Icon from "./Icon.svelte";
@@ -33,6 +34,9 @@
   const shownVoices = $derived(shownSessions.filter((x) => x.voice));
   let voiceOff = $state(false);
   let picking = $state(false);
+  let digestIds = $state<string[] | null>(null);
+  const needy = (x: Session) => (x.chips[0]?.tone.startsWith("need") ? 0 : 1);
+  const openDigest = () => ((sel = null), (picking = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
   let toast = $state("");
   function fail(e: unknown) {
     toast = String(e);
@@ -57,25 +61,28 @@
 </script>
 
 <svelte:document onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
-<svelte:window onkeydown={(e) => e.key === "Escape" && ((sel = null), (picking = false))} />
+<svelte:window onkeydown={(e) => e.key === "Escape" && ((sel = null), (picking = false), (digestIds = null))} />
 
 <div class="panel">
   <header data-tauri-drag-region>
-    {#if cur || picking}
-      <button title="Back" onclick={() => ((picking = false), (sel = null))}><Icon name="arrow-left" /></button>
+    {#if cur || picking || digestIds}
+      <button title="Back" onclick={() => ((picking = false), (sel = null), (digestIds = null))}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
     <span class="title" data-tauri-drag-region>Agent Huddle</span>
     <span class="count" data-tauri-drag-region>{sessions.length - voices.length}</span>
     <span class="spacer" data-tauri-drag-region></span>
-    <button title="New session" class:on={picking} onclick={() => ((sel = null), (picking = !picking))}><Icon name="plus" /></button>
+    <button title="Summarize all" class:on={!!digestIds} onclick={openDigest}><Icon name="queue-list" /></button>
+    <button title="New session" class:on={picking} onclick={() => ((sel = null), (digestIds = null), (picking = !picking))}><Icon name="plus" /></button>
     <button title="Needs me" class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" /></button>
     <button title="Mute" onclick={() => invoke("toggle_mute")}><Icon name={muted ? "bell-slash" : "bell"} /></button>
     <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>
     <button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>
   </header>
-  {#if !collapsed && picking}
+  {#if !collapsed && digestIds}
+    <Digest ids={digestIds} {fail} />
+  {:else if !collapsed && picking}
     <NewSession {fail} done={() => (picking = false)} />
   {:else if !collapsed && cur}
     <Detail s={cur} {answer} {fail} flash={flash[cur.id]} />

@@ -1,6 +1,7 @@
 use huddle_core::act::{self, Target};
 use huddle_core::config::{self, Config};
 use huddle_core::launch;
+use huddle_core::summarize::{self, Cache};
 use huddle_core::voice::{agents_path, Voices};
 use huddle_core::{add_placeholder, apply, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_usage, tail_usage, tick, Session, State};
 use std::collections::HashMap;
@@ -16,6 +17,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Listener, Manager, WindowEvent};
 
 type Shared = Arc<Mutex<Vec<Session>>>;
+type Summaries = Arc<Mutex<Cache>>;
 /// Blocked PermissionRequest hooks: session id -> (request_id, connection awaiting one reply line).
 type Waiting = Arc<Mutex<HashMap<String, (String, UnixStream)>>>;
 
@@ -211,6 +213,45 @@ fn jump(s: tauri::State<Shared>, id: String) -> Result<(), String> {
     }
 }
 
+/// Cached summary when the transcript is unchanged, else one `claude -p` run (nothing locked while it runs).
+fn summary_of(cache: &Mutex<Cache>, x: &Session) -> Result<String, String> {
+    let p = x.transcript.as_deref().ok_or("no transcript yet")?;
+    let k = summarize::key(p).ok_or("transcript unreadable")?;
+    if let Some(t) = cache.lock().unwrap().get(&x.id, k) {
+        return Ok(t);
+    }
+    let t = summarize::summarize(&summarize::input(x, p).ok_or("nothing to summarize yet")?)?;
+    cache.lock().unwrap().put(&x.id, k, t.clone());
+    Ok(t)
+}
+
+#[tauri::command]
+async fn summarize(s: tauri::State<'_, Shared>, c: tauri::State<'_, Summaries>, id: String) -> Result<String, String> {
+    let x = s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?;
+    let c = c.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || summary_of(&c, &x)).await.map_err(|e| e.to_string())?
+}
+
+/// One line per requested session, in the order given, at most 3 `claude` runs at once.
+#[tauri::command]
+async fn digest(s: tauri::State<'_, Shared>, c: tauri::State<'_, Summaries>, ids: Vec<String>) -> Result<Vec<serde_json::Value>, String> {
+    let xs: Vec<Session> = { let s = s.lock().unwrap(); ids.iter().filter_map(|i| s.iter().find(|x| x.id == *i).cloned()).collect() };
+    let c = c.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out = vec![];
+        for chunk in xs.chunks(3) {
+            thread::scope(|sc| {
+                let hs: Vec<_> = chunk.iter().map(|x| sc.spawn(|| summary_of(&c, x))).collect();
+                for (x, h) in chunk.iter().zip(hs) {
+                    let r = h.join().unwrap_or_else(|_| Err("summary crashed".into()));
+                    out.push(serde_json::json!({"id": x.id, "title": x.title(), "ok": r.is_ok(), "text": r.map_or_else(|e| e, |t| summarize::first_bullet(&t))}));
+                }
+            });
+        }
+        out
+    }).await.map_err(|e| e.to_string())
+}
+
 fn launched_file() -> PathBuf {
     state_file().with_file_name("launched")
 }
@@ -351,6 +392,7 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(shared.clone())
         .manage(waiting.clone())
+        .manage(Summaries::default())
         .manage(cfg)
         .manage(Muted(AtomicBool::new(mute_file().exists())))
         .on_window_event(|w, e| {
@@ -360,7 +402,7 @@ fn main() {
                 set_shown(w.app_handle(), false);
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session])
+        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, summarize, digest])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

@@ -2,6 +2,7 @@
 pub mod act;
 pub mod config;
 pub mod launch;
+pub mod summarize;
 pub mod voice;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -162,6 +163,9 @@ pub struct Session {
     pub voice: Option<String>,
     #[serde(default)]
     pub bg_id: Option<String>,
+    /// Path of the session transcript (hook `transcript_path`); read for summaries.
+    #[serde(default)]
+    pub transcript: Option<String>,
     pub tmux_pane: Option<String>,
     pub term_program: Option<String>,
     pub ppid: Option<u64>,
@@ -354,13 +358,13 @@ impl Session {
         self.task.as_ref().map_or_else(|| self.dir.clone(), |t| format!("{} · {t}", self.dir))
     }
 
-    fn new(id: &str, now: u64) -> Self {
+    pub fn new(id: &str, now: u64) -> Self {
         Session {
             id: id.into(), cwd: String::new(), dir: String::new(), task: None, renamed: false,
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], stopped: false, running: None,
-            compacting: false, ctx_pct: None, model: None, branch: None, worktree: false, pr_url: None, reply: None, voice: None, bg_id: None, tmux_pane: None, term_program: None, ppid: None,
+            compacting: false, ctx_pct: None, model: None, branch: None, worktree: false, pr_url: None, reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
     }
@@ -536,6 +540,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         x.cwd = c.into();
         x.dir = base(c.trim_end_matches('/')).into();
     }
+    x.transcript = s(ev, "transcript_path").map(Into::into).or(x.transcript.take());
     x.tmux_pane = s(ev, "tmux_pane").map(Into::into).or(x.tmux_pane.take());
     x.term_program = s(ev, "term_program").map(Into::into).or(x.term_program.take());
     x.ppid = ev.get("ppid").and_then(Value::as_u64).or(x.ppid);

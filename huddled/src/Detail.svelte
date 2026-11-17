@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import Chips from "./Chips.svelte";
@@ -19,6 +20,20 @@
     return () => clearInterval(t);
   });
   const fmt = (n: number) => `${Math.floor(Math.max(n, 0) / 60)}:${String(Math.max(n, 0) % 60).padStart(2, "0")}`;
+  let sum = $state("");
+  let sumErr = $state("");
+  let busy = $state(false);
+  async function summarize() {
+    busy = true;
+    sumErr = "";
+    try {
+      sum = await invoke<string>("summarize", { id: s.id });
+    } catch (e) {
+      sumErr = String(e);
+    }
+    busy = false;
+  }
+  const copy = () => navigator.clipboard.writeText(sum).catch((e) => fail?.(e));
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
   // Kind guessed from the todo text: terminal, edit, else file.
   const kind = (t: string) => (/\b(run|test|build|render|install|deploy|export|compile|lint|upload|start)/i.test(t) ? "command-line" : /\b(write|edit|add|fix|update|create|implement|change|rename|refactor|polish)/i.test(t) ? "pencil-square" : "document");
@@ -38,6 +53,18 @@
         <div class="bar"><div class="fill" style:width="{pct}%"></div></div>
       {/if}
     </div>
+  </div>
+  <div class="summary">
+    <button class="sumbtn" disabled={busy} onclick={summarize}>
+      {#if busy}<span class="spin"><Icon name="arrow-path" size={14} /></span> Summarizing…{:else}<Icon name="document-text" size={14} /> Summarize{/if}
+    </button>
+    {#if sumErr}<div class="err">{sumErr}</div>{/if}
+    {#if sum && !busy}
+      <div class="out">
+        <button class="copy" title="Copy" onclick={copy}><Icon name="clipboard-document-list" size={14} /></button>
+        <pre class="md">{sum}</pre>
+      </div>
+    {/if}
   </div>
   <ul>
     {#each s.todos as t}
@@ -112,5 +139,14 @@
   .label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
   pre { margin: 0; font: 11.5px/1.4 "JetBrains Mono", ui-monospace, monospace; user-select: text; }
   pre div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sumbtn { display: inline-flex; align-items: center; gap: 6px; background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  .sumbtn:hover:not(:disabled) { color: var(--lime); }
+  .sumbtn:disabled { color: var(--muted); cursor: default; }
+  .spin { display: inline-flex; animation: spin 800ms linear infinite; }
+  .err { color: #ff8a80; margin-top: 6px; }
+  .out { position: relative; background: #111; border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+  .md { white-space: pre-wrap; font: inherit; line-height: 1.45; padding-right: 22px; }
+  .copy { position: absolute; top: 6px; right: 6px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; }
+  .copy:hover { color: var(--lime); }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>

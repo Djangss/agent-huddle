@@ -66,6 +66,9 @@ Each card shows chips under the title (3 + `+N`, all in the detail view). Icons 
 
 **Plan approval**: `ExitPlanMode` ignores a bare `allow`; the hook echoes `tool_input` back as `updatedInput` (verified with a real plan-mode session on 2.1.326: plan shown, Approve ran the Write, mode left plan). Keep planning denies with a message. The header funnel ("Needs me") filters the list to sessions with a needs-you tag; it is persisted as the state-dir file `needs_only`. After upgrading run `make install` again so the new hook events (`PostToolUseFailure`, `PermissionDenied`, `SubagentStart`, `PreCompact`, `PostCompact`, `PostModelSwitch`, `Elicitation`) are registered.
 
+## Summaries
+The detail view has a **Summarize** button and the header a **Summarize all** button. The daemon runs `claude -p --model haiku` (your Claude Code login, 30 s timeout, temp cwd) on the last ~40 KB of the session transcript plus the card's todos, tags and subagents. Summaries are cached per session until the transcript changes. The summariser's own run is a background session (`attended` 0), so it never shows as a card.
+
 ## Config
 
 Optional `~/.config/agent-huddle/config.toml` (`$XDG_CONFIG_HOME` honoured), read by `huddled` at start (restart to apply) and by `huddle-hook` on each blocking event. Example: `docs/config.example.toml`. Missing file: defaults. A bad line is ignored (default kept) with a warning on huddled's stderr; the hook stays fail-open whatever the file contains.

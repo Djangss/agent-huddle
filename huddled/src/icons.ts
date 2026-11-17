@@ -18,6 +18,7 @@ import LockClosedO from "heroicons/24/outline/lock-closed.svg?raw";
 import ClipboardDocumentListO from "heroicons/24/outline/clipboard-document-list.svg?raw";
 import QuestionMarkCircleO from "heroicons/24/outline/question-mark-circle.svg?raw";
 import ChatBubbleLeftEllipsisO from "heroicons/24/outline/chat-bubble-left-ellipsis.svg?raw";
+import QueueListO from "heroicons/24/outline/queue-list.svg?raw";
 import DocumentTextO from "heroicons/24/outline/document-text.svg?raw";
 import UserGroupO from "heroicons/24/outline/user-group.svg?raw";
 import KeyO from "heroicons/24/outline/key.svg?raw";
@@ -73,6 +74,7 @@ export const outline: Record<string, string> = {
   "question-mark-circle": QuestionMarkCircleO,
   "chat-bubble-left-ellipsis": ChatBubbleLeftEllipsisO,
   "document-text": DocumentTextO,
+  "queue-list": QueueListO,
   "user-group": UserGroupO,
   "key": KeyO,
   "credit-card": CreditCardO,
