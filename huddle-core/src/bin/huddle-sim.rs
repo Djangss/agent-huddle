@@ -26,7 +26,7 @@ fn msg(ev: &str, k: usize, extra: Value) -> Value {
 }
 
 fn sock() -> String {
-    format!("{}/huddle.sock", env::var("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR"))
+    env::var("HUDDLE_SIM_SOCKET").unwrap_or_else(|_| format!("{}/huddle.sock", env::var("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR")))
 }
 
 fn send(ev: &str, k: usize, extra: Value) {
@@ -59,6 +59,15 @@ fn todos(k: usize, done: usize) -> Value {
 }
 
 fn main() {
+    let a: Vec<String> = env::args().skip(1).collect();
+    if a.iter().any(|x| x == "--help" || x == "-h") {
+        println!("usage: HUDDLE_SIM_SOCKET=/tmp/x/huddle.sock huddle-sim   (or --real for the live daemon's socket)\nFakes 4 sessions, a permission request every 10 s and a question every 13 s.");
+        return;
+    }
+    if env::var_os("HUDDLE_SIM_SOCKET").is_none() && !a.iter().any(|x| x == "--real") {
+        eprintln!("huddle-sim: refusing to run: set HUDDLE_SIM_SOCKET to a dev huddled's socket, or pass --real to hit the live daemon");
+        std::process::exit(2);
+    }
     let mut done = [0usize; 4];
     for k in 0..4 {
         send("SessionStart", k, json!({}));
