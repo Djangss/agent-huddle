@@ -109,7 +109,10 @@ pub struct Session {
     #[serde(default)]
     pub files: Vec<String>,
     #[serde(default)]
-    pub subagents: u32,
+    pub agents: Vec<String>,
+    /// The parent's Stop arrived while subagents still ran: state stays Working until the last one stops.
+    #[serde(default)]
+    pub stopped: bool,
     /// Tool started by PreToolUse and not yet finished: (name, unix secs).
     #[serde(default)]
     pub running: Option<(String, u64)>,
@@ -308,7 +311,7 @@ impl Session {
             id: id.into(), cwd: String::new(), dir: String::new(), task: None, renamed: false,
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, pending: None, alert: None, chips: vec![], mode: String::new(),
-            denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subagents: 0, running: None,
+            denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], agents: vec![], stopped: false, running: None,
             compacting: false, ctx_pct: None, model: None, branch: None, worktree: false, pr_url: None, reply: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
@@ -330,6 +333,7 @@ impl Session {
             _ if self.pending.is_some() => "needs permission".into(),
             s if s != State::Working && self.question.is_some() => self.question.clone().unwrap_or_default(),
             s if s != State::Working && self.alert.is_some() => self.alert.as_ref().map(|a| a.detail.clone()).unwrap_or_default(),
+            State::Working if self.stopped => format!("{} subagent{} working", self.agents.len(), if self.agents.len() == 1 { "" } else { "s" }),
             State::Waiting => "Needs attention".into(),
             State::Done => "Done".into(),
             State::Idle => "Idle".into(),
@@ -397,8 +401,8 @@ impl Session {
         if self.denied > 0 {
             c.push(chip("no-symbol", format!("Auto-denied ×{}", self.denied), "warn"));
         }
-        if self.subagents > 0 {
-            c.push(chip("cpu-chip", format!("×{} subagents", self.subagents), ""));
+        if !self.agents.is_empty() {
+            c.push(chip("cpu-chip", format!("×{} subagents", self.agents.len()), ""));
         }
         if self.compacting {
             c.push(chip("circle-stack", "Compacting", "warn"));
@@ -465,6 +469,17 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     x.ppid = ev.get("ppid").and_then(Value::as_u64).or(x.ppid);
     x.mode = s(ev, "permission_mode").map_or(std::mem::take(&mut x.mode), Into::into);
     let sub = ev.get("agent_id").is_some(); // subagent events must not flip the parent's state
+    // Running subagents, keyed by agent_id so duplicate events cannot drift the count. Any event carrying an id means it runs.
+    if let Some(a) = s(ev, "agent_id") {
+        if name == "SubagentStop" {
+            x.agents.retain(|g| g != a);
+            if x.agents.is_empty() && x.stopped {
+                (x.state, x.stopped) = (State::Done, false);
+            }
+        } else if !x.agents.iter().any(|g| g == a) {
+            x.agents.push(a.into());
+        }
+    }
     if !sub && matches!(name, "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "Stop" | "SessionStart") {
         x.alert = None;
     }
@@ -495,12 +510,10 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             x.state = State::Idle;
             x.ended_at = None;
             x.running = None;
-            x.subagents = 0;
+            (x.agents, x.stopped) = (vec![], false);
             x.model = s(ev, "model").map(model_name).or(x.model.take());
         }
         "PostModelSwitch" => x.model = s(ev, "to_model").map(model_name).or(x.model.take()),
-        "SubagentStart" => x.subagents += 1,
-        "SubagentStop" => x.subagents = x.subagents.saturating_sub(1),
         "PreCompact" => x.compacting = true,
         "PostCompact" => x.compacting = false,
         "PermissionDenied" if !sub => x.denied += 1,
@@ -529,6 +542,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                     x.task = task_name(p);
                 }
                 x.state = State::Working;
+                x.stopped = false;
                 x.question = None;
                 x.reply = None;
                 (x.denied, x.fails, x.fail_run, x.tests, x.pushed) = (0, 0, 0, None, false);
@@ -594,7 +608,11 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             let msg = s(ev, "last_assistant_message");
             x.question = msg.and_then(question);
             x.reply = msg.map(|m| short(m, 120)).filter(|m| !m.is_empty());
-            (x.running, x.subagents) = (None, 0);
+            x.running = None;
+            x.stopped = !x.agents.is_empty();
+            if x.stopped {
+                x.state = State::Working; // background subagents outlive the parent's Stop
+            }
         }
         // Turn ended on an API error (rate limit, auth, billing...). Next prompt or tool event clears it.
         "StopFailure" if !sub => {

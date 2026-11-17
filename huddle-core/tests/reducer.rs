@@ -374,3 +374,51 @@ fn transcript_tail_gives_model_and_context() {
     assert_eq!(head_branch("ref: refs/heads/9-supervision-tags\n"), "9-supervision-tags");
     assert_eq!(head_branch("0123456789abcdef"), "0123456");
 }
+
+fn sub_ev(name: &str, agent: &str, extra: Value) -> Value {
+    let mut e = ev_s("sa", name, extra);
+    e["agent_id"] = agent.into();
+    e
+}
+
+#[test]
+fn background_subagent_outlives_parent_stop() {
+    let mut v = vec![];
+    apply(&mut v, &ev_s("sa", "UserPromptSubmit", serde_json::json!({"prompt": "go"})), 1);
+    apply(&mut v, &sub_ev("SubagentStart", "a1", serde_json::json!({})), 2);
+    apply(&mut v, &ev_s("sa", "Stop", serde_json::json!({"last_assistant_message": "Started it."})), 3);
+    assert_eq!((v[0].state, v[0].subtitle.as_str()), (State::Working, "1 subagent working"));
+    apply(&mut v, &sub_ev("PreToolUse", "a1", serde_json::json!({"tool_name": "Read"})), 4);
+    apply(&mut v, &sub_ev("SubagentStart", "a1", serde_json::json!({})), 5); // duplicate: no drift
+    assert_eq!((v[0].agents.len(), v[0].state), (1, State::Working));
+    apply(&mut v, &sub_ev("SubagentStop", "a1", serde_json::json!({})), 6);
+    assert_eq!((v[0].state, v[0].subtitle.as_str(), v[0].agents.len()), (State::Done, "Done", 0));
+    assert!(chips(&v[0]).contains(&"check-circle:Started it.".to_string()));
+}
+
+#[test]
+fn two_parallel_subagents_keep_it_working_until_both_stop() {
+    let mut v = vec![];
+    apply(&mut v, &ev_s("sa", "UserPromptSubmit", serde_json::json!({"prompt": "go"})), 1);
+    apply(&mut v, &sub_ev("SubagentStart", "a1", serde_json::json!({})), 2);
+    apply(&mut v, &sub_ev("PostToolUse", "a2", serde_json::json!({"tool_name": "Read"})), 3); // no Start seen: any event marks it running
+    assert!(chips(&v[0]).contains(&"cpu-chip:×2 subagents".to_string()));
+    apply(&mut v, &ev_s("sa", "Stop", serde_json::json!({})), 4);
+    assert_eq!(v[0].subtitle, "2 subagents working");
+    apply(&mut v, &sub_ev("SubagentStop", "a1", serde_json::json!({})), 5);
+    assert_eq!(v[0].state, State::Working);
+    apply(&mut v, &sub_ev("SubagentStop", "a2", serde_json::json!({})), 6);
+    assert_eq!(v[0].state, State::Done);
+}
+
+#[test]
+fn needs_you_wins_during_subagent_run() {
+    let mut v = vec![];
+    apply(&mut v, &sub_ev("SubagentStart", "a1", serde_json::json!({})), 1);
+    apply(&mut v, &ev_s("sa", "Stop", serde_json::json!({"last_assistant_message": "Shall I continue?"})), 2);
+    assert_eq!((v[0].state, v[0].need().map(|c| c.icon.as_str())), (State::Working, Some("chat-bubble-left-ellipsis")));
+    apply(&mut v, &ev_s("sa", "PermissionRequest", serde_json::json!({"tool_name": "Bash", "tool_input": {"command": "ls"}})), 3);
+    assert_eq!((v[0].state, v[0].subtitle.as_str(), v[0].need().map(|c| c.icon.as_str())), (State::Waiting, "needs permission", Some("lock-closed")));
+    clear_pending(&mut v, "sa");
+    assert_eq!((v[0].state, v[0].subtitle.as_str()), (State::Working, "1 subagent working")); // dialog answered: back to the subagent line, Reply tag still up
+}
