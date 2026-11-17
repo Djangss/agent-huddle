@@ -333,3 +333,66 @@ fn broken_or_missing_config_falls_back_and_stays_fail_open() {
         assert!(out.is_empty() && t < Duration::from_millis(500));
     }
 }
+
+/// Run `huddle-hook statusline` with a previous command stored in a temp state dir; returns (stdout bytes, exit code, elapsed).
+fn sl(name: &str, prev: Option<&str>, rt_dir: &str, stdin: &[u8]) -> (Vec<u8>, Option<i32>, Duration) {
+    let st = rt(&format!("{name}-state"));
+    if let Some(p) = prev {
+        std::fs::create_dir_all(format!("{st}/agent-huddle")).unwrap();
+        std::fs::write(format!("{st}/agent-huddle/statusline.prev.json"), serde_json::json!({"command": p, "type": "command"}).to_string()).unwrap();
+    }
+    let t = Instant::now();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_huddle-hook"))
+        .arg("statusline")
+        .env("XDG_RUNTIME_DIR", rt_dir)
+        .env("XDG_STATE_HOME", &st)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let _ = c.stdin.take().unwrap().write_all(stdin);
+    let out = c.wait_with_output().unwrap();
+    (out.stdout, out.status.code(), t.elapsed())
+}
+
+#[test]
+fn statusline_chains_previous_output_byte_for_byte() {
+    let (out, code, _) = sl("chain", Some(r"printf '\033[32mA\033[0m\nB'"), &rt("chain"), br#"{"session_id":"s"}"#);
+    assert_eq!((out.as_slice(), code), (&b"\x1b[32mA\x1b[0m\nB"[..], Some(0)));
+}
+
+#[test]
+fn statusline_propagates_exit_code() {
+    assert_eq!(sl("exit", Some("echo x; exit 3"), &rt("exit"), b"{}").1, Some(3));
+}
+
+#[test]
+fn statusline_without_previous_prints_nothing() {
+    let (out, code, _) = sl("none", None, &rt("none"), br#"{"session_id":"s"}"#);
+    assert!(out.is_empty() && code == Some(0));
+}
+
+#[test]
+fn statusline_daemon_down_still_prints_fast() {
+    let (out, _, t) = sl("down", Some("printf hi"), &rt("down"), br#"{"session_id":"s"}"#);
+    assert_eq!(out, b"hi");
+    assert!(t < Duration::from_millis(200), "{t:?}");
+}
+
+#[test]
+fn statusline_passes_raw_stdin_to_previous() {
+    let (out, _, _) = sl("raw", Some("cat"), &rt("raw"), b"{ \"session_id\" :\"s\" }\n");
+    assert_eq!(out, b"{ \"session_id\" :\"s\" }\n");
+}
+
+#[test]
+fn statusline_forwards_json_to_socket() {
+    let dir = rt("fwd");
+    let l = UnixListener::bind(format!("{dir}/huddle.sock")).unwrap();
+    sl("fwd", Some("true"), &dir, br#"{"session_id":"sl9","model":{"display_name":"Opus"}}"#);
+    let (c, _) = l.accept().unwrap();
+    let mut line = String::new();
+    BufReader::new(c).read_line(&mut line).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!((v["event"].as_str(), v["session_id"].as_str()), (Some("StatusLine"), Some("sl9")));
+}

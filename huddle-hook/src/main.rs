@@ -82,7 +82,45 @@ fn decision(reply: &str, ev: &str, input: &Value) -> Option<Value> {
     Some(json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": d}}))
 }
 
+/// `statusline`: forward Claude Code's status-line JSON to the widget (capped like any event), then run the previous
+/// status-line command (stored by the installer) with the same raw stdin and pass its stdout and exit code through untouched.
+fn statusline() -> ! {
+    let mut raw = Vec::new();
+    let _ = std::io::stdin().read_to_end(&mut raw);
+    let (tx, rx) = mpsc::channel();
+    if let (Ok(dir), Some(Value::Object(mut o))) = (env::var("XDG_RUNTIME_DIR"), serde_json::from_slice::<Value>(&raw).ok()) {
+        o.insert("event".into(), "StatusLine".into());
+        thread::spawn(move || {
+            let mut line = serde_json::to_vec(&o).unwrap_or_default();
+            line.push(b'\n');
+            let _ = UnixStream::connect(format!("{dir}/huddle.sock")).ok().and_then(|mut s| {
+                s.set_write_timeout(Some(TIMEOUT)).ok()?;
+                s.write_all(&line).ok()
+            });
+            let _ = tx.send(());
+        });
+    } else {
+        drop(tx);
+    }
+    let state = env::var("XDG_STATE_HOME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/.local/state", env::var("HOME").unwrap_or_default()));
+    let cmd = std::fs::read_to_string(format!("{state}/agent-huddle/statusline.prev.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.get("command")?.as_str().map(String::from));
+    let mut code = 0;
+    if let Some(c) = cmd.filter(|c| !c.trim().is_empty()) {
+        if let Ok(mut ch) = process::Command::new("sh").arg("-c").arg(c).stdin(process::Stdio::piped()).spawn() {
+            if let Some(mut i) = ch.stdin.take() {
+                let _ = i.write_all(&raw);
+            }
+            code = ch.wait().map_or(0, |s| s.code().unwrap_or(1));
+        }
+    }
+    let _ = rx.recv_timeout(TIMEOUT * 2);
+    process::exit(code)
+}
+
 fn main() {
+    if env::args().nth(1).as_deref() == Some("statusline") {
+        statusline();
+    }
     let Some((line, wait, input)) = build() else { return };
     let perm = wait.is_some();
     let wait = wait.unwrap_or_default();
