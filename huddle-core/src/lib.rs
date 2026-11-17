@@ -470,7 +470,8 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     x.mode = s(ev, "permission_mode").map_or(std::mem::take(&mut x.mode), Into::into);
     let sub = ev.get("agent_id").is_some(); // subagent events must not flip the parent's state
     // Running subagents, keyed by agent_id so duplicate events cannot drift the count. Any event carrying an id means it runs.
-    if let Some(a) = s(ev, "agent_id") {
+    // An empty agent_type marks an internal agent (not a user-visible subagent): never tracked.
+    if let Some(a) = s(ev, "agent_id").filter(|_| s(ev, "agent_type") != Some("")) {
         if name == "SubagentStop" {
             x.agents.retain(|g| g != a);
             if x.agents.is_empty() && x.stopped {
@@ -510,7 +511,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             x.state = State::Idle;
             x.ended_at = None;
             x.running = None;
-            (x.agents, x.stopped) = (vec![], false);
+            x.stopped = false; // agents are kept: background subagents outlive a resume; only SessionEnd (session removed) drops them
             x.model = s(ev, "model").map(model_name).or(x.model.take());
         }
         "PostModelSwitch" => x.model = s(ev, "to_model").map(model_name).or(x.model.take()),

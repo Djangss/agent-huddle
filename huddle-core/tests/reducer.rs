@@ -422,3 +422,14 @@ fn needs_you_wins_during_subagent_run() {
     clear_pending(&mut v, "sa");
     assert_eq!((v[0].state, v[0].subtitle.as_str()), (State::Working, "1 subagent working")); // dialog answered: back to the subagent line, Reply tag still up
 }
+
+#[test]
+fn internal_agents_are_ignored() {
+    let mut v = vec![];
+    apply(&mut v, &ev_s("sa", "UserPromptSubmit", serde_json::json!({"prompt": "go"})), 1);
+    apply(&mut v, &sub_ev("SubagentStart", "int1", serde_json::json!({"agent_type": ""})), 2);
+    apply(&mut v, &ev_s("sa", "Stop", serde_json::json!({})), 3);
+    assert_eq!((v[0].agents.len(), v[0].state), (0, State::Done));
+    apply(&mut v, &sub_ev("SubagentStart", "a1", serde_json::json!({"agent_type": "Explore"})), 4);
+    assert_eq!(v[0].agents, ["a1"]);
+}
