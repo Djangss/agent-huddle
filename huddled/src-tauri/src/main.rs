@@ -4,7 +4,7 @@ use huddle_core::config::{self, clamp_size, Config, Size};
 use huddle_core::launch;
 use huddle_core::summarize::{self, Cache};
 use huddle_core::voice::{agents_path, Voices};
-use huddle_core::{add_placeholder, apply, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_usage, tail_usage, tick, Session, State};
+use huddle_core::{add_placeholder, apply, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_usage, tick, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
@@ -420,7 +420,21 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                     set_usage(&mut s, sid, &m, n);
                 }
                 if let Some(g) = git {
-                    set_git(&mut s, sid, g.clone().map(|g| g.0), g.is_some_and(|g| g.1));
+                    let branch = g.clone().map(|g| g.0);
+                    if set_git(&mut s, sid, branch.clone(), g.is_some_and(|g| g.1)) {
+                        // Once per branch change, off the event thread: gh may take seconds.
+                        if let (Some(b), Some(cwd)) = (branch, s.iter().find(|x| x.id == sid).map(|x| x.cwd.clone())) {
+                            let (app, shared, sid) = (app.clone(), shared.clone(), sid.to_string());
+                            thread::spawn(move || {
+                                let (issue, pr) = act::gh_lookup(&cwd, &b);
+                                if issue.is_some() || pr.is_some() {
+                                    let mut s = shared.lock().unwrap();
+                                    set_refs(&mut s, &sid, &b, issue, pr);
+                                    persist_and_emit(&app, &s);
+                                }
+                            });
+                        }
+                    }
                 }
                 let after = s.iter().find(|x| x.id == sid).map_or((None, false), mark);
                 let note = s.iter().find(|x| x.id == sid).filter(|_| after.0.is_some() && after.0 != before.0)

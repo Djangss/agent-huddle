@@ -592,3 +592,71 @@ fn statusline_for_unknown_session_only_updates_usage() {
     assert_eq!(v.len(), 1);
     assert!(u.five_hour.is_some() && v[0].ctx_exact_at.is_none());
 }
+
+fn evk(id: &str, name: &str, k: &str, v: &str) -> Value {
+    serde_json::json!({"session_id": id, "event": name, k: v})
+}
+
+#[test]
+fn prompt_and_reply_form_exchanges() {
+    let mut v = vec![];
+    apply(&mut v, &evk("e", "UserPromptSubmit", "prompt", "fix the bug"), 10);
+    assert_eq!((v[0].exchanges.len(), v[0].exchanges[0].reply.clone()), (1, None));
+    apply(&mut v, &evk("e", "Stop", "last_assistant_message", "Fixed.\n\nSee `a.rs`."), 20);
+    let x = &v[0].exchanges[0];
+    assert_eq!((x.prompt.as_str(), x.reply.as_deref(), x.at), ("fix the bug", Some("Fixed.\n\nSee `a.rs`."), 10));
+}
+
+#[test]
+fn exchanges_keep_last_three() {
+    let mut v = vec![];
+    for i in 0..5 {
+        apply(&mut v, &evk("e", "UserPromptSubmit", "prompt", &format!("p{i}")), i);
+        apply(&mut v, &evk("e", "Stop", "last_assistant_message", &format!("r{i}")), i);
+    }
+    let p: Vec<_> = v[0].exchanges.iter().map(|x| x.prompt.as_str()).collect();
+    assert_eq!(p, ["p2", "p3", "p4"]);
+}
+
+#[test]
+fn reply_capped_at_4096_bytes_on_char_boundary() {
+    let mut v = vec![];
+    apply(&mut v, &evk("e", "UserPromptSubmit", "prompt", "go"), 1);
+    apply(&mut v, &evk("e", "Stop", "last_assistant_message", &"é".repeat(3000)), 2); // 6000 bytes
+    let r = v[0].exchanges[0].reply.as_deref().unwrap();
+    assert!(r.len() <= 4096 && r.len() > 4090 && r.chars().all(|c| c == 'é'));
+}
+
+#[test]
+fn set_git_reports_branch_change_once_and_derives_issue() {
+    let mut v = vec![];
+    apply(&mut v, &evk("g", "SessionStart", "cwd", "/a/b"), 1);
+    assert!(set_git(&mut v, "g", Some("13-new-session".into()), false));
+    assert_eq!(v[0].issue.as_ref().map(|r| r.number), Some(13));
+    assert!(!set_git(&mut v, "g", Some("13-new-session".into()), false), "same branch: no second gh lookup");
+    assert!(set_git(&mut v, "g", Some("main".into()), false));
+    assert!(v[0].issue.is_none() && v[0].pr.is_none());
+    assert!(!set_git(&mut v, "g", None, false) || v[0].branch.is_none());
+}
+
+#[test]
+fn refs_from_gh_apply_only_to_the_same_branch() {
+    let mut v = vec![];
+    apply(&mut v, &evk("g", "SessionStart", "cwd", "/a/b"), 1);
+    set_git(&mut v, "g", Some("13-x".into()), false);
+    let r = Ref { number: 16, url: Some("u".into()), title: Some("t".into()), state: Some("open".into()) };
+    set_refs(&mut v, "g", "other", None, Some(r.clone()));
+    assert!(v[0].pr.is_none());
+    set_refs(&mut v, "g", "13-x", None, Some(r));
+    assert_eq!(v[0].pr.as_ref().map(|r| r.number), Some(16));
+    assert_eq!(v[0].issue.as_ref().map(|r| r.number), Some(13), "an absent gh issue keeps the branch-derived one");
+}
+
+#[test]
+fn gh_pr_create_output_sets_pr_ref() {
+    let mut v = vec![];
+    let e = serde_json::json!({"session_id": "p", "event": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "gh pr create"}, "tool_response": {"stdout": "https://github.com/o/r/pull/22\n"}});
+    apply(&mut v, &e, 1);
+    let pr = v[0].pr.as_ref().unwrap();
+    assert_eq!((pr.number, pr.url.as_deref(), pr.state.as_deref()), (22, Some("https://github.com/o/r/pull/22"), Some("open")));
+}

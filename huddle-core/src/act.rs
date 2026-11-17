@@ -1,5 +1,5 @@
 //! Jump / close helpers: pid walks, tmux and KWin command building. Process spawning stays in huddled.
-use crate::Session;
+use crate::{Ref, Session};
 use std::process::Command;
 use std::{env, fs};
 
@@ -57,6 +57,48 @@ pub fn git_head(cwd: &str) -> Option<(String, bool)> {
         Err(_) => (dot, false),
     };
     Some((crate::head_branch(&fs::read_to_string(dir.join("HEAD")).ok()?), wt))
+}
+
+/// Issue number of a branch named `N-slug`.
+pub fn issue_from_branch(branch: &str) -> Option<u32> {
+    let n = branch.split_once('-')?.0;
+    n.bytes().all(|b| b.is_ascii_digit()).then(|| n.parse().ok()).flatten()
+}
+
+/// `gh pr|issue view --json number,url,title,state` output.
+pub fn parse_gh_pr_view(json: &str) -> Option<Ref> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let f = |k| v.get(k).and_then(|x| x.as_str()).map(String::from);
+    Some(Ref { number: v.get("number")?.as_u64()?.try_into().ok()?, url: f("url"), title: f("title"), state: f("state").map(|s| s.to_lowercase()) })
+}
+
+fn gh_view(gh: &std::path::Path, cwd: &str, args: &[&str]) -> Option<Ref> {
+    use std::process::Stdio;
+    let mut c = Command::new(gh).args(args).args(["--json", "number,url,title,state"]).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    // shortcut: poll try_wait every 20 ms for at most 5 s; this runs off the event thread once per branch change.
+    for _ in 0..250 {
+        if let Some(st) = c.try_wait().ok()? {
+            let mut out = String::new();
+            std::io::Read::read_to_string(&mut c.stdout.take()?, &mut out).ok()?;
+            return st.success().then(|| parse_gh_pr_view(&out)).flatten();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let _ = c.kill();
+    let _ = c.wait();
+    None
+}
+
+/// (issue, pr) for the branch checked out in `cwd`, asking GitHub through `gh` found in the `path` dirs. No gh: (None, None).
+fn lookup(path: &str, cwd: &str, branch: &str) -> (Option<Ref>, Option<Ref>) {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(gh) = path.split(':').map(|d| std::path::Path::new(d).join("gh")).find(|g| g.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)) else { return (None, None) };
+    let issue = issue_from_branch(branch).and_then(|n| gh_view(&gh, cwd, &["issue", "view", &n.to_string()]));
+    (issue, gh_view(&gh, cwd, &["pr", "view"]))
+}
+
+pub fn gh_lookup(cwd: &str, branch: &str) -> (Option<Ref>, Option<Ref>) {
+    lookup(&env::var("PATH").unwrap_or_default(), cwd, branch)
 }
 
 /// Last `n` bytes of a file (transcripts are big; only the tail has the latest usage).
@@ -223,6 +265,39 @@ pub fn target(s: &Session) -> Target {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn issue_from_branch_parses_number() {
+        assert_eq!(issue_from_branch("13-new-session"), Some(13));
+        assert_eq!((issue_from_branch("main"), issue_from_branch("fix-13"), issue_from_branch("")), (None, None, None));
+    }
+
+    #[test]
+    fn parse_gh_pr_view_reads_state() {
+        let r = parse_gh_pr_view(r#"{"number":22,"url":"https://github.com/o/r/pull/22","title":"T","state":"MERGED"}"#).unwrap();
+        assert_eq!((r.number, r.state.as_deref(), r.title.as_deref()), (22, Some("merged"), Some("T")));
+        assert!(parse_gh_pr_view("not json").is_none() && parse_gh_pr_view("{}").is_none());
+    }
+
+    #[test]
+    fn no_gh_means_no_lookup() {
+        let d = std::env::temp_dir().join(format!("huddle-nogh-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        assert_eq!(lookup(&d.to_string_lossy(), "/tmp", "13-x"), (None, None));
+        assert_eq!(lookup("", "/tmp", "13-x"), (None, None));
+    }
+
+    #[test]
+    fn lookup_runs_gh_from_path_and_reaps() {
+        let d = std::env::temp_dir().join(format!("huddle-fakegh-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let gh = d.join("gh");
+        fs::write(&gh, "#!/bin/sh\ncase \"$2\" in view) case \"$1\" in pr) echo '{\"number\":5,\"url\":\"u\",\"title\":\"P\",\"state\":\"OPEN\"}';; *) echo '{\"number\":'$3',\"url\":\"i\",\"title\":\"I\",\"state\":\"OPEN\"}';; esac;; esac\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).unwrap();
+        let (i, p) = lookup(&d.to_string_lossy(), "/tmp", "13-x");
+        assert_eq!((i.map(|r| r.number), p.map(|r| r.number)), (Some(13), Some(5)));
+    }
 
     #[test]
     fn stat_with_spaces_in_comm() {

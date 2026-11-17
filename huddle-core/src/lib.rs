@@ -65,6 +65,38 @@ pub struct Chip {
     pub url: Option<String>,
 }
 
+/// One prompt and its final reply (Stop). The reply is None while the turn runs.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Exchange {
+    pub prompt: String,
+    pub reply: Option<String>,
+    pub at: u64,
+}
+
+/// An Issue or PR label. state: "open" | "merged" | "closed".
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Ref {
+    pub number: u32,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub state: Option<String>,
+}
+
+pub const EXCHANGES: usize = 3;
+pub const EXCHANGE_CAP: usize = 4096;
+
+/// At most `EXCHANGE_CAP` bytes of `t`, cut on a char boundary.
+fn cap(t: &str) -> String {
+    let mut i = t.len().min(EXCHANGE_CAP);
+    while !t.is_char_boundary(i) {
+        i -= 1;
+    }
+    t[..i].into()
+}
+
 /// One subagent of a session (SubagentStart..SubagentStop).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Sub {
@@ -161,6 +193,13 @@ pub struct Session {
     pub worktree: bool,
     #[serde(default)]
     pub pr_url: Option<String>,
+    /// Last EXCHANGES prompt/reply pairs, newest last.
+    #[serde(default)]
+    pub exchanges: Vec<Exchange>,
+    #[serde(default)]
+    pub issue: Option<Ref>,
+    #[serde(default)]
+    pub pr: Option<Ref>,
     /// First line of the last reply (Stop).
     #[serde(default)]
     pub reply: Option<String>,
@@ -321,9 +360,24 @@ pub fn set_usage(sessions: &mut [Session], id: &str, model: &str, tokens: u64) {
     }
 }
 
-pub fn set_git(sessions: &mut [Session], id: &str, branch: Option<String>, worktree: bool) {
-    if let Some(x) = sessions.iter_mut().find(|x| x.id == id) {
-        (x.branch, x.worktree) = (branch, worktree);
+/// True when the branch changed: the caller then asks `gh` once (`act::gh_lookup`) and reports back with `set_refs`.
+pub fn set_git(sessions: &mut [Session], id: &str, branch: Option<String>, worktree: bool) -> bool {
+    let Some(x) = sessions.iter_mut().find(|x| x.id == id) else { return false };
+    let changed = x.branch != branch;
+    if changed {
+        x.issue = branch.as_deref().and_then(act::issue_from_branch).map(|number| Ref { number, url: None, title: None, state: None });
+        x.pr = None;
+    }
+    (x.branch, x.worktree) = (branch, worktree);
+    x.derive(x.updated_at);
+    changed
+}
+
+/// Result of `act::gh_lookup` for `branch`; ignored when the session moved to another branch meanwhile. A missing issue keeps the branch-derived one.
+pub fn set_refs(sessions: &mut [Session], id: &str, branch: &str, issue: Option<Ref>, pr: Option<Ref>) {
+    if let Some(x) = sessions.iter_mut().find(|x| x.id == id && x.branch.as_deref() == Some(branch)) {
+        x.issue = issue.or(x.issue.take());
+        x.pr = pr.or(x.pr.take());
         x.derive(x.updated_at);
     }
 }
@@ -370,7 +424,7 @@ impl Session {
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], stopped: false, running: None,
-            compacting: false, ctx_pct: None, model: None, ctx_exact_at: None, branch: None, worktree: false, pr_url: None, reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
+            compacting: false, ctx_pct: None, model: None, ctx_exact_at: None, branch: None, worktree: false, pr_url: None, exchanges: vec![], issue: None, pr: None, reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
     }
@@ -648,6 +702,8 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                     x.task = task_name(p);
                 }
                 x.state = State::Working;
+                x.exchanges.push(Exchange { prompt: cap(p), reply: None, at: now });
+                x.exchanges.drain(..x.exchanges.len().saturating_sub(EXCHANGES));
                 x.stopped = false;
                 x.question = None;
                 x.reply = None;
@@ -672,6 +728,9 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 push_tail(&mut x.output, &buf);
                 if tool == "Bash" && s(input, "command").is_some_and(|c| c.contains("gh pr create")) {
                     x.pr_url = pr_url(&buf).or(x.pr_url.take());
+                    if let Some(u) = &x.pr_url {
+                        x.pr = u.rsplit('/').next().and_then(|n| n.parse().ok()).map(|number| Ref { number, url: Some(u.clone()), title: None, state: Some("open".into()) }).or(x.pr.take());
+                    }
                 }
             }
             if name == "PostToolUse" {
@@ -710,6 +769,9 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             let msg = s(ev, "last_assistant_message");
             x.question = msg.and_then(question);
             x.reply = msg.map(|m| short(m, 120)).filter(|m| !m.is_empty());
+            if let (Some(m), Some(e)) = (msg, x.exchanges.last_mut().filter(|e| e.reply.is_none())) {
+                e.reply = Some(cap(m));
+            }
             x.running = None;
             x.stopped = x.running() > 0;
             if x.stopped {
