@@ -94,6 +94,9 @@ Optional `~/.config/agent-huddle/config.toml` (`$XDG_CONFIG_HOME` honoured), rea
 | `permission_tools` | `[]` | Tool names that raise permission cards; others get the terminal prompt at once, nothing is sent. Empty = all. One-line array. |
 | `sound` | `true` | Attention/done sounds. The tray Mute toggle (state-dir `muted` file) still applies. |
 | `game_mode` | `true` | While a fullscreen window is focused, no sound and no `notify-send`; leaving it sends at most one "N sessions need you" notice. `false` turns the silence off (the KWin script that minimizes the widget stays installed: disable it in System Settings > Window Management > KWin Scripts, or `make uninstall`). |
+| `size` | `medium` | `small` (280x420, one line per card), `medium` (340x560), `large` (440x680, chips never truncated, subagent rows), `xl` (620 wide, ~85 % of the monitor height, two-column cards, detail beside the list) or `custom`. The tray **Size** submenu or Ctrl+= / Ctrl+- (while focused) switch presets and persist the choice in the state dir (`size` file), which then wins over this key. Dragging a window edge switches to `custom` and keeps the dragged size. |
+| `width`, `height` | `340`, `560` | Window size for `size = "custom"`, logical px (clamped to 240-2000 and 160-3000). |
+| `scale` | `1.0` | UI zoom, 0.75-1.5, any size. |
 | `sound_volume` | `0.4` | 0.0-1.0, passed to `pw-play`/`paplay` (`canberra-gtk-play` ignores it). |
 | `sound_attention`, `sound_done` | freedesktop `message-new-instant` / `complete` | Path to a sound file, played with `pw-play`, `paplay` or `canberra-gtk-play`. |
 | `[theme]` `bg` `card` `accent` `muted` | `#1a1a1a` `#242424` `#d4f53c` `#8a8a8a` | Hex colours (`#rgb`, `#rrggbb`, with alpha too). Applied as CSS variables at startup. |

@@ -2,9 +2,10 @@
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "./Icon.svelte";
   import type { Chip } from "./types";
+  import { ui } from "./ui.svelte";
   // Card: first 3 chips and +N. Detail view: all.
   let { chips, all = false, fail }: { chips: Chip[]; all?: boolean; fail?: (e: unknown) => void } = $props();
-  const shown = $derived(all ? chips : chips.slice(0, 3));
+  const shown = $derived(all || ui.size === "large" || ui.size === "xl" ? chips : chips.slice(0, 3));
   const open = (c: Chip) => (e: Event) => (e.stopPropagation(), invoke("open_url", { url: c.url }).catch((x) => fail?.(x)));
 </script>
 

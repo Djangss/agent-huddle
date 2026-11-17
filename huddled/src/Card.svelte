@@ -6,7 +6,9 @@
   import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
   import type { Session } from "./types";
-  let { s, open, answer, flash, fail }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string } = $props();
+  import { ui } from "./ui.svelte";
+  let { s, open, answer, flash, fail, selected = false }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string; selected?: boolean } = $props();
+  const wide = $derived(ui.size === "large" || ui.size === "xl");
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
   const need = $derived(s.chips[0]?.tone.startsWith("need") ? s.chips[0] : null);
   const live = $derived(s.subs.filter((g) => !g.ended_at));
@@ -27,12 +29,16 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="card" class:attn={!!need} onclick={open}>
+<div class="card" class:attn={!!need} class:selected onclick={open}>
   <Mascot id={s.id} state={s.state} need={need?.icon} />
   <div class="body">
     <div class="name">{title}</div>
     <Chips chips={s.chips} {fail} />
-    {#if live.length}
+    {#if live.length && wide}
+      <div class="subrows">
+        {#each live as g (g.id)}<div title="{g.kind}: {g.desc}"><Mascot id={s.id} state="working" size={14} /> <b>{g.kind}</b> {g.desc}</div>{/each}
+      </div>
+    {:else if live.length}
       <div class="minis">
         {#each live.slice(0, 3) as g (g.id)}<span title="{g.kind}: {g.desc}"><Mascot id={s.id} state="working" size={18} /></span>{/each}
         {#if live.length > 3}<span class="more">+{live.length - 3}</span>{/if}
@@ -65,6 +71,10 @@
   .name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 150ms ease-out; }
   .sub.lime, .n { color: var(--lime); }
+  .card.selected { background: #2e2e2e; }
+  .subrows { margin-top: 4px; font-size: 11.5px; color: var(--muted); }
+  .subrows div { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .subrows b { color: var(--text); font-weight: 600; }
   .minis { display: flex; gap: 3px; align-items: center; margin-top: 4px; }
   .minis span { display: inline-flex; }
   .more { font-size: 11px; color: var(--muted); }

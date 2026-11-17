@@ -9,6 +9,7 @@
   import NewSession from "./NewSession.svelte";
   import Icon from "./Icon.svelte";
   import type { Session } from "./types";
+  import { ui } from "./ui.svelte";
 
   let sessions = $state<Session[]>([]);
   let collapsed = $state(false);
@@ -37,6 +38,8 @@
   let digestIds = $state<string[] | null>(null);
   const needy = (x: Session) => (x.chips[0]?.tone.startsWith("need") ? 0 : 1);
   const openDigest = () => ((sel = null), (picking = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
+  $effect(() => void (document.documentElement.dataset.size = ui.size));
+  const split = $derived(ui.size === "xl" && !!cur); // xl: detail beside the list
   let toast = $state("");
   function fail(e: unknown) {
     toast = String(e);
@@ -53,16 +56,22 @@
       st.setProperty("--muted", t.muted);
     });
     invoke<boolean>("demo_mode").then((d) => void (d && import("./demo").then((m) => m.runDemo())));
+    invoke<string>("get_size").then((z) => (ui.size = z));
     invoke<boolean>("get_muted").then((m) => (muted = m));
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
-    const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload))];
+    const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload))];
     return () => un.forEach((p) => void p.then((f) => f()));
   });
 </script>
 
 <svelte:document onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
-<svelte:window onkeydown={(e) => e.key === "Escape" && ((sel = null), (picking = false), (digestIds = null))} />
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key === "Escape") (sel = null), (picking = false), (digestIds = null);
+    else if (e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
+  }}
+/>
 
 <div class="panel">
   <header data-tauri-drag-region>
@@ -85,12 +94,13 @@
     <Digest ids={digestIds} {fail} />
   {:else if !collapsed && picking}
     <NewSession {fail} done={() => (picking = false)} />
-  {:else if !collapsed && cur}
+  {:else if !collapsed && cur && !split}
     <Detail s={cur} {answer} {fail} flash={flash[cur.id]} />
   {:else if !collapsed}
-    <div class="list">
+    <div class="main">
+    <div class="list" class:split>
       {#each terminals as s (s.id)}
-        <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} />
+        <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} selected={sel === s.id} />
       {:else}
         {#if !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
       {/each}
@@ -101,10 +111,12 @@
         </button>
         {#if !voiceOff}
           {#each shownVoices as s (s.id)}
-            <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} />
+            <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} selected={sel === s.id} />
           {/each}
         {/if}
       {/if}
+    </div>
+    {#if split && cur}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/if}
     </div>
   {/if}
   {#if toast}<div class="toast">{toast}</div>{/if}

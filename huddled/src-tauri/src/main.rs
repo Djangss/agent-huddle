@@ -1,6 +1,6 @@
 use huddle_core::act::{self, Game, Target};
 use huddle_core::demo;
-use huddle_core::config::{self, Config};
+use huddle_core::config::{self, clamp_size, Config, Size};
 use huddle_core::launch;
 use huddle_core::summarize::{self, Cache};
 use huddle_core::voice::{agents_path, Voices};
@@ -13,9 +13,9 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::{env, fs, path::PathBuf, thread, time::Duration};
-use tauri::menu::{CheckMenuItem, Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Listener, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Listener, LogicalSize, Manager, WindowEvent};
 
 type Shared = Arc<Mutex<Vec<Session>>>;
 type Summaries = Arc<Mutex<Cache>>;
@@ -49,6 +49,53 @@ fn set_mute(app: &AppHandle, on: bool) {
         let _ = fs::remove_file(mute_file());
     }
     let _ = app.emit("muted", on);
+}
+
+/// Widget size: (preset, custom dims kept for the Custom entry, logical window dims now, when last set).
+struct Cur(Mutex<(Size, (f64, f64), (f64, f64), std::time::Instant)>);
+
+/// Persisted like mute, in the state dir: `xl`, or `custom 700 500` (the dims are always the last custom size).
+fn size_file() -> PathBuf {
+    state_file().with_file_name("size")
+}
+
+fn load_size(cfg: &Config) -> (Size, (f64, f64)) {
+    let saved = fs::read_to_string(size_file()).ok().and_then(|t| {
+        let mut p = t.split_whitespace();
+        Some((Size::parse(p.next()?)?, clamp_size((p.next()?.parse().ok()?, p.next()?.parse().ok()?))))
+    });
+    saved.unwrap_or((cfg.size, clamp_size((cfg.width, cfg.height))))
+}
+
+/// Record the size, persist it and tell the UI (density) and the tray (checks). Does not touch the window.
+fn save_size(app: &AppHandle, z: Size, custom: (f64, f64), dims: (f64, f64)) {
+    *app.state::<Cur>().0.lock().unwrap() = (z, custom, dims, std::time::Instant::now());
+    if let Some(d) = size_file().parent() {
+        let _ = fs::create_dir_all(d);
+    }
+    let _ = fs::write(size_file(), format!("{} {} {}", z.name(), custom.0, custom.1));
+    let _ = app.emit("size", z.name());
+}
+
+fn apply_size(app: &AppHandle, z: Size, custom: (f64, f64)) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let screen_h = w.current_monitor().ok().flatten().map_or(900.0, |m| m.size().height as f64 / m.scale_factor());
+    let d = z.dims(custom, screen_h);
+    save_size(app, z, custom, d);
+    let _ = w.set_size(LogicalSize::new(d.0, d.1));
+    let _ = w.set_zoom(app.state::<Config>().scale);
+}
+
+#[tauri::command]
+fn get_size(cur: tauri::State<Cur>) -> &'static str {
+    cur.0.lock().unwrap().0.name()
+}
+
+/// Ctrl+= / Ctrl+-: next preset up or down.
+#[tauri::command]
+fn size_step(app: AppHandle, d: i32) {
+    let (z, c, ..) = *app.state::<Cur>().0.lock().unwrap();
+    apply_size(&app, z.step(d), c);
 }
 
 fn filter_file() -> PathBuf {
@@ -425,7 +472,9 @@ fn main() {
     }
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Size is restored from the `size` state file (presets depend on the monitor), not by the plugin.
+        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(tauri_plugin_window_state::StateFlags::all() - tauri_plugin_window_state::StateFlags::SIZE).build())
+        .manage(Cur(Mutex::new((Size::Medium, (340.0, 560.0), (340.0, 560.0), std::time::Instant::now()))))
         .manage(shared.clone())
         .manage(waiting.clone())
         .manage(Summaries::default())
@@ -438,8 +487,18 @@ fn main() {
                 api.prevent_close();
                 set_shown(w.app_handle(), false);
             }
+            // Dragging an edge makes the size custom and keeps it.
+            if let WindowEvent::Resized(p) = e {
+                let f = w.scale_factor().unwrap_or(1.0);
+                let d = (p.width as f64 / f, p.height as f64 / f);
+                let (_, _, cur, at) = *w.app_handle().state::<Cur>().0.lock().unwrap();
+                // Resizes within 2 s of ours are the window system catching up (including the initial 340x560), not a drag.
+                if at.elapsed() > Duration::from_secs(2) && d.0 > 100.0 && ((d.0 - cur.0).abs() > 3.0 || (d.1 - cur.1).abs() > 3.0) {
+                    save_size(w.app_handle(), Size::Custom, clamp_size(d), d);
+                }
+            }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, summarize, digest, demo_mode])
+        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_size, size_step, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, summarize, digest, demo_mode])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
@@ -449,7 +508,22 @@ fn main() {
             let _ = app.listen("muted", move |e| {
                 let _ = mute2.set_checked(e.payload() == "true");
             });
-            let mut tray = TrayIconBuilder::new().menu(&Menu::with_items(app, &[&toggle, &mute, &quit])?).on_menu_event(|app, e| match e.id.as_ref() {
+            let (z0, c0) = load_size(&app.state::<Config>());
+            let sizes = [("Small", Size::Small), ("Medium", Size::Medium), ("Large", Size::Large), ("XL", Size::Xl), ("Custom", Size::Custom)].map(|(l, z)| CheckMenuItem::with_id(app, format!("size-{}", z.name()), l, true, z == z0, None::<&str>));
+            let sizes = sizes.into_iter().collect::<Result<Vec<_>, _>>()?;
+            let size_menu = Submenu::with_items(app, "Size", true, &sizes.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<_>).collect::<Vec<_>>())?;
+            let _ = app.listen("size", move |e| {
+                for i in &sizes {
+                    let _ = i.set_checked(i.id().as_ref() == format!("size-{}", e.payload().trim_matches('"')));
+                }
+            });
+            let mut tray = TrayIconBuilder::new().menu(&Menu::with_items(app, &[&toggle, &size_menu, &mute, &quit])?).on_menu_event(|app, e| match e.id.as_ref() {
+                id if id.starts_with("size-") => {
+                    if let Some(z) = Size::parse(&id[5..]) {
+                        let c = app.state::<Cur>().0.lock().unwrap().1;
+                        apply_size(app, z, c);
+                    }
+                }
                 "toggle" => {
                     if let Some(w) = app.get_webview_window("main") {
                         set_shown(app, !w.is_visible().unwrap_or(false));
@@ -466,6 +540,7 @@ fn main() {
                 tray = tray.icon(i.clone());
             }
             tray.build(app)?;
+            apply_size(&h, z0, c0);
             let (h2, s2) = (h.clone(), shared.clone());
             let voices = Arc::new(Mutex::new(Voices::new(agents_path())));
             thread::spawn(move || serve(h2, s2, waiting, voices, listener));

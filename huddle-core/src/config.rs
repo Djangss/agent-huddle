@@ -12,8 +12,67 @@ pub struct Theme {
     pub muted: String,
 }
 
+/// Widget size preset. `Custom` uses an explicit width and height.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Size {
+    Small,
+    Medium,
+    Large,
+    Xl,
+    Custom,
+}
+
+impl Size {
+    const PRESETS: [Size; 4] = [Size::Small, Size::Medium, Size::Large, Size::Xl];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Size::Small => "small",
+            Size::Medium => "medium",
+            Size::Large => "large",
+            Size::Xl => "xl",
+            Size::Custom => "custom",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Size> {
+        [Size::Custom].into_iter().chain(Self::PRESETS).find(|z| z.name() == s)
+    }
+
+    /// Logical window size in px. `custom`: (width, height) for `Custom`; `screen_h`: logical height of the monitor (xl takes ~85 %).
+    pub fn dims(self, custom: (f64, f64), screen_h: f64) -> (f64, f64) {
+        match self {
+            Size::Small => (280.0, 420.0),
+            Size::Medium => (340.0, 560.0),
+            Size::Large => (440.0, 680.0),
+            Size::Xl => (620.0, (screen_h * 0.85).round().max(560.0)),
+            Size::Custom => custom,
+        }
+    }
+
+    /// Next preset up (`d` > 0) or down, stopping at the ends. `Custom` steps from medium.
+    pub fn step(self, d: i32) -> Size {
+        let i = Self::PRESETS.iter().position(|z| *z == self).unwrap_or(1) as i32;
+        Self::PRESETS[(i + d.signum()).clamp(0, 3) as usize]
+    }
+}
+
+pub const MIN_SIZE: (f64, f64) = (240.0, 160.0);
+pub const MAX_SIZE: (f64, f64) = (2000.0, 3000.0);
+
+pub fn clamp_size((w, h): (f64, f64)) -> (f64, f64) {
+    (w.clamp(MIN_SIZE.0, MAX_SIZE.0), h.clamp(MIN_SIZE.1, MAX_SIZE.1))
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
+    pub size: Size,
+    /// Used when `size = "custom"` (logical px, clamped).
+    pub width: f64,
+    pub height: f64,
+    /// UI zoom, 0.75..=1.5.
+    pub scale: f64,
     pub permission_timeout_secs: f64,
     pub question_timeout_secs: f64,
     pub sound: bool,
@@ -30,6 +89,10 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Config {
+            size: Size::Medium,
+            width: 340.0,
+            height: 560.0,
+            scale: 1.0,
             permission_timeout_secs: 120.0,
             question_timeout_secs: 30.0,
             sound: true,
@@ -89,6 +152,10 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
             match (table.as_str(), k) {
                 ("", "permission_timeout_secs") => secs(v).map(|x| c.permission_timeout_secs = x).is_some(),
                 ("", "question_timeout_secs") => secs(v).map(|x| c.question_timeout_secs = x).is_some(),
+                ("", "size") => str_val(v).and_then(|x| Size::parse(&x)).map(|x| c.size = x).is_some(),
+                ("", "width") => v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|x| c.width = x.clamp(MIN_SIZE.0, MAX_SIZE.0)).is_some(),
+                ("", "height") => v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|x| c.height = x.clamp(MIN_SIZE.1, MAX_SIZE.1)).is_some(),
+                ("", "scale") => v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|x| c.scale = x.clamp(0.75, 1.5)).is_some(),
                 ("", "sound") => v.parse().map(|x| c.sound = x).is_ok(),
                 ("", "game_mode") => v.parse().map(|x| c.game_mode = x).is_ok(),
                 ("", "sound_volume") => v.parse::<f32>().map(|x| c.sound_volume = x.clamp(0.0, 1.0)).is_ok(),
@@ -147,5 +214,28 @@ mod tests {
         assert_eq!(parse("sound_volume = 9\n").0.sound_volume, 1.0);
         assert_eq!((c.permission_timeout_secs, c.sound, c.theme.bg.as_str()), (120.0, true, "#1a1a1a"));
         assert!(parse("permission_timeout_secs = -3\n").1.len() == 1);
+    }
+
+    #[test]
+    fn size_keys_clamped() {
+        let (c, w) = parse("size = \"xl\"\nwidth = 5000\nheight = 10\nscale = 3\n");
+        assert!(w.is_empty(), "{w:?}");
+        assert_eq!((c.size, c.width, c.height, c.scale), (Size::Xl, 2000.0, 160.0, 1.5));
+        assert_eq!(parse("scale = 0.1\n").0.scale, 0.75);
+        assert_eq!(parse("size = \"custom\"\n").0.size, Size::Custom);
+        assert_eq!(parse("size = \"huge\"\n").1.len(), 1);
+        assert_eq!((Config::default().size, Config::default().scale), (Size::Medium, 1.0));
+    }
+
+    #[test]
+    fn size_presets() {
+        assert_eq!(Size::Small.dims((0.0, 0.0), 1000.0), (280.0, 420.0));
+        assert_eq!(Size::Medium.dims((0.0, 0.0), 1000.0), (340.0, 560.0));
+        assert_eq!(Size::Xl.dims((0.0, 0.0), 1000.0), (620.0, 850.0));
+        assert_eq!(Size::Xl.dims((0.0, 0.0), 400.0).1, 560.0);
+        assert_eq!(Size::Custom.dims((500.0, 300.0), 1000.0), (500.0, 300.0));
+        assert_eq!((Size::Medium.step(1), Size::Xl.step(1), Size::Small.step(-1), Size::Custom.step(-1)), (Size::Large, Size::Xl, Size::Small, Size::Small));
+        assert_eq!((Size::parse("xl"), Size::parse("custom"), Size::parse("x")), (Some(Size::Xl), Some(Size::Custom), None));
+        assert_eq!(clamp_size((1.0, 9999.0)), (240.0, 3000.0));
     }
 }
