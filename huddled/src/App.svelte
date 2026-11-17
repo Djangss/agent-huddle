@@ -27,6 +27,10 @@
   let muted = $state(false);
   let needsOnly = $state(false);
   const shownSessions = $derived(needsOnly ? sessions.filter((x) => x.chips[0]?.tone.startsWith("need")) : sessions);
+  const terminals = $derived(shownSessions.filter((x) => !x.voice));
+  const voices = $derived(sessions.filter((x) => x.voice));
+  const shownVoices = $derived(shownSessions.filter((x) => x.voice));
+  let voiceOff = $state(false);
   let toast = $state("");
   function fail(e: unknown) {
     toast = String(e);
@@ -43,6 +47,7 @@
       st.setProperty("--muted", t.muted);
     });
     invoke<boolean>("get_muted").then((m) => (muted = m));
+    invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
     const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload))];
     return () => un.forEach((p) => void p.then((f) => f()));
@@ -60,7 +65,7 @@
       <span class="dot" data-tauri-drag-region></span>
     {/if}
     <span class="title" data-tauri-drag-region>Agent Huddle</span>
-    <span class="count" data-tauri-drag-region>{sessions.length}</span>
+    <span class="count" data-tauri-drag-region>{sessions.length - voices.length}</span>
     <span class="spacer" data-tauri-drag-region></span>
     <button title="Needs me" class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" /></button>
     <button title="Mute" onclick={() => invoke("toggle_mute")}><Icon name={muted ? "bell-slash" : "bell"} /></button>
@@ -71,11 +76,22 @@
     <Detail s={cur} {answer} {fail} flash={flash[cur.id]} />
   {:else if !collapsed}
     <div class="list">
-      {#each shownSessions as s (s.id)}
+      {#each terminals as s (s.id)}
         <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} />
       {:else}
-        <div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>
+        {#if !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
       {/each}
+      {#if voices.length}
+        <button class="section" onclick={() => invoke("set_flag", { name: "voice_collapsed", on: (voiceOff = !voiceOff) })}>
+          <Icon name="microphone" size={14} /> Voice agents <span class="count">{voices.length}</span>
+          <span class="spacer"></span><Icon name={voiceOff ? "chevron-down" : "chevron-up"} size={14} />
+        </button>
+        {#if !voiceOff}
+          {#each shownVoices as s (s.id)}
+            <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} />
+          {/each}
+        {/if}
+      {/if}
     </div>
   {/if}
   {#if toast}<div class="toast">{toast}</div>{/if}

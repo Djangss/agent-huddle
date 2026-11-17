@@ -1,5 +1,6 @@
 use huddle_core::act::{self, Target};
 use huddle_core::config::{self, Config};
+use huddle_core::voice::{agents_path, Voices};
 use huddle_core::{apply, clear_pending, end_session, holds, prune, set_git, set_usage, tail_usage, tick, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -65,6 +66,33 @@ fn set_filter(on: bool) {
         let _ = fs::write(filter_file(), "");
     } else {
         let _ = fs::remove_file(filter_file());
+    }
+}
+
+fn flag_file(name: &str) -> PathBuf {
+    state_file().with_file_name(name)
+}
+
+/// UI flags persisted like mute: the existence of a file in the state dir. Only known names.
+const FLAGS: [&str; 1] = ["voice_collapsed"];
+
+#[tauri::command]
+fn get_flag(name: String) -> bool {
+    FLAGS.contains(&name.as_str()) && flag_file(&name).exists()
+}
+
+#[tauri::command]
+fn set_flag(name: String, on: bool) {
+    if !FLAGS.contains(&name.as_str()) {
+        return;
+    }
+    if on {
+        if let Some(d) = flag_file(&name).parent() {
+            let _ = fs::create_dir_all(d);
+        }
+        let _ = fs::write(flag_file(&name), "");
+    } else {
+        let _ = fs::remove_file(flag_file(&name));
     }
 }
 
@@ -172,6 +200,9 @@ fn answer(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waiting>, id:
 #[tauri::command]
 fn jump(s: tauri::State<Shared>, id: String) -> Result<(), String> {
     let x = s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?;
+    if let (Some(n), Some(b)) = (&x.voice, &x.bg_id) {
+        return act::jump_voice(n, b);
+    }
     match act::target(&x) {
         Target::Tmux(p) => act::jump_tmux(&p),
         Target::Vscode(cwd) => act::run(Command::new("code").args(["--reuse-window", &cwd])).map(drop),
@@ -182,7 +213,9 @@ fn jump(s: tauri::State<Shared>, id: String) -> Result<(), String> {
 #[tauri::command]
 fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waiting>, id: String) -> Result<(), String> {
     let x = s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?;
-    if let Some(p) = &x.tmux_pane {
+    if let Some(n) = x.voice.as_deref().filter(|n| !n.starts_with('-')) {
+        act::run(Command::new("whisrs").args(["agent", n, "--stop"]))?;
+    } else if let Some(p) = &x.tmux_pane {
         act::tmux(&["kill-pane", "-t", p])?;
     } else {
         let pid = x.ppid.and_then(|p| act::claude_pid(p, act::parent_of, act::proc_comm)).ok_or("can't find claude process")?;
@@ -195,14 +228,15 @@ fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waitin
     Ok(())
 }
 
-fn serve(app: AppHandle, shared: Shared, waiting: Waiting, listener: UnixListener) {
+fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voices>>, listener: UnixListener) {
     for conn in listener.incoming().flatten() {
-        let (app, shared, waiting) = (app.clone(), shared.clone(), waiting.clone());
+        let (app, shared, waiting, voices) = (app.clone(), shared.clone(), waiting.clone(), voices.clone());
         thread::spawn(move || {
             let mut mine: Option<(String, String)> = None; // (session, request) of a blocking hook held open here
             let clone = conn.try_clone();
             for line in BufReader::new(conn).lines().map_while(Result::ok) {
-                let Ok(ev) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+                let Ok(mut ev) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+                voices.lock().unwrap().tag(&mut ev);
                 let (sid, name) = (ev["session_id"].as_str().unwrap_or(""), ev["event"].as_str().unwrap_or(""));
                 // Same rule as the reducer: subagent events and Notification do not answer the dialog.
                 if !holds(&ev) && name != "PermissionRequest" && name != "Notification" && ev.get("agent_id").is_none() {
@@ -291,7 +325,7 @@ fn main() {
                 set_shown(w.app_handle(), false);
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, open_url])
+        .invoke_handler(tauri::generate_handler![get_sessions, answer, jump, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_flag, set_flag, open_url])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
@@ -319,7 +353,8 @@ fn main() {
             }
             tray.build(app)?;
             let (h2, s2) = (h.clone(), shared.clone());
-            thread::spawn(move || serve(h2, s2, waiting, listener));
+            let voices = Arc::new(Mutex::new(Voices::new(agents_path())));
+            thread::spawn(move || serve(h2, s2, waiting, voices, listener));
             thread::spawn(move || loop {
                 thread::sleep(Duration::from_secs(30));
                 let mut s = shared.lock().unwrap();

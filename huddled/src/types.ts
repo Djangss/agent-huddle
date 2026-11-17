@@ -26,6 +26,8 @@ export interface Chip {
 export interface Session {
   id: string;
   dir: string;
+  /** whisrs voice agent name */
+  voice: string | null;
   task: string | null;
   subtitle: string;
   progress_label: string;

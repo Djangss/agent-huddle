@@ -1,6 +1,7 @@
 //! Pure session-state reducer: hook event JSON in, session list out. No I/O.
 pub mod act;
 pub mod config;
+pub mod voice;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -131,6 +132,11 @@ pub struct Session {
     /// First line of the last reply (Stop).
     #[serde(default)]
     pub reply: Option<String>,
+    /// whisrs voice agent name and its `claude attach` id (background session listed in whisrs' agents.json).
+    #[serde(default)]
+    pub voice: Option<String>,
+    #[serde(default)]
+    pub bg_id: Option<String>,
     pub tmux_pane: Option<String>,
     pub term_program: Option<String>,
     pub ppid: Option<u64>,
@@ -303,6 +309,9 @@ impl Session {
     }
 
     pub fn title(&self) -> String {
+        if let Some(v) = &self.voice {
+            return v.clone();
+        }
         self.task.as_ref().map_or_else(|| self.dir.clone(), |t| format!("{} · {t}", self.dir))
     }
 
@@ -312,7 +321,7 @@ impl Session {
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], agents: vec![], stopped: false, running: None,
-            compacting: false, ctx_pct: None, model: None, branch: None, worktree: false, pr_url: None, reply: None, tmux_pane: None, term_program: None, ppid: None,
+            compacting: false, ctx_pct: None, model: None, branch: None, worktree: false, pr_url: None, reply: None, voice: None, bg_id: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
     }
@@ -335,6 +344,7 @@ impl Session {
             s if s != State::Working && self.alert.is_some() => self.alert.as_ref().map(|a| a.detail.clone()).unwrap_or_default(),
             State::Working if self.stopped => format!("{} subagent{} working", self.agents.len(), if self.agents.len() == 1 { "" } else { "s" }),
             State::Waiting => "Needs attention".into(),
+            State::Done if self.voice.is_some() => self.reply.clone().unwrap_or_else(|| "Done".into()),
             State::Done => "Done".into(),
             State::Idle => "Idle".into(),
             State::Ended => "Ended".into(),
@@ -427,7 +437,7 @@ impl Session {
         if !self.files.is_empty() {
             c.push(chip("pencil-square", format!("{} file{}", self.files.len(), if self.files.len() == 1 { "" } else { "s" }), ""));
         }
-        if let (State::Done, None, Some(r)) = (self.state, &self.question, &self.reply) {
+        if let (State::Done, None, Some(r), None) = (self.state, &self.question, &self.reply, &self.voice) {
             c.push(chip("check-circle", short(r, 40), "ok"));
         }
         c
@@ -449,8 +459,10 @@ pub fn holds(ev: &Value) -> bool {
 pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     let Some(id) = s(ev, "session_id") else { return };
     let Some(name) = s(ev, "event").or_else(|| s(ev, "hook_event_name")) else { return };
-    // Background (`claude --bg`) sessions run with CLAUDE_CODE_SESSION_ATTENDED=0, which huddle-hook forwards as `attended`; they never show.
-    if s(ev, "attended") == Some("0") || name == "SessionEnd" {
+    // Background (`claude --bg`) sessions run with CLAUDE_CODE_SESSION_ATTENDED=0, which huddle-hook forwards as `attended`; they never show,
+    // unless the daemon tagged them as a whisrs voice agent (`voice`, `bg_id`; see voice::Voices::tag).
+    let voice = s(ev, "voice");
+    if (s(ev, "attended") == Some("0") && voice.is_none()) || name == "SessionEnd" {
         sessions.retain(|x| x.id != id);
         return;
     }
@@ -460,6 +472,9 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     });
     let x = &mut sessions[i];
     x.updated_at = now;
+    if let Some(v) = voice {
+        (x.voice, x.bg_id) = (Some(v.into()), s(ev, "bg_id").map(Into::into));
+    }
     if let Some(c) = s(ev, "cwd") {
         x.cwd = c.into();
         x.dir = base(c.trim_end_matches('/')).into();

@@ -105,6 +105,35 @@ pub fn jump_tmux(pane: &str) -> Result<(), String> {
     raise(&ancestors(pid, parent_of))
 }
 
+/// Most recently active tmux client (the one the user is looking at). Input: `activity pid tty session_id` lines.
+pub fn current_client(clients: &str) -> Option<(u64, &str, &str)> {
+    clients.lines().filter_map(|l| {
+        let mut f = l.split_whitespace();
+        Some((f.next()?.parse::<u64>().ok()?, f.next()?.parse::<u64>().ok()?, f.next()?, f.next()?))
+    }).max_by_key(|r| r.0).map(|r| (r.1, r.2, r.3))
+}
+
+/// Agent names and bg ids come from whisrs' file: refuse anything that could read as a flag.
+fn plain(s: &str) -> bool {
+    !s.starts_with('-') && !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Open `claude attach <bg_id>` in a tmux window `voice:<name>` of the current client's session (reusing it if open), then raise that terminal.
+pub fn jump_voice(name: &str, bg_id: &str) -> Result<(), String> {
+    if !plain(name) || !plain(bg_id) {
+        return Err("bad agent name or id".into());
+    }
+    let clients = tmux(&["list-clients", "-F", "#{client_activity} #{client_pid} #{client_tty} #{session_id}"])?;
+    let (pid, _, sid) = current_client(&clients).ok_or("no tmux client attached")?;
+    let (win, target) = (format!("voice:{name}"), format!("{sid}:"));
+    let open = tmux(&["list-windows", "-t", &target, "-F", "#{window_id} #{window_name}"])?;
+    match open.lines().find_map(|l| l.split_once(' ').filter(|w| w.1 == win)) {
+        Some((id, _)) => tmux(&["select-window", "-t", id])?,
+        None => tmux(&["new-window", "-t", &target, "-n", &win, "claude", "attach", bg_id])?,
+    };
+    raise(&ancestors(pid, parent_of))
+}
+
 pub enum Target {
     Tmux(String),
     Vscode(String),
@@ -145,6 +174,13 @@ mod tests {
         assert_eq!(pick_client(c, "$1"), Some((11, "/dev/pts/1")));
         assert_eq!(pick_client(c, "$9"), Some((10, "/dev/pts/0")));
         assert_eq!(pick_client("", "$0"), None);
+    }
+
+    #[test]
+    fn current_client_is_most_recent() {
+        assert_eq!(current_client("100 10 /dev/pts/0 $0\n300 11 /dev/pts/1 $1\n200 12 /dev/pts/2 $2\n"), Some((11, "/dev/pts/1", "$1")));
+        assert_eq!(current_client(""), None);
+        assert!(plain("claude") && plain("b208792c") && !plain("-x") && !plain("a b") && !plain(""));
     }
 
     #[test]

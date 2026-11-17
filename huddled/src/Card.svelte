@@ -7,7 +7,7 @@
   import Perm from "./Perm.svelte";
   import type { Session } from "./types";
   let { s, open, answer, flash, fail }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string } = $props();
-  const title = $derived(s.task ? `${s.dir} · ${s.task}` : s.dir);
+  const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
   const need = $derived(s.chips[0]?.tone.startsWith("need") ? s.chips[0] : null);
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
   let confirm = $state(false);
@@ -40,8 +40,8 @@
     {/if}
   </div>
   <div class="btns">
-    <button title="Jump to terminal" onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" /></button>
-    <button title="Close session" class:danger={confirm} onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" />{/if}</button>
+    <button title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" /></button>
+    <button title={s.voice ? "Stop agent" : "Close session"} class:danger={confirm} onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" />{/if}</button>
   </div>
 </div>
 

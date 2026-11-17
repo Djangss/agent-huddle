@@ -9,7 +9,7 @@
   import type { Session } from "./types";
   let { s, answer, flash, fail }: { s: Session; answer: (id: string, choice: string) => void; flash?: string; fail?: (e: unknown) => void } = $props();
   const need = $derived(s.chips[0]?.tone.startsWith("need") ? s.chips[0] : null);
-  const title = $derived(s.task ? `${s.dir} · ${s.task}` : s.dir);
+  const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
   // Kind guessed from the todo text: terminal, edit, else file.
   const kind = (t: string) => (/\b(run|test|build|render|install|deploy|export|compile|lint|upload|start)/i.test(t) ? "command-line" : /\b(write|edit|add|fix|update|create|implement|change|rename|refactor|polish)/i.test(t) ? "pencil-square" : "document");
