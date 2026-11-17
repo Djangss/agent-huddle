@@ -83,6 +83,13 @@ fn play(app: &AppHandle, attention: bool) {
     }
 }
 
+/// One desktop notification; the child is reaped so no <defunct> is left behind.
+fn notify(title: &str, body: &str) {
+    if let Ok(mut c) = Command::new("notify-send").args(["-a", "Agent Huddle", title, body]).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        thread::spawn(move || drop(c.wait()));
+    }
+}
+
 /// Show or hide the widget and tell the UI, which freezes its animations while hidden.
 fn set_shown(app: &AppHandle, on: bool) {
     if let Some(w) = app.get_webview_window("main") {
@@ -93,7 +100,7 @@ fn set_shown(app: &AppHandle, on: bool) {
 
 /// Needs attention (waiting or a pending dialog) or just finished.
 fn mark(s: &Session) -> (bool, bool) {
-    (matches!(s.state, State::Waiting | State::Error) || s.pending.is_some(), s.state == State::Done)
+    (matches!(s.state, State::Waiting | State::Error) || s.pending.is_some() || s.question.is_some(), s.state == State::Done)
 }
 
 fn persist_and_emit(app: &AppHandle, sessions: &[Session]) {
@@ -150,7 +157,7 @@ fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waitin
     }
     drop_waiting(&w, &id);
     let mut s = s.lock().unwrap();
-    end_session(&mut s, &id, now());
+    end_session(&mut s, &id);
     persist_and_emit(&app, &s);
     Ok(())
 }
@@ -181,10 +188,15 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, listener: UnixListene
                 }
                 let mut s = shared.lock().unwrap();
                 let before = s.iter().find(|x| x.id == sid).map_or((false, false), mark);
+                let asked = s.iter().any(|x| x.id == sid && x.question.is_some());
                 apply(&mut s, &ev, now());
                 let after = s.iter().find(|x| x.id == sid).map_or((false, false), mark);
+                let q = s.iter().find(|x| x.id == sid).and_then(|x| x.question.clone().map(|q| (x.title(), q)));
                 persist_and_emit(&app, &s);
                 drop(s);
+                if let (Some((t, q)), false) = (q, asked) {
+                    notify(&t, &q);
+                }
                 if after.0 && !before.0 {
                     play(&app, true);
                 } else if after.1 && !before.1 {

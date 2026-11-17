@@ -23,6 +23,7 @@ export interface Session {
   done: number;
   total: number;
   state: State;
+  question: string | null;
   pending: Pending | null;
   todos: Todo[];
   output: string[];

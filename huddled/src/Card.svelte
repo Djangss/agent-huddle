@@ -23,11 +23,11 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="card" class:attn={s.state === "waiting" || !!s.pending} onclick={open}>
+<div class="card" class:attn={s.state === "waiting" || !!s.pending || !!s.question} onclick={open}>
   <Mascot id={s.id} state={s.state} asking={!!s.pending?.questions} />
   <div class="body">
-    <div class="name">{title}</div>
-    <div class="sub" class:lime={s.state === "waiting" || !!s.pending || flash?.endsWith("✓")}>{flash ?? s.subtitle}</div>
+    <div class="name">{title}{#if s.question} <span class="tag">Question</span>{/if}</div>
+    <div class="sub" class:lime={s.state === "waiting" || !!s.pending || !!s.question || flash?.endsWith("✓")}>{flash ?? s.subtitle}</div>
     <Perm {s} {answer} />
     <Ask {s} {answer} />
     {#if s.total}
@@ -52,6 +52,7 @@
   .card.attn { border-color: var(--lime); }
   .body { flex: 1; min-width: 0; }
   .name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag { font-size: 10px; font-weight: 700; color: #111; background: var(--lime); border-radius: 4px; padding: 1px 5px; vertical-align: 1px; }
   .sub { color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 150ms ease-out; }
   .sub.lime, .n { color: var(--lime); }
   .prog { margin-top: 8px; font-size: 12px; color: var(--muted); }

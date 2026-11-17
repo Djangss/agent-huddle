@@ -1,0 +1,8 @@
+{"session_id":"q1","event":"UserPromptSubmit","cwd":"/x/proj","prompt":"Pick a color","attended":null}
+{"session_id":"q1","event":"Stop","cwd":"/x/proj","last_assistant_message":"I can paint it two ways. Which color do you prefer?\n"}
+{"session_id":"q1","event":"Stop","cwd":"/x/proj","last_assistant_message":"Done. **Shall I run the tests?**"}
+{"session_id":"q1","event":"Stop","cwd":"/x/proj","last_assistant_message":"Done. Is that ok? Run `make test` to check."}
+{"session_id":"q1","event":"UserPromptSubmit","cwd":"/x/proj","prompt":"blue"}
+{"session_id":"bg1","event":"SessionStart","cwd":"/x/bg","attended":"0"}
+{"session_id":"bg1","event":"UserPromptSubmit","cwd":"/x/bg","prompt":"say ok","attended":"0"}
+{"session_id":"q1","event":"SessionEnd","cwd":"/x/proj"}

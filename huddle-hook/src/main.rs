@@ -52,6 +52,7 @@ fn build() -> Option<(Vec<u8>, Option<Duration>, Value)> {
     o.insert("request_id".into(), json!(format!("{}-{}", process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()))));
     o.insert("tmux_pane".into(), var("TMUX_PANE"));
     o.insert("term_program".into(), var("TERM_PROGRAM"));
+    o.insert("attended".into(), var("CLAUDE_CODE_SESSION_ATTENDED")); // "0" = `claude --bg`
     o.insert("ppid".into(), json!(std::os::unix::process::parent_id()));
     if !o.contains_key("cwd") {
         o.insert("cwd".into(), env::current_dir().ok().map_or(Value::Null, |p| p.to_string_lossy().into()));

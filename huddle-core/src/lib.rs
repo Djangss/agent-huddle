@@ -50,6 +50,9 @@ pub struct Session {
     pub done: usize,
     pub total: usize,
     pub state: State,
+    /// Last sentence of the final reply when it asks the user something in plain text (Stop). Cleared by the next prompt.
+    #[serde(default)]
+    pub question: Option<String>,
     /// Never loaded from disk: the hook connection it belongs to dies with the daemon.
     #[serde(default, skip_deserializing)]
     pub pending: Option<Pending>,
@@ -62,7 +65,6 @@ pub struct Session {
 
 pub const OUT_LINES: usize = 5;
 pub const OUT_COLS: usize = 200;
-pub const PRUNE_ENDED_SECS: u64 = 600;
 // shortcut: crashed sessions never send SessionEnd, so drop after 12h of silence.
 pub const PRUNE_STALE_SECS: u64 = 12 * 3600;
 
@@ -124,12 +126,24 @@ fn tool_subtitle(name: &str, input: &Value) -> String {
     }
 }
 
+/// The last sentence of a reply, if it ends with `?` (trailing markdown/quotes ignored).
+fn question(msg: &str) -> Option<String> {
+    let md = |c: char| c.is_whitespace() || "*_\"'()`".contains(c);
+    let body = msg.trim_end_matches(md).strip_suffix('?')?;
+    let start = body.rfind(['.', '!', '?', '\n']).map_or(0, |i| i + 1);
+    Some(short(&format!("{}?", body[start..].trim_matches(md)), 200))
+}
+
 impl Session {
+    pub fn title(&self) -> String {
+        self.task.as_ref().map_or_else(|| self.dir.clone(), |t| format!("{} · {t}", self.dir))
+    }
+
     fn new(id: &str, now: u64) -> Self {
         Session {
             id: id.into(), cwd: String::new(), dir: String::new(), task: None, renamed: false,
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
-            done: 0, total: 0, state: State::Idle, pending: None, tmux_pane: None, term_program: None, ppid: None,
+            done: 0, total: 0, state: State::Idle, question: None, pending: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
     }
@@ -146,6 +160,7 @@ impl Session {
             _ if self.pending.as_ref().is_some_and(|p| p.questions.is_some()) => "asks a question".into(),
             _ if self.pending.is_some() => "needs permission".into(),
             State::Waiting => "Needs attention".into(),
+            State::Done if self.question.is_some() => self.question.clone().unwrap_or_default(),
             State::Done => "Done".into(),
             State::Idle => "Idle".into(),
             State::Ended => "Ended".into(),
@@ -174,6 +189,11 @@ pub fn holds(ev: &Value) -> bool {
 pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     let Some(id) = s(ev, "session_id") else { return };
     let Some(name) = s(ev, "event").or_else(|| s(ev, "hook_event_name")) else { return };
+    // Background (`claude --bg`) sessions run with CLAUDE_CODE_SESSION_ATTENDED=0, which huddle-hook forwards as `attended`; they never show.
+    if s(ev, "attended") == Some("0") || name == "SessionEnd" {
+        sessions.retain(|x| x.id != id);
+        return;
+    }
     let i = sessions.iter().position(|x| x.id == id).unwrap_or_else(|| {
         sessions.push(Session::new(id, now));
         sessions.len() - 1
@@ -220,6 +240,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                     x.task = task_name(p);
                 }
                 x.state = State::Working;
+                x.question = None;
             }
         }
         "PreToolUse" | "PostToolUse" if !sub => {
@@ -245,13 +266,12 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         "Notification" => {
             x.state = if s(ev, "notification_type") == Some("idle_prompt") { State::Idle } else { State::Waiting };
         }
-        "Stop" => x.state = State::Done,
+        "Stop" => {
+            x.state = State::Done;
+            x.question = s(ev, "last_assistant_message").and_then(question);
+        }
         // Turn ended on an API error (rate limit, auth, billing...). Next prompt or tool event clears it.
         "StopFailure" if !sub => x.state = State::Error,
-        "SessionEnd" => {
-            x.state = State::Ended;
-            x.ended_at = Some(now);
-        }
         _ => {}
     }
     x.derive();
@@ -266,20 +286,15 @@ pub fn clear_pending(sessions: &mut [Session], id: &str) {
     }
 }
 
-/// Drop sessions ended >10 min ago or silent for 12h.
+/// Drop sessions left ended by an older version, or silent for 12h.
 pub fn prune(sessions: &mut Vec<Session>, now: u64) {
     sessions.retain(|x| match x.ended_at {
-        Some(t) => now.saturating_sub(t) <= PRUNE_ENDED_SECS,
+        Some(_) => false,
         None => now.saturating_sub(x.updated_at) <= PRUNE_STALE_SECS,
     });
 }
 
-/// Mark a session ended (closed from the widget; SessionEnd may never arrive).
-pub fn end_session(sessions: &mut [Session], id: &str, now: u64) {
-    if let Some(x) = sessions.iter_mut().find(|x| x.id == id) {
-        x.pending = None;
-        x.state = State::Ended;
-        x.ended_at = Some(now);
-        x.derive();
-    }
+/// Closed from the widget (SessionEnd may never arrive): drop it at once.
+pub fn end_session(sessions: &mut Vec<Session>, id: &str) {
+    sessions.retain(|x| x.id != id);
 }

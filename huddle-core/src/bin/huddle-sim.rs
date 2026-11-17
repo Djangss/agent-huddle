@@ -110,7 +110,11 @@ fn main() {
         if done[k] < n {
             done[k] += 1;
             send("PostToolUse", k, json!({"tool_name": "TodoWrite", "tool_input": {"todos": todos(k, done[k])}}));
-            if done[k] == n { send("Stop", k, json!({})); }
+            if done[k] == n {
+                // One session ends its turn with a plain-text question.
+                let last = if k == 3 { "Table is ready. Want me to add a column for context windows?" } else { "All done." };
+                send("Stop", k, json!({"last_assistant_message": last}));
+            }
         } else if tick % 16 == k {
             done[k] = 0; // start a fresh run
             send("UserPromptSubmit", k, json!({"prompt": "…"}));

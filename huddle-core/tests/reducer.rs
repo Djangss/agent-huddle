@@ -42,8 +42,7 @@ fn todos_beat_later_tool_subtitle() {
 fn notification_stop_end() {
     assert_eq!(run(7)[0].state, State::Waiting);
     assert_eq!(run(8)[0].state, State::Done);
-    let s = &run(9)[0];
-    assert_eq!((s.state, s.ended_at), (State::Ended, Some(1008)));
+    assert!(run(9).is_empty()); // SessionEnd removes the session at once
 }
 
 #[test]
@@ -63,11 +62,15 @@ fn subagent_events_keep_parent_state() {
 }
 
 #[test]
-fn prune_ended_after_10_min() {
-    let mut v = run(9);
-    prune(&mut v, 1008 + 600);
+fn prune_drops_leftover_ended_and_stale() {
+    let mut v = run(8);
+    v[0].ended_at = Some(1);
+    prune(&mut v, 2);
+    assert!(v.is_empty());
+    let mut v = run(8);
+    prune(&mut v, 1007 + PRUNE_STALE_SECS);
     assert_eq!(v.len(), 1);
-    prune(&mut v, 1008 + 601);
+    prune(&mut v, 1008 + PRUNE_STALE_SECS);
     assert!(v.is_empty());
 }
 
@@ -214,4 +217,40 @@ fn stop_failure_is_error_until_next_activity() {
     // subagent failures do not flip the parent
     apply(&mut v, &ev("StopFailure", serde_json::json!({"agent_id": "a"})), 4);
     assert_eq!(v[0].state, State::Working);
+}
+
+fn qrun(n: usize) -> Vec<Session> {
+    let mut v = vec![];
+    for (i, l) in include_str!("../../tests/fixtures/question.ndjson").lines().take(n).enumerate() {
+        apply(&mut v, &serde_json::from_str(l).unwrap(), i as u64);
+    }
+    v
+}
+
+#[test]
+fn stop_with_question_tags_session_until_next_prompt() {
+    assert!(qrun(1)[0].question.is_none());
+    let s = &qrun(2)[0];
+    assert_eq!((s.question.as_deref(), s.subtitle.as_str(), s.state), (Some("Which color do you prefer?"), "Which color do you prefer?", State::Done));
+    assert_eq!(s.title(), "proj · Pick color");
+    // markdown around the final sentence is ignored; a `?` that is not last does not count
+    assert_eq!(qrun(3)[0].question.as_deref(), Some("Shall I run the tests?"));
+    let s = &qrun(4)[0];
+    assert_eq!((s.question.as_deref(), s.subtitle.as_str()), (None, "Done"));
+    assert!(qrun(5)[0].question.is_none() && qrun(5)[0].state == State::Working);
+}
+
+#[test]
+fn background_sessions_never_show() {
+    let v = qrun(7);
+    assert_eq!(v.len(), 1);
+    assert_eq!(v[0].id, "q1");
+}
+
+#[test]
+fn session_end_and_widget_close_remove_at_once() {
+    assert!(qrun(8).is_empty());
+    let mut v = qrun(2);
+    end_session(&mut v, "q1");
+    assert!(v.is_empty());
 }
