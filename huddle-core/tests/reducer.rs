@@ -682,3 +682,25 @@ fn chip_families() {
     assert!(v[0].need().is_none());
     assert_eq!(fam(&v[0], "Waiting"), "status");
 }
+
+#[test]
+fn stale_statusline_yields_to_transcript_and_marks_it_estimated() {
+    let mut v = run(2);
+    let id = v[0].id.clone();
+    apply_statusline(&mut Usage::default(), &mut v, &sl(&id, false), 3000);
+    v[0].updated_at = 3301;
+    set_usage(&mut v, &id, "claude-haiku-4-5", 20_000);
+    assert_eq!(v[0].ctx_exact_at, None);
+}
+
+#[test]
+fn statusline_window_size_drives_the_fallback_percentage() {
+    let mut v = run(2);
+    let id = v[0].id.clone();
+    let mut e = sl(&id, false);
+    e["context_window"]["context_window_size"] = serde_json::json!(1_000_000);
+    apply_statusline(&mut Usage::default(), &mut v, &e, 3000);
+    v[0].updated_at = 3301;
+    set_usage(&mut v, &id, "claude-opus-4-7", 150_000); // no "1m" in the id, under 200k: window still 1M
+    assert_eq!(v[0].ctx_pct, Some(15));
+}

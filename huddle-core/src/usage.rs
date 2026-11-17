@@ -37,5 +37,6 @@ pub fn apply_statusline(usage: &mut Usage, sessions: &mut [Session], ev: &Value,
     if let Some(p) = ev.pointer("/context_window/used_percentage").and_then(Value::as_f64) {
         (x.ctx_pct, x.ctx_exact_at) = (Some(p.round().clamp(0.0, 100.0) as u32), Some(now));
     }
+    x.ctx_window = ev.pointer("/context_window/context_window_size").and_then(Value::as_u64).filter(|&n| n > 0).or(x.ctx_window);
     x.derive(x.updated_at);
 }
