@@ -4,6 +4,8 @@ pub mod config;
 pub mod demo;
 pub mod launch;
 pub mod summarize;
+pub mod usage;
+pub use usage::{apply_statusline, Limit, Usage};
 pub mod voice;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -150,6 +152,9 @@ pub struct Session {
     pub ctx_pct: Option<u32>,
     #[serde(default)]
     pub model: Option<String>,
+    /// When the status line last set `ctx_pct`/`model`; the transcript fallback stays out for FRESH_SECS after.
+    #[serde(default)]
+    pub ctx_exact_at: Option<u64>,
     #[serde(default)]
     pub branch: Option<String>,
     #[serde(default)]
@@ -308,7 +313,7 @@ pub fn head_branch(head: &str) -> String {
 /// Daemon-side enrichment: model and context size from the transcript tail.
 // shortcut: window is 1M when the model id says 1m or usage already exceeds 200k, else 200k; the transcript does not record it.
 pub fn set_usage(sessions: &mut [Session], id: &str, model: &str, tokens: u64) {
-    if let Some(x) = sessions.iter_mut().find(|x| x.id == id) {
+    if let Some(x) = sessions.iter_mut().find(|x| x.id == id && !x.ctx_exact_at.is_some_and(|t| x.updated_at.saturating_sub(t) <= usage::FRESH_SECS)) {
         let win = if model.contains("1m") || tokens > 200_000 { 1_000_000 } else { 200_000 };
         x.model = Some(model_name(model));
         x.ctx_pct = Some((tokens * 100 / win).min(100) as u32);
@@ -365,7 +370,7 @@ impl Session {
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], stopped: false, running: None,
-            compacting: false, ctx_pct: None, model: None, branch: None, worktree: false, pr_url: None, reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
+            compacting: false, ctx_pct: None, model: None, ctx_exact_at: None, branch: None, worktree: false, pr_url: None, reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
     }

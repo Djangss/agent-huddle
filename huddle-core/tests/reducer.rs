@@ -531,3 +531,64 @@ fn summariser_run_never_shows_and_transcript_is_kept() {
     apply(&mut v, &ev_s("a", "Stop", serde_json::json!({})), 2);
     assert_eq!(v[0].transcript.as_deref(), Some("/t/a.jsonl"));
 }
+
+fn sl(id: &str, with_limits: bool) -> Value {
+    let mut v = serde_json::json!({"event": "StatusLine", "session_id": id, "model": {"display_name": "Opus"}, "context_window": {"used_percentage": 62.4}});
+    if with_limits {
+        v["rate_limits"] = serde_json::json!({"five_hour": {"used_percentage": 45.0, "resets_at": 5000}, "seven_day": {"used_percentage": 46.0, "resets_at": 90000}});
+    }
+    v
+}
+
+#[test]
+fn statusline_sets_exact_model_and_context() {
+    let mut v = run(2);
+    let id = v[0].id.clone();
+    let mut u = Usage::default();
+    apply_statusline(&mut u, &mut v, &sl(&id, false), 3000);
+    assert_eq!((v[0].model.as_deref(), v[0].ctx_pct, v[0].ctx_exact_at), (Some("Opus"), Some(62), Some(3000)));
+}
+
+#[test]
+fn statusline_updates_account_usage() {
+    let mut v = run(2);
+    let id = v[0].id.clone();
+    let mut u = Usage::default();
+    apply_statusline(&mut u, &mut v, &sl(&id, true), 3000);
+    let f = u.five_hour.unwrap();
+    assert_eq!((f.pct, f.resets_at, f.at), (45.0, 5000, 3000));
+    assert_eq!(u.seven_day.unwrap().pct, 46.0);
+}
+
+#[test]
+fn statusline_without_rate_limits_keeps_usage() {
+    let mut v = run(2);
+    let id = v[0].id.clone();
+    let mut u = Usage::default();
+    apply_statusline(&mut u, &mut v, &sl(&id, true), 3000);
+    let before = u;
+    apply_statusline(&mut u, &mut v, &sl(&id, false), 3100);
+    assert_eq!(u, before);
+}
+
+#[test]
+fn transcript_usage_ignored_while_statusline_fresh() {
+    let mut v = run(2);
+    let id = v[0].id.clone();
+    apply_statusline(&mut Usage::default(), &mut v, &sl(&id, false), 3000);
+    v[0].updated_at = 3200; // 200 s after the status line
+    set_usage(&mut v, &id, "claude-haiku-4-5", 20_000);
+    assert_eq!((v[0].model.as_deref(), v[0].ctx_pct), (Some("Opus"), Some(62)));
+    v[0].updated_at = 3301;
+    set_usage(&mut v, &id, "claude-haiku-4-5", 20_000);
+    assert_eq!((v[0].model.as_deref(), v[0].ctx_pct), (Some("haiku-4-5"), Some(10)));
+}
+
+#[test]
+fn statusline_for_unknown_session_only_updates_usage() {
+    let mut v = run(2);
+    let mut u = Usage::default();
+    apply_statusline(&mut u, &mut v, &sl("nope", true), 3000);
+    assert_eq!(v.len(), 1);
+    assert!(u.five_hour.is_some() && v[0].ctx_exact_at.is_none());
+}
