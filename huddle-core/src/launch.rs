@@ -97,7 +97,7 @@ pub fn complete(typed: &str) -> Vec<String> {
         .filter(|n| n.starts_with(frag) && (!n.starts_with('.') || frag.starts_with('.')))
         .map(|n| format!("{}/{n}", parent.trim_end_matches('/'))).collect();
     v.sort();
-    v.truncate(30);
+    v.truncate(300); // also feeds the folder browser, so keep whole directories
     v
 }
 
