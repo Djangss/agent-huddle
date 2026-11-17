@@ -28,7 +28,9 @@ install: build
 		kwriteconfig6 --file kwinrc --group Plugins --key agent-huddle-gamemodeEnabled true && \
 		{ qdbus6 org.kde.KWin /KWin reconfigure || true; }; \
 	else echo "KDE tools not found: skipping the KWin game-mode script"; fi
-	@echo "Enable the widget: systemctl --user daemon-reload && systemctl --user enable --now huddled"
+	# A running old daemon must not receive the new events (StatusLine): restart it if it runs.
+	-systemctl --user daemon-reload && systemctl --user try-restart huddled
+	@echo "Enable the widget: systemctl --user enable --now huddled"
 
 uninstall:
 	rm -f $(HOME)/.local/share/applications/huddled.desktop $(HOME)/.local/share/icons/hicolor/scalable/apps/huddled.svg

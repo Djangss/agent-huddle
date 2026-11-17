@@ -396,3 +396,18 @@ fn statusline_forwards_json_to_socket() {
     let v: serde_json::Value = serde_json::from_str(&line).unwrap();
     assert_eq!((v["event"].as_str(), v["session_id"].as_str()), (Some("StatusLine"), Some("sl9")));
 }
+
+#[test]
+fn statusline_prev_flag_beats_the_state_file() {
+    let st = rt("flag-state");
+    std::fs::create_dir_all(format!("{st}/agent-huddle")).unwrap();
+    std::fs::write(format!("{st}/agent-huddle/statusline.prev.json"), r#"{"command":"printf FILE"}"#).unwrap();
+    let run = |args: &[&str]| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_huddle-hook")).arg("statusline").args(args).env("XDG_RUNTIME_DIR", rt("flag-rt")).env("XDG_STATE_HOME", &st).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let _ = c.stdin.take().unwrap().write_all(b"{}");
+        c.wait_with_output().unwrap().stdout
+    };
+    assert_eq!(run(&["--prev", "printf FLAG"]), b"FLAG");
+    assert_eq!(run(&["--prev", ""]), b"", "an empty --prev means no previous command");
+    assert_eq!(run(&[]), b"FILE", "no flag: fall back to the state file");
+}

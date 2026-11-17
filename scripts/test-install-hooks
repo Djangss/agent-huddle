@@ -30,16 +30,16 @@ jq -e '(.hooks.PreToolUse | length == 1) and .hooks.PreToolUse[0].hooks[0].timeo
 # status line: wrap, keep padding, remember the previous command; twice must not remember our own
 sl='{"statusLine":{"type":"command","command":"x","padding":2}}'
 echo "$sl" > "$s"; $h install "$s" /x/huddle-hook; $h install "$s" /x/huddle-hook
-jq -e '.statusLine.command == "/x/huddle-hook statusline" and .statusLine.padding == 2 and .statusLine.type == "command"' "$s" >/dev/null || { echo "statusLine not wrapped"; exit 1; }
+jq -e '(.statusLine.command | contains("/x/huddle-hook statusline --prev x ;")) and .statusLine.padding == 2 and .statusLine.type == "command"' "$s" >/dev/null || { echo "statusLine not wrapped"; exit 1; }
 jq -e '.command == "x"' "$prev" >/dev/null || { echo "previous status line lost"; exit 1; }
 # upgrade from an older install (other binary path): still wrapped once, prev kept
 $h install "$s" /y/huddle-hook
-jq -e '.statusLine.command == "/y/huddle-hook statusline"' "$s" >/dev/null && jq -e '.command == "x"' "$prev" >/dev/null || { echo "upgrade broke the chain"; exit 1; }
+jq -e '(.statusLine.command | contains("/y/huddle-hook statusline --prev x ;"))' "$s" >/dev/null && jq -e '.command == "x"' "$prev" >/dev/null || { echo "upgrade broke the chain"; exit 1; }
 $h uninstall "$s"
 [ "$(jq -S .statusLine "$s")" = "$(echo "$sl" | jq -S .statusLine)" ] || { echo "statusLine not restored"; exit 1; }
 # no statusLine before: ours is added, uninstall removes the key
 echo '{"a":1}' > "$s"; $h install "$s" /x/huddle-hook
-jq -e '.statusLine.command == "/x/huddle-hook statusline"' "$s" >/dev/null && [ "$(jq -c . "$prev")" = '{}' ] || { echo "fresh statusLine wrong"; exit 1; }
+jq -e '(.statusLine.command | contains("/x/huddle-hook statusline --prev \u0027\u0027 ;"))' "$s" >/dev/null && [ "$(jq -c . "$prev")" = '{}' ] || { echo "fresh statusLine wrong"; exit 1; }
 $h uninstall "$s"
 [ "$(jq -c . "$s")" = '{"a":1}' ] || { echo "statusLine key not removed"; exit 1; }
 # not a command status line, or --no-statusline: untouched
@@ -49,5 +49,23 @@ echo "$sl" > "$s"; $h install "$s" /x/huddle-hook --no-statusline
 [ "$(jq -S .statusLine "$s")" = "$(echo "$sl" | jq -S .statusLine)" ] || { echo "--no-statusline ignored"; exit 1; }
 # symlinked settings keeps the status line wrapped through the link
 echo "$sl" > "$d/real.json"; $h install "$d/link.json" /x/huddle-hook
-[ -L "$d/link.json" ] && jq -e '.statusLine.command == "/x/huddle-hook statusline"' "$d/real.json" >/dev/null || { echo "symlink statusLine"; exit 1; }
+[ -L "$d/link.json" ] && jq -e '(.statusLine.command | contains("/x/huddle-hook statusline"))' "$d/real.json" >/dev/null || { echo "symlink statusLine"; exit 1; }
+# self-contained: a missing binary (settings synced to another machine) still prints the original status line
+q="printf '\\033[32m%s\\033[0m \"q\" \$HOME' 'a b'"
+jq -n --arg c "$q" '{statusLine:{type:"command",command:$c,padding:1}}' > "$s"; want=$(printf '%s' "$q" | sh)
+$h install "$s" "/no such dir/huddle-hook"
+cmd=$(jq -r .statusLine.command "$s")
+[ "$(echo '{}' | sh -c "$cmd")" = "$want" ] || { echo "missing BIN: original output lost"; exit 1; }
+printf '#!/bin/sh\ncat >/dev/null; printf BIN-RAN\n' > "$d/huddle-hook"; chmod +x "$d/huddle-hook"
+$h install "$s" "$d/huddle-hook"
+[ "$(echo '{}' | sh -c "$(jq -r .statusLine.command "$s")" 2>/dev/null)" = BIN-RAN ] || { echo "installed BIN not used"; exit 1; }
+$h install "$s" "$d/huddle-hook"
+jq -e --arg q "$q" '.statusLine.command | contains("--prev") ' "$s" >/dev/null
+[ "$(jq -r .command "$prev")" = "$q" ] || { echo "quoting changed the remembered command"; exit 1; }
+# uninstall without the prev file (state dir wiped): command and padding recovered from the installed command
+rm -rf "$d/state"; $h uninstall "$s"
+jq -e --arg q "$q" '.statusLine == {"type":"command","command":$q,"padding":1}' "$s" >/dev/null || { echo "restore without prev file failed"; exit 1; }
+# hook commands quote a binary path with spaces
+echo '{}' > "$s"; $h install "$s" "/a b/huddle-hook"; $h install "$s" "/a b/huddle-hook"
+jq -e '.hooks.Stop[0].hooks[0].command == "\u0027/a b/huddle-hook\u0027 Stop" and (.hooks.Stop | length == 1)' "$s" >/dev/null || { echo "hook command not quoted"; exit 1; }
 echo "install-hooks: ok"

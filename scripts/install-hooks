@@ -5,8 +5,10 @@ usage: install-hooks install|uninstall SETTINGS_JSON [HOOK_BIN] [--no-statusline
 Only entries whose command contains "huddle-hook" are ever added or removed.
 The status line is wrapped (`HOOK_BIN statusline` chains the previous command, remembered in
 $XDG_STATE_HOME/agent-huddle/statusline.prev.json) and restored exactly on uninstall.
+The installed command is self-contained (it embeds the previous command and falls back to it when HOOK_BIN
+is missing), so a settings.json synced to another machine keeps its status line.
 """
-import json, os, sys
+import json, os, re, shlex, sys
 
 EVENTS = ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse",
           "Notification", "Stop", "StopFailure", "SubagentStop", "PermissionRequest",
@@ -24,27 +26,49 @@ def prev_path():
     state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
     return os.path.join(state, "agent-huddle", "statusline.prev.json")
 
+WRAP = re.compile(r"huddle-hook'? statusline")
+
+def wrapper(binary, orig):
+    b, o = shlex.quote(binary), shlex.quote(orig)
+    return f"if [ -x {b} ] ; then exec {b} statusline --prev {o} ; else exec sh -c {o} ; fi"
+
+def embedded(command):
+    """The previous command embedded in one of our wrapper commands ('' when none)."""
+    try:
+        tok = shlex.split(command)
+        return tok[tok.index("--prev") + 1]
+    except (ValueError, IndexError):
+        return ""
+
 def statusline(mode, cfg, binary, wrap):
     sl = cfg.get("statusLine")
-    mine = isinstance(sl, dict) and ours(sl)
+    mine = isinstance(sl, dict) and bool(WRAP.search(sl.get("command", "")))
     prev = prev_path()
+    saved = json.load(open(prev)) if os.path.exists(prev) else None
     if mode == "uninstall":
         if mine:
-            old = json.load(open(prev)) if os.path.exists(prev) else {}
-            if old:
-                cfg["statusLine"] = old
+            orig = embedded(sl["command"]) or (saved or {}).get("command", "")
+            if saved:
+                cfg["statusLine"] = saved
+            elif orig:  # state dir lost: rebuild from the installed command
+                cfg["statusLine"] = {**{k: v for k, v in sl.items() if k != "command"}, "command": orig}
             else:
                 del cfg["statusLine"]
-        if os.path.exists(prev) and (mine or sl is None):
+        if saved is not None and (mine or sl is None):
             os.remove(prev)
         return
     if not wrap or (sl is not None and not (isinstance(sl, dict) and sl.get("type") == "command")):
         return  # opted out, or a status line we cannot chain: leave it alone
-    if not mine:  # never remember our own wrapper as "previous"
-        os.makedirs(os.path.dirname(prev), exist_ok=True)
-        with open(prev, "w") as f:
-            json.dump(sl or {}, f, ensure_ascii=False)
-    cfg["statusLine"] = {**(sl or {"type": "command"}), "command": f"{binary} statusline"}
+    if mine:  # never remember our own wrapper as "previous"
+        orig = embedded(sl["command"]) or (saved or {}).get("command", "")
+        if saved is None:
+            saved = {**sl, "command": orig} if orig else {}
+    else:
+        orig, saved = (sl or {}).get("command", ""), sl or {}
+    os.makedirs(os.path.dirname(prev), exist_ok=True)
+    with open(prev, "w") as f:
+        json.dump(saved, f, ensure_ascii=False)
+    cfg["statusLine"] = {**(sl or {"type": "command"}), "command": wrapper(binary, orig)}
 
 def main(mode, path, binary, wrap=True):
     path = os.path.realpath(path)  # settings.json is often a symlink into a dotfiles repo; keep the link
@@ -53,7 +77,7 @@ def main(mode, path, binary, wrap=True):
     for ev in EVENTS:
         groups = hooks.get(ev, [])
         if mode == "install":
-            entry = {"type": "command", "command": f"{binary} {ev}", "timeout": TIMEOUT.get(ev, 5)}
+            entry = {"type": "command", "command": f"{shlex.quote(binary)} {ev}", "timeout": TIMEOUT.get(ev, 5)}
             mine = [h for g in groups for h in g.get("hooks", []) if ours(h)]
             if mine:
                 mine[0].update(entry)  # upgrade: refresh command/timeout of an older install

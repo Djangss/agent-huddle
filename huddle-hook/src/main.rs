@@ -102,8 +102,15 @@ fn statusline() -> ! {
     } else {
         drop(tx);
     }
-    let state = env::var("XDG_STATE_HOME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/.local/state", env::var("HOME").unwrap_or_default()));
-    let cmd = std::fs::read_to_string(format!("{state}/agent-huddle/statusline.prev.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.get("command")?.as_str().map(String::from));
+    // The installed command embeds the previous command (--prev); the state file is only the fallback for older installs.
+    let args: Vec<String> = env::args().collect();
+    let cmd = match args.iter().position(|a| a == "--prev") {
+        Some(i) => args.get(i + 1).cloned(),
+        None => {
+            let state = env::var("XDG_STATE_HOME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/.local/state", env::var("HOME").unwrap_or_default()));
+            std::fs::read_to_string(format!("{state}/agent-huddle/statusline.prev.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.get("command")?.as_str().map(String::from))
+        }
+    };
     let mut code = 0;
     if let Some(c) = cmd.filter(|c| !c.trim().is_empty()) {
         if let Ok(mut ch) = process::Command::new("sh").arg("-c").arg(c).stdin(process::Stdio::piped()).spawn() {
