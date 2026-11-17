@@ -27,6 +27,7 @@ import NoSymbolO from "heroicons/24/outline/no-symbol.svg?raw";
 import XCircleO from "heroicons/24/outline/x-circle.svg?raw";
 import ArrowPathO from "heroicons/24/outline/arrow-path.svg?raw";
 import BeakerO from "heroicons/24/outline/beaker.svg?raw";
+import SquareStackO from "heroicons/24/outline/square-2-stack.svg?raw";
 import CpuChipO from "heroicons/24/outline/cpu-chip.svg?raw";
 import ClockO from "heroicons/24/outline/clock.svg?raw";
 import PauseCircleO from "heroicons/24/outline/pause-circle.svg?raw";
@@ -80,6 +81,7 @@ export const outline: Record<string, string> = {
   "arrow-path": ArrowPathO,
   "beaker": BeakerO,
   "cpu-chip": CpuChipO,
+  "square-2-stack": SquareStackO,
   "clock": ClockO,
   "pause-circle": PauseCircleO,
   "circle-stack": CircleStackO,

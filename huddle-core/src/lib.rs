@@ -60,6 +60,26 @@ pub struct Chip {
     pub url: Option<String>,
 }
 
+/// One subagent of a session (SubagentStart..SubagentStop).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Sub {
+    pub id: String,
+    pub kind: String,
+    pub desc: String,
+    pub background: bool,
+    pub started_at: u64,
+    pub ended_at: Option<u64>,
+    /// Current activity ("Reading main.rs"), tool calls so far, output tail (same shape as the session's).
+    pub tool: String,
+    pub tools: u32,
+    pub output: Vec<String>,
+    /// First line of its final report.
+    pub result: String,
+}
+
+/// Finished subagents stay listed this long.
+pub const SUB_KEEP_SECS: u64 = 600;
+
 fn chip(icon: &str, label: impl Into<String>, tone: &str) -> Chip {
     Chip { icon: icon.into(), label: label.into(), tone: tone.into(), url: None }
 }
@@ -109,8 +129,12 @@ pub struct Session {
     pub pushed: bool,
     #[serde(default)]
     pub files: Vec<String>,
+    /// Subagents in start order: running ones, and finished ones kept SUB_KEEP_SECS. Keyed by `id` (agent_id).
     #[serde(default)]
-    pub agents: Vec<String>,
+    pub subs: Vec<Sub>,
+    /// Parent `Agent` calls not yet matched to a SubagentStart: (type, description, background). FIFO.
+    #[serde(default, skip)]
+    pub queue: Vec<(String, String, bool)>,
     /// The parent's Stop arrived while subagents still ran: state stays Working until the last one stops.
     #[serde(default)]
     pub stopped: bool,
@@ -183,6 +207,14 @@ fn task_name(prompt: &str) -> Option<String> {
 
 /// Text out of a tool_response. Shapes differ per tool: Bash {stdout,stderr}, Read {file:{content}},
 /// Grep {content}, Glob {filenames}, or a plain string / content-block array. Write/Edit yield nothing.
+/// Append the last OUT_LINES non-empty lines of `buf` to a tail, keeping OUT_LINES.
+fn push_tail(out: &mut Vec<String>, buf: &str) {
+    let mut new: Vec<String> = buf.lines().rev().map(str::trim_end).filter(|l| !l.is_empty()).take(OUT_LINES).map(|l| l.chars().take(OUT_COLS).collect()).collect();
+    new.reverse();
+    out.extend(new);
+    out.drain(..out.len().saturating_sub(OUT_LINES));
+}
+
 fn out_text(v: &Value, buf: &mut String) {
     match v {
         Value::String(t) => {
@@ -290,13 +322,19 @@ pub fn tick(sessions: &mut [Session], now: u64) -> bool {
     let mut changed = false;
     for x in sessions {
         let before = std::mem::take(&mut x.chips);
+        let n = x.subs.len();
+        x.subs.retain(|g| g.ended_at.is_none_or(|e| now.saturating_sub(e) <= SUB_KEEP_SECS));
         x.derive(now);
-        changed |= x.chips != before;
+        changed |= x.chips != before || x.subs.len() != n;
     }
     changed
 }
 
 impl Session {
+    pub fn running(&self) -> usize {
+        self.subs.iter().filter(|g| g.ended_at.is_none()).count()
+    }
+
     /// Top-priority needs-you chip.
     pub fn need(&self) -> Option<&Chip> {
         self.chips.first().filter(|c| c.tone.starts_with("need"))
@@ -320,7 +358,7 @@ impl Session {
             id: id.into(), cwd: String::new(), dir: String::new(), task: None, renamed: false,
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, pending: None, alert: None, chips: vec![], mode: String::new(),
-            denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], agents: vec![], stopped: false, running: None,
+            denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], stopped: false, running: None,
             compacting: false, ctx_pct: None, model: None, branch: None, worktree: false, pr_url: None, reply: None, voice: None, bg_id: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
@@ -342,7 +380,7 @@ impl Session {
             _ if self.pending.is_some() => "needs permission".into(),
             s if s != State::Working && self.question.is_some() => self.question.clone().unwrap_or_default(),
             s if s != State::Working && self.alert.is_some() => self.alert.as_ref().map(|a| a.detail.clone()).unwrap_or_default(),
-            State::Working if self.stopped => format!("{} subagent{} working", self.agents.len(), if self.agents.len() == 1 { "" } else { "s" }),
+            State::Working if self.stopped => format!("{} subagent{} working", self.running(), if self.running() == 1 { "" } else { "s" }),
             State::Waiting => "Needs attention".into(),
             State::Done if self.voice.is_some() => self.reply.clone().unwrap_or_else(|| "Done".into()),
             State::Done => "Done".into(),
@@ -411,8 +449,8 @@ impl Session {
         if self.denied > 0 {
             c.push(chip("no-symbol", format!("Auto-denied ×{}", self.denied), "warn"));
         }
-        if !self.agents.is_empty() {
-            c.push(chip("cpu-chip", format!("×{} subagents", self.agents.len()), ""));
+        if self.running() > 0 {
+            c.push(chip("cpu-chip", format!("×{} subagents", self.running()), ""));
         }
         if self.compacting {
             c.push(chip("circle-stack", "Compacting", "warn"));
@@ -484,17 +522,39 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     x.ppid = ev.get("ppid").and_then(Value::as_u64).or(x.ppid);
     x.mode = s(ev, "permission_mode").map_or(std::mem::take(&mut x.mode), Into::into);
     let sub = ev.get("agent_id").is_some(); // subagent events must not flip the parent's state
-    // Running subagents, keyed by agent_id so duplicate events cannot drift the count. Any event carrying an id means it runs.
+    // Subagents keyed by agent_id, so duplicate events cannot drift the count. Any event carrying an id means it runs.
     // An empty agent_type marks an internal agent (not a user-visible subagent): never tracked.
     if let Some(a) = s(ev, "agent_id").filter(|_| s(ev, "agent_type") != Some("")) {
+        let kind = s(ev, "agent_type").unwrap_or("");
+        let i = x.subs.iter().position(|g| g.id == a).unwrap_or_else(|| {
+            let (_, desc, background) = x.queue.iter().position(|q| q.0 == kind).map(|k| x.queue.remove(k)).unwrap_or_default();
+            x.subs.push(Sub { id: a.into(), kind: kind.into(), desc, background, started_at: now, ended_at: None, tool: String::new(), tools: 0, output: vec![], result: String::new() });
+            x.subs.len() - 1
+        });
+        let g = &mut x.subs[i];
         if name == "SubagentStop" {
-            x.agents.retain(|g| g != a);
-            if x.agents.is_empty() && x.stopped {
+            g.ended_at = g.ended_at.or(Some(now));
+            g.result = s(ev, "last_assistant_message").and_then(|m| m.lines().find(|l| !l.trim().is_empty())).map_or(String::new(), |l| short(l.trim(), 120));
+            if x.running() == 0 && x.stopped {
                 (x.state, x.stopped) = (State::Done, false);
             }
-        } else if !x.agents.iter().any(|g| g == a) {
-            x.agents.push(a.into());
+        } else if g.ended_at.is_none() {
+            let input = ev.get("tool_input").unwrap_or(&Value::Null);
+            if name == "PreToolUse" {
+                g.tool = tool_subtitle(s(ev, "tool_name").unwrap_or(""), input);
+                g.tools += 1;
+            } else if let Some(r) = ev.get("tool_response").filter(|_| name == "PostToolUse") {
+                let mut buf = String::new();
+                out_text(r, &mut buf);
+                push_tail(&mut g.output, &buf);
+            }
         }
+    }
+    // Parent's Agent call: remember its description for the SubagentStart that follows.
+    if !sub && name == "PreToolUse" && matches!(s(ev, "tool_name"), Some("Agent" | "Task")) {
+        let input = ev.get("tool_input").unwrap_or(&Value::Null);
+        x.queue.push((s(input, "subagent_type").unwrap_or("general-purpose").into(), short(s(input, "description").unwrap_or(""), 80), input.get("run_in_background").and_then(Value::as_bool).unwrap_or(false)));
+        x.queue.drain(..x.queue.len().saturating_sub(16));
     }
     if !sub && matches!(name, "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "Stop" | "SessionStart") {
         x.alert = None;
@@ -579,11 +639,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             } else if let Some(r) = ev.get("tool_response") {
                 let mut buf = String::new();
                 out_text(r, &mut buf);
-                let mut new: Vec<String> = buf.lines().rev().map(str::trim_end).filter(|l| !l.is_empty()).take(OUT_LINES)
-                    .map(|l| l.chars().take(OUT_COLS).collect()).collect();
-                new.reverse();
-                x.output.extend(new);
-                x.output.drain(..x.output.len().saturating_sub(OUT_LINES));
+                push_tail(&mut x.output, &buf);
                 if tool == "Bash" && s(input, "command").is_some_and(|c| c.contains("gh pr create")) {
                     x.pr_url = pr_url(&buf).or(x.pr_url.take());
                 }
@@ -625,9 +681,10 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             x.question = msg.and_then(question);
             x.reply = msg.map(|m| short(m, 120)).filter(|m| !m.is_empty());
             x.running = None;
-            x.stopped = !x.agents.is_empty();
+            x.stopped = x.running() > 0;
             if x.stopped {
                 x.state = State::Working; // background subagents outlive the parent's Stop
+                x.subs.iter_mut().filter(|g| g.ended_at.is_none()).for_each(|g| g.background = true);
             }
         }
         // Turn ended on an API error (rate limit, auth, billing...). Next prompt or tool event clears it.

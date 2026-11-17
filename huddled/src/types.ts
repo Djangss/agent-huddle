@@ -23,6 +23,19 @@ export interface Chip {
   tone: string;
   url: string | null;
 }
+export interface Sub {
+  id: string;
+  kind: string;
+  desc: string;
+  background: boolean;
+  /** unix seconds */
+  started_at: number;
+  ended_at: number | null;
+  tool: string;
+  tools: number;
+  output: string[];
+  result: string;
+}
 export interface Session {
   id: string;
   dir: string;
@@ -39,4 +52,5 @@ export interface Session {
   chips: Chip[];
   todos: Todo[];
   output: string[];
+  subs: Sub[];
 }

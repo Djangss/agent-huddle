@@ -9,6 +9,7 @@
   let { s, open, answer, flash, fail }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string } = $props();
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
   const need = $derived(s.chips[0]?.tone.startsWith("need") ? s.chips[0] : null);
+  const live = $derived(s.subs.filter((g) => !g.ended_at));
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
   let confirm = $state(false);
   let timer: ReturnType<typeof setTimeout>;
@@ -31,6 +32,12 @@
   <div class="body">
     <div class="name">{title}</div>
     <Chips chips={s.chips} {fail} />
+    {#if live.length}
+      <div class="minis">
+        {#each live.slice(0, 3) as g (g.id)}<span title="{g.kind}: {g.desc}"><Mascot id={s.id} state="working" size={18} /></span>{/each}
+        {#if live.length > 3}<span class="more">+{live.length - 3}</span>{/if}
+      </div>
+    {/if}
     <div class="sub" class:lime={!!need || (!!flash && flash !== "Denied")}>{flash ?? s.subtitle}</div>
     <Perm {s} {answer} />
     <Ask {s} {answer} />
@@ -58,6 +65,9 @@
   .name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 150ms ease-out; }
   .sub.lime, .n { color: var(--lime); }
+  .minis { display: flex; gap: 3px; align-items: center; margin-top: 4px; }
+  .minis span { display: inline-flex; }
+  .more { font-size: 11px; color: var(--muted); }
   .prog { margin-top: 8px; font-size: 12px; color: var(--muted); }
   .n { font-weight: 600; }
   .bar { height: 3px; background: #3a3a3a; border-radius: 2px; margin-top: 5px; overflow: hidden; }

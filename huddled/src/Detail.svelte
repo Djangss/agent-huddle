@@ -10,6 +10,15 @@
   let { s, answer, flash, fail }: { s: Session; answer: (id: string, choice: string) => void; flash?: string; fail?: (e: unknown) => void } = $props();
   const need = $derived(s.chips[0]?.tone.startsWith("need") ? s.chips[0] : null);
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
+  let openId = $state<string | null>(null);
+  let now = $state(Math.floor(Date.now() / 1000));
+  // Elapsed time ticks only while this view is open and a subagent runs; no timer otherwise.
+  $effect(() => {
+    if (!s.subs.some((g) => !g.ended_at)) return;
+    const t = setInterval(() => (now = Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(t);
+  });
+  const fmt = (n: number) => `${Math.floor(Math.max(n, 0) / 60)}:${String(Math.max(n, 0) % 60).padStart(2, "0")}`;
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
   // Kind guessed from the todo text: terminal, edit, else file.
   const kind = (t: string) => (/\b(run|test|build|render|install|deploy|export|compile|lint|upload|start)/i.test(t) ? "command-line" : /\b(write|edit|add|fix|update|create|implement|change|rename|refactor|polish)/i.test(t) ? "pencil-square" : "document");
@@ -39,6 +48,27 @@
       </li>
     {/each}
   </ul>
+  {#if s.subs.length}
+    <div class="subs">
+      <div class="label">Subagents</div>
+      {#each s.subs as g (g.id)}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="sub-row" class:fin={!!g.ended_at} onclick={() => (openId = openId === g.id ? null : g.id)}>
+          <div class="line">
+            <Mascot id={s.id} state={g.ended_at ? "done" : "working"} size={20} />
+            <span class="badge">{g.kind}</span>
+            <span class="txt">{g.desc || g.kind}</span>
+            {#if g.background}<span title="Background"><Icon name="square-2-stack" size={13} /></span>{/if}
+            <span class="meta">{g.tools} tool{g.tools === 1 ? "" : "s"} · {fmt((g.ended_at ?? now) - g.started_at)}</span>
+          </div>
+          <div class="act">{g.ended_at ? g.result || "Done" : g.tool || "Starting"}</div>
+          {#if openId === g.id}
+            <pre>{#each g.output as l}<div>{l}</div>{:else}<div class="muted">no output yet</div>{/each}</pre>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {/if}
   <div class="term">
     <div class="label">Terminal</div>
     <pre>{#each s.output as l}<div>{l}</div>{:else}<div class="muted">no output yet</div>{/each}</pre>
@@ -69,6 +99,15 @@
   .kind { color: var(--muted); width: 14px; text-align: center; flex: none; }
   .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .completed .txt { color: var(--muted); }
+  .subs { display: flex; flex-direction: column; gap: 6px; }
+  .sub-row { background: #111; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  .sub-row .line { display: flex; align-items: center; gap: 6px; }
+  .badge { font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; }
+  .sub-row .txt { flex: 1; font-weight: 600; }
+  .meta { color: var(--muted); font-size: 11px; flex: none; }
+  .act { color: var(--muted); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 26px; }
+  .fin .txt { color: var(--muted); }
+  .sub-row pre { margin-top: 6px; }
   .term { background: #111; border-radius: 8px; padding: 8px 10px; }
   .label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
   pre { margin: 0; font: 11.5px/1.4 "JetBrains Mono", ui-monospace, monospace; user-select: text; }

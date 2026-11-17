@@ -390,9 +390,9 @@ fn background_subagent_outlives_parent_stop() {
     assert_eq!((v[0].state, v[0].subtitle.as_str()), (State::Working, "1 subagent working"));
     apply(&mut v, &sub_ev("PreToolUse", "a1", serde_json::json!({"tool_name": "Read"})), 4);
     apply(&mut v, &sub_ev("SubagentStart", "a1", serde_json::json!({})), 5); // duplicate: no drift
-    assert_eq!((v[0].agents.len(), v[0].state), (1, State::Working));
+    assert_eq!((v[0].running(), v[0].state), (1, State::Working));
     apply(&mut v, &sub_ev("SubagentStop", "a1", serde_json::json!({})), 6);
-    assert_eq!((v[0].state, v[0].subtitle.as_str(), v[0].agents.len()), (State::Done, "Done", 0));
+    assert_eq!((v[0].state, v[0].subtitle.as_str(), v[0].running()), (State::Done, "Done", 0));
     assert!(chips(&v[0]).contains(&"check-circle:Started it.".to_string()));
 }
 
@@ -429,9 +429,9 @@ fn internal_agents_are_ignored() {
     apply(&mut v, &ev_s("sa", "UserPromptSubmit", serde_json::json!({"prompt": "go"})), 1);
     apply(&mut v, &sub_ev("SubagentStart", "int1", serde_json::json!({"agent_type": ""})), 2);
     apply(&mut v, &ev_s("sa", "Stop", serde_json::json!({})), 3);
-    assert_eq!((v[0].agents.len(), v[0].state), (0, State::Done));
+    assert_eq!((v[0].running(), v[0].state), (0, State::Done));
     apply(&mut v, &sub_ev("SubagentStart", "a1", serde_json::json!({"agent_type": "Explore"})), 4);
-    assert_eq!(v[0].agents, ["a1"]);
+    assert_eq!(v[0].subs.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), ["a1"]);
 }
 
 #[test]
@@ -450,4 +450,55 @@ fn background_sessions_drop_unless_voice_agent() {
     // an untagged background event (agent removed from agents.json) drops the card
     apply(&mut v, &ev_s("vo", "PostToolUse", serde_json::json!({"attended": "0"})), 5);
     assert!(v.is_empty());
+}
+
+fn agent_call(desc: &str, kind: &str, bg: bool) -> Value {
+    ev_s("sa", "PreToolUse", serde_json::json!({"tool_name": "Agent", "tool_input": {"description": desc, "subagent_type": kind, "run_in_background": bg}}))
+}
+
+fn start(id: &str, kind: &str) -> Value {
+    sub_ev("SubagentStart", id, serde_json::json!({"agent_type": kind}))
+}
+
+fn real(n: usize) -> Vec<Session> {
+    let mut v = vec![];
+    for (i, l) in include_str!("../../tests/fixtures/subagents.ndjson").lines().take(n).enumerate() {
+        apply(&mut v, &serde_json::from_str(l).unwrap(), 1000 + i as u64 * 10);
+    }
+    v
+}
+
+#[test]
+fn real_parallel_pair_gets_descriptions_activity_and_reports() {
+    let v = real(11); // both started, parent Stop already seen
+    let g: Vec<_> = v[0].subs.iter().map(|g| (g.id.as_str(), g.desc.as_str(), g.tool.as_str(), g.tools, g.background)).collect();
+    assert_eq!(g, [("agent-a", "Find python files", "Running find . -type f -name '*.py' | sed 's|^\\.…", 1, true), ("agent-b", "Read the readme", "Reading README.md", 1, true)]);
+    assert_eq!(v[0].subtitle, "2 subagents working");
+    let v = real(17); // agent-b reported, agent-a still running
+    assert_eq!((v[0].subs[1].ended_at.is_some(), v[0].subs[1].result.starts_with("The README.md exists")), (true, true));
+    assert_eq!((v[0].running(), v[0].state), (1, State::Working)); // internal agents in the stream were ignored
+    let v = real(21);
+    assert_eq!((v[0].running(), v[0].subs.len(), v[0].subs[0].result.as_str(), v[0].state), (0, 2, "main.py", State::Done));
+}
+
+#[test]
+fn same_type_pair_pops_descriptions_in_order() {
+    let mut v = vec![];
+    for (i, e) in [agent_call("first", "Explore", false), agent_call("second", "Explore", true), agent_call("other", "Plan", false), start("a1", "Explore"), start("a2", "Explore"), start("a3", "Plan")].iter().enumerate() {
+        apply(&mut v, e, 1 + i as u64);
+    }
+    let d: Vec<_> = v[0].subs.iter().map(|g| (g.desc.as_str(), g.background)).collect();
+    assert_eq!(d, [("first", false), ("second", true), ("other", false)]);
+}
+
+#[test]
+fn finished_subagents_drop_after_ten_minutes_on_tick() {
+    let mut v = vec![];
+    apply(&mut v, &start("a1", "Explore"), 100);
+    apply(&mut v, &sub_ev("SubagentStop", "a1", serde_json::json!({"agent_type": "Explore", "last_assistant_message": "\nDone it.\nmore"})), 110);
+    assert_eq!(v[0].subs[0].result, "Done it.");
+    assert!(!tick(&mut v, 110 + SUB_KEEP_SECS));
+    apply(&mut v, &sub_ev("PostToolUse", "a1", serde_json::json!({"agent_type": "Explore", "tool_name": "Read", "tool_response": "late"})), 200); // late event: stays finished, no output
+    assert_eq!((v[0].running(), v[0].subs[0].output.len()), (0, 0));
+    assert!(tick(&mut v, 110 + SUB_KEEP_SECS + 1) && v[0].subs.is_empty());
 }

@@ -2,7 +2,7 @@
   import { solid } from "./icons";
   import type { State } from "./types";
   /** need: Heroicons name of the top needs-you tag, shown in the bubble. */
-  let { id, state, need = "" }: { id: string; state: State; need?: string } = $props();
+  let { id, state, need = "", size = 36 }: { id: string; state: State; need?: string; size?: number } = $props();
 
   const COLORS = ["#4c8dff", "#ff6fb5", "#ff9a3c", "#a276ff", "#4cd964", "#2ec4b6"];
   const color = $derived(COLORS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length]);
@@ -10,7 +10,7 @@
   const ink = { stroke: "#111", "stroke-width": 2.2, fill: "none", "stroke-linecap": "round" } as const;
 </script>
 
-<svg width="36" height="36" viewBox="0 0 36 36" class:dim={state === "ended"} class:bob={state === "working"}>
+<svg width={size} height={size} viewBox="0 0 36 36" class:dim={state === "ended"} class:bob={state === "working"}>
   <rect x="3" y="6" width="30" height="26" rx="7" fill={color} />
   <rect x="16" y="2" width="4" height="5" rx="2" fill={color} />
   {#key state}
