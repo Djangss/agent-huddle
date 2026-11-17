@@ -14,6 +14,7 @@ def ours(h):
     return MARK in h.get("command", "")
 
 def main(mode, path, binary):
+    path = os.path.realpath(path)  # settings.json is often a symlink into a dotfiles repo; keep the link
     cfg = json.load(open(path)) if os.path.exists(path) else {}
     hooks = cfg.setdefault("hooks", {})
     for ev in EVENTS:

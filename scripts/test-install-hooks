@@ -17,4 +17,7 @@ $h uninstall "$s"
 # no hooks key at all: install then uninstall must restore it
 echo '{"a":1}' > "$s"; $h install "$s" /x/huddle-hook; $h uninstall "$s"
 [ "$(jq -c . "$s")" = '{"a":1}' ] || { echo "empty round-trip differs"; exit 1; }
+# symlinked settings.json (dotfiles repo): the link must survive
+echo '{"a":1}' > "$d/real.json"; ln -sf real.json "$d/link.json"; $h install "$d/link.json" /x/huddle-hook
+[ -L "$d/link.json" ] || { echo "symlink replaced by a file"; exit 1; }
 echo "install-hooks: ok"
