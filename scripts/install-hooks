@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Merge/remove Agent Huddle hook entries in a Claude Code settings.json.
+
+usage: install-hooks install|uninstall SETTINGS_JSON [HOOK_BIN]
+Only entries whose command contains "huddle-hook" are ever added or removed.
+"""
+import json, os, sys
+
+EVENTS = ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+          "Notification", "Stop", "SubagentStop"]
+MARK = "huddle-hook"
+
+def ours(h):
+    return MARK in h.get("command", "")
+
+def main(mode, path, binary):
+    cfg = json.load(open(path)) if os.path.exists(path) else {}
+    hooks = cfg.setdefault("hooks", {})
+    for ev in EVENTS:
+        groups = hooks.get(ev, [])
+        if mode == "install":
+            if not any(ours(h) for g in groups for h in g.get("hooks", [])):
+                groups.append({"hooks": [{"type": "command", "command": f"{binary} {ev}", "timeout": 5}]})
+        else:
+            for g in groups:
+                g["hooks"] = [h for h in g.get("hooks", []) if not ours(h)]
+            groups = [g for g in groups if g["hooks"]]
+        if groups:
+            hooks[ev] = groups
+        else:
+            hooks.pop(ev, None)
+    if not hooks:
+        del cfg["hooks"]
+    tmp = path + ".huddle-tmp"
+    with open(tmp, "w") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+
+if __name__ == "__main__":
+    if len(sys.argv) < 3 or sys.argv[1] not in ("install", "uninstall"):
+        sys.exit(__doc__)
+    main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else os.path.expanduser("~/.local/bin/huddle-hook"))

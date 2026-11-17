@@ -1,0 +1,20 @@
+#!/bin/sh
+# Round-trip test on a temp settings file; never touches ~/.claude.
+set -eu
+d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+s=$d/settings.json
+cat > "$s" <<'J'
+{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"notify-send done"}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"guard.sh"}]}]},"permissions":{"allow":["Bash(ls)"]}}
+J
+cp "$s" "$d/orig.json"
+h=$(dirname "$0")/install-hooks
+$h install "$s" /x/huddle-hook
+$h install "$s" /x/huddle-hook   # idempotent
+[ "$(grep -c huddle-hook "$s")" = 8 ] || { echo "expected 8 entries"; exit 1; }
+jq -e '.hooks.Stop | length == 2' "$s" >/dev/null
+$h uninstall "$s"
+[ "$(jq -S . "$s")" = "$(jq -S . "$d/orig.json")" ] || { echo "round-trip differs"; exit 1; }
+# no hooks key at all: install then uninstall must restore it
+echo '{"a":1}' > "$s"; $h install "$s" /x/huddle-hook; $h uninstall "$s"
+[ "$(jq -c . "$s")" = '{"a":1}' ] || { echo "empty round-trip differs"; exit 1; }
+echo "install-hooks: ok"
