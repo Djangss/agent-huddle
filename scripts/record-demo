@@ -7,8 +7,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DRY=0; [[ ${1:-} == --dry-run ]] && DRY=1
 TRIM=${DEMO_TRIM:-2.2}   # seconds of recorder warm-up cut from the start (recorder sleep 2 + start-up)
+LEN=${DEMO_LEN:-27.5}   # GIF length in seconds (the sim storyboard length)
 # still name:seconds after the sim starts (see TIMELINE in huddle-sim.rs and the click timings in huddled/src/demo.ts)
-STILLS=(list:2.5 permission:3.4 question:5.9 detail:17.2 voice:23.9)
+STILLS=(list:2.5 permission:4.3 question:7.6 detail:16.8 voice:20.2)
+CROP="crop=iw-16:ih-16:8:8"   # the panel has an 8px transparent margin (shadow): film only the panel
 x() { if ((DRY)); then echo "+ $*"; else "$@"; fi; }
 
 # Run a one-shot KWin script and print the line it logged (KWin scripts cannot return values: read the journal back).
@@ -54,7 +56,7 @@ if ((DRY)); then echo "+ env ${ENVV[*]} target/release/huddled &"; GEOM="340x560
   env "${ENVV[@]}" target/release/huddled & HUDDLED=$!
   GEOM=
   for _ in $(seq 100); do
-    GEOM=$(kwin "const w = workspace.windowList().find(w => w.pid == $HUDDLED && w.caption === 'Agent Huddle'); const g = w && w.frameGeometry; print('TAG ' + (g ? Math.round(g.width) + 'x' + Math.round(g.height) + '+' + Math.round(g.x) + '+' + Math.round(g.y) : 'none'));") || true
+    GEOM=$(kwin "const w = workspace.windowList().find(w => w.pid == $HUDDLED && w.caption === 'Agent Huddle'); const g = w && w.clientGeometry; print('TAG ' + (g ? Math.round(g.width) + 'x' + Math.round(g.height) + '+' + Math.round(g.x) + '+' + Math.round(g.y) : 'none'));") || true
     [[ -n $GEOM && $GEOM != none ]] && break; GEOM=; sleep 0.3
   done
   [[ -n $GEOM ]] || { echo "record-demo: the dev widget never showed a window" >&2; exit 1; }
@@ -70,8 +72,8 @@ x env HUDDLE_SIM_SOCKET="$T/run/huddle.sock" target/release/huddle-sim --demo
 if ((!DRY)); then sleep 1; kill -INT "$REC"; wait "$REC" || true; REC=; fi
 
 gif() { # fps width
-  x ffmpeg -y -v error -ss "$TRIM" -i "$T/out/demo.mp4" -vf "fps=$1,scale=$2:-1:flags=lanczos,palettegen" "$T/out/pal.png"
-  x ffmpeg -y -v error -ss "$TRIM" -i "$T/out/demo.mp4" -i "$T/out/pal.png" -lavfi "fps=$1,scale=$2:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer" -loop 0 docs/demo.gif
+  x ffmpeg -y -v error -ss "$TRIM" -t "$LEN" -i "$T/out/demo.mp4" -vf "$CROP,fps=$1,scale=$2:-1:flags=lanczos,palettegen" "$T/out/pal.png"
+  x ffmpeg -y -v error -ss "$TRIM" -t "$LEN" -i "$T/out/demo.mp4" -i "$T/out/pal.png" -lavfi "$CROP,fps=$1,scale=$2:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer" -loop 0 docs/demo.gif
 }
 echo "== gif"
 gif 15 400
@@ -80,6 +82,6 @@ if ((!DRY)) && (( $(stat -c %s docs/demo.gif) > 5000000 )); then echo "record-de
 
 echo "== stills"
 for s in "${STILLS[@]}"; do
-  x ffmpeg -y -v error -ss "$(awk "BEGIN{print $TRIM + ${s#*:}}")" -i "$T/out/demo.mp4" -frames:v 1 "docs/screenshots/${s%%:*}.png"
+  x ffmpeg -y -v error -ss "$(awk "BEGIN{print $TRIM + ${s#*:}}")" -i "$T/out/demo.mp4" -vf "$CROP" -frames:v 1 "docs/screenshots/${s%%:*}.png"
 done
 ((DRY)) || ls -l docs/demo.gif docs/screenshots

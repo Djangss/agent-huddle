@@ -14,14 +14,15 @@ async function until(sel: string, text = "") {
 const dot = document.createElement("div");
 const style = document.createElement("style");
 style.textContent = `.demo-dot{position:fixed;left:0;top:0;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#fff;border:2px solid #111;opacity:.9;z-index:99;pointer-events:none;transition:transform 350ms ease-in-out}
-.demo-dot.tap{animation:demo-tap 300ms ease-out}@keyframes demo-tap{50%{box-shadow:0 0 0 10px #fff6}}`;
+.panel{height:calc(100vh - 16px)!important}.demo-dot.tap{animation:demo-tap 300ms ease-out}@keyframes demo-tap{50%{box-shadow:0 0 0 10px #fff6}}`;
 dot.className = "demo-dot";
 document.head.append(style);
 document.body.append(dot);
 dot.style.transform = "translate(300px,500px)";
 
-async function click(sel: string, text = "") {
+async function click(sel: string, text = "", hold = 0) {
   const e = await until(sel, text);
+  await sleep(hold); // let viewers read the target first
   const r = e.getBoundingClientRect();
   dot.style.transform = `translate(${r.left + Math.min(r.width / 2, 40)}px,${r.top + r.height / 2}px)`;
   await sleep(400);
@@ -34,34 +35,31 @@ async function click(sel: string, text = "") {
 
 export async function runDemo() {
   await sleep(300);
-  await click(".allow", "Allow"); // 2. permission
-  await sleep(1000);
-  await click(".ask label", "Bold claim"); // 3. question
+  await click(".allow", "Allow", 1200); // 2. permission
+  await click(".ask label", "Bold claim", 600); // 3. question
   await click(".send");
-  await sleep(1000);
-  await click(".allow.risky", "Allow"); // 4. risky command: second click
+  await click(".allow.risky", "Allow", 500); // 4. risky command: second click
   await sleep(500);
   await click(".allow.risky", "Confirm");
-  await sleep(1000);
-  await click(".allow", "Approve"); // plan
-  await until(".card", "Digest drafted"); // 5. plain-text question
-  await sleep(1500);
+  await click(".allow", "Approve", 700); // plan
+  await until(".card", "Friday"); // 5. plain-text question (Reply tag)
+  await sleep(600);
   await click(".card .name", "pixel-forge"); // 6. detail view
-  await sleep(1200);
+  await sleep(700);
   await click(".sub-row");
-  await sleep(1500);
+  await sleep(800);
   await click("button[title=Back]");
   await click("button[title='Needs me']"); // 7. filter, voice section
-  await sleep(1200);
+  await sleep(600);
   await click("button[title='Needs me']");
   await click(".section", "Voice agents");
-  await sleep(800);
+  await sleep(600);
   await click(".section", "Voice agents");
   await click("button[title='New session']"); // picker
-  await sleep(900);
+  await sleep(600);
   await click("button[title=Back]");
   await click("button[title='Summarize all']"); // digest
   await until(".digest .row");
-  await sleep(1800);
+  await sleep(1200);
   await click("button[title=Back]");
 }

@@ -86,16 +86,16 @@ enum Step {
 /// (ms since start, step). Init (sessions, chips, subagents) runs at 0 before the first entry.
 const TIMELINE: [(u64, Step); 14] = [
     (1500, Step::Work(0, 1)), (1500, Step::Work(1, 1)), (1500, Step::Work(2, 1)), (1500, Step::Work(3, 1)),
-    (3000, Step::Perm(0)),
-    (5000, Step::Question),
-    (7500, Step::Perm(1)),
-    (10500, Step::Perm(2)),
-    (12500, Step::Reply),
-    (14500, Step::Work(1, 2)),
-    (16500, Step::Work(1, 3)),
-    (18500, Step::Work(1, 4)),
-    (20000, Step::Work(3, 2)),
-    (31000, Step::End),
+    (3500, Step::Perm(0)),
+    (6500, Step::Question),
+    (9000, Step::Perm(1)),
+    (12000, Step::Perm(2)),
+    (14000, Step::Reply),
+    (16000, Step::Work(1, 2)),
+    (18000, Step::Work(1, 3)),
+    (20000, Step::Work(1, 4)),
+    (21500, Step::Work(3, 2)),
+    (27500, Step::End),
 ];
 const DEMO_REQS: [(&str, &str); 3] = [("Bash", "npm test -- auth"), ("Bash", "rm -rf node_modules dist"), ("ExitPlanMode", "# Split the auth module\n1. Extract token service\n2. Add refresh flow\n3. Update the tests")];
 
@@ -136,7 +136,7 @@ fn play() {
 fn main() {
     let a: Vec<String> = env::args().skip(1).collect();
     if a.iter().any(|x| x == "--help" || x == "-h") {
-        println!("usage: HUDDLE_SIM_SOCKET=/tmp/x/huddle.sock huddle-sim [--demo]   (or --real for the live daemon's socket)\n--demo plays a fixed ~30 s storyboard with anonymised sessions (for scripts/record-demo), then exits.\nFakes 4 sessions with supervision chips, a permission request (plain, risky, plan in turn) every 10 s and a question every 13 s.");
+        println!("usage: HUDDLE_SIM_SOCKET=/tmp/x/huddle.sock huddle-sim [--demo]   (or --real for the live daemon's socket)\n--demo plays a fixed ~27 s storyboard with anonymised sessions (for scripts/record-demo), then exits.\nFakes 4 sessions with supervision chips, a permission request (plain, risky, plan in turn) every 10 s and a question every 13 s.");
         return;
     }
     if env::var_os("HUDDLE_SIM_SOCKET").is_none() && !a.iter().any(|x| x == "--real") {
