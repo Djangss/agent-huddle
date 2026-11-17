@@ -1,0 +1,187 @@
+//! Pure session-state reducer: hook event JSON in, session list out. No I/O.
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Working,
+    Waiting,
+    Done,
+    Idle,
+    Ended,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Todo {
+    pub content: String,
+    pub status: String,
+    #[serde(rename = "activeForm", default)]
+    pub active_form: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Session {
+    pub id: String,
+    pub cwd: String,
+    pub dir: String,
+    pub task: Option<String>,
+    pub renamed: bool,
+    pub todos: Vec<Todo>,
+    pub last_tool: Option<String>,
+    pub subtitle: String,
+    pub progress_label: String,
+    pub done: usize,
+    pub total: usize,
+    pub state: State,
+    pub tmux_pane: Option<String>,
+    pub term_program: Option<String>,
+    pub ppid: Option<u64>,
+    pub updated_at: u64,
+    pub ended_at: Option<u64>,
+}
+
+pub const PRUNE_ENDED_SECS: u64 = 600;
+// shortcut: crashed sessions never send SessionEnd, so drop after 12h of silence.
+pub const PRUNE_STALE_SECS: u64 = 12 * 3600;
+
+fn s<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
+    v.get(k)?.as_str()
+}
+
+fn short(t: &str, n: usize) -> String {
+    let t = t.lines().next().unwrap_or("").trim();
+    if t.chars().count() <= n { t.into() } else { format!("{}…", t.chars().take(n).collect::<String>().trim_end()) }
+}
+
+fn base(p: &str) -> &str {
+    p.rsplit('/').next().unwrap_or(p)
+}
+
+const STOP: [&str; 14] = ["the", "a", "an", "to", "of", "in", "on", "for", "and", "so", "my", "this", "that", "please"];
+
+/// First 3 words of a prompt, punctuation stripped.
+fn task_name(prompt: &str) -> Option<String> {
+    let w: Vec<&str> = prompt
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|w| !w.is_empty() && !STOP.contains(&w.to_lowercase().as_str()))
+        .take(3)
+        .collect();
+    (!w.is_empty()).then(|| short(&w.join(" "), 28))
+}
+
+fn tool_subtitle(name: &str, input: &Value) -> String {
+    let file = || s(input, "file_path").map(base).unwrap_or("file").to_string();
+    match name {
+        "Bash" => format!("Running {}", short(s(input, "command").unwrap_or("command"), 40)),
+        "Read" => format!("Reading {}", file()),
+        "Edit" | "MultiEdit" | "NotebookEdit" => format!("Editing {}", file()),
+        "Write" => format!("Writing {}", file()),
+        "Grep" | "Glob" => format!("Searching {}", short(s(input, "pattern").unwrap_or(""), 30)),
+        "WebFetch" | "WebSearch" => "Browsing the web".into(),
+        "Task" | "Agent" => "Running a subagent".into(),
+        "TodoWrite" => "Planning".into(),
+        n => format!("Using {n}"),
+    }
+}
+
+impl Session {
+    fn new(id: &str, now: u64) -> Self {
+        Session {
+            id: id.into(), cwd: String::new(), dir: String::new(), task: None, renamed: false,
+            todos: vec![], last_tool: None, subtitle: String::new(), progress_label: String::new(),
+            done: 0, total: 0, state: State::Idle, tmux_pane: None, term_program: None, ppid: None,
+            updated_at: now, ended_at: None,
+        }
+    }
+
+    fn derive(&mut self) {
+        self.done = self.todos.iter().filter(|t| t.status == "completed").count();
+        self.total = self.todos.len();
+        let cur = self.todos.iter().find(|t| t.status == "in_progress");
+        self.progress_label = cur
+            .or_else(|| self.todos.iter().find(|t| t.status == "pending"))
+            .or(self.todos.last())
+            .map_or(String::new(), |t| t.content.clone());
+        self.subtitle = match self.state {
+            State::Waiting => "Needs attention".into(),
+            State::Done => "Done".into(),
+            State::Idle => "Idle".into(),
+            State::Ended => "Ended".into(),
+            State::Working => cur
+                .map(|t| t.active_form.clone())
+                .filter(|a| !a.is_empty())
+                .or(self.last_tool.clone())
+                .unwrap_or_else(|| "Working".into()),
+        };
+    }
+}
+
+/// Fold one hook event into the session list. Unknown sessions are created on first sight.
+pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
+    let Some(id) = s(ev, "session_id") else { return };
+    let Some(name) = s(ev, "event").or_else(|| s(ev, "hook_event_name")) else { return };
+    let i = sessions.iter().position(|x| x.id == id).unwrap_or_else(|| {
+        sessions.push(Session::new(id, now));
+        sessions.len() - 1
+    });
+    let x = &mut sessions[i];
+    x.updated_at = now;
+    if let Some(c) = s(ev, "cwd") {
+        x.cwd = c.into();
+        x.dir = base(c.trim_end_matches('/')).into();
+    }
+    x.tmux_pane = s(ev, "tmux_pane").map(Into::into).or(x.tmux_pane.take());
+    x.term_program = s(ev, "term_program").map(Into::into).or(x.term_program.take());
+    x.ppid = ev.get("ppid").and_then(Value::as_u64).or(x.ppid);
+    let sub = ev.get("agent_id").is_some(); // subagent events must not flip the parent's state
+    match name {
+        "SessionStart" => {
+            x.state = State::Idle;
+            x.ended_at = None;
+        }
+        "UserPromptSubmit" => {
+            let p = s(ev, "prompt").unwrap_or("").trim();
+            if let Some(n) = p.strip_prefix("/rename ") {
+                x.task = task_name(n).or(x.task.take());
+                x.renamed = true;
+            } else {
+                if x.task.is_none() && !x.renamed {
+                    x.task = task_name(p);
+                }
+                x.state = State::Working;
+            }
+        }
+        "PreToolUse" | "PostToolUse" if !sub => {
+            x.state = State::Working;
+            let tool = s(ev, "tool_name").unwrap_or("");
+            let input = ev.get("tool_input").unwrap_or(&Value::Null);
+            if name == "PostToolUse" && tool == "TodoWrite" {
+                if let Some(t) = input.get("todos").and_then(|t| serde_json::from_value(t.clone()).ok()) {
+                    x.todos = t;
+                }
+            } else if name == "PreToolUse" {
+                x.last_tool = Some(tool_subtitle(tool, input));
+            }
+        }
+        "Notification" => {
+            x.state = if s(ev, "notification_type") == Some("idle_prompt") { State::Idle } else { State::Waiting };
+        }
+        "Stop" => x.state = State::Done,
+        "SessionEnd" => {
+            x.state = State::Ended;
+            x.ended_at = Some(now);
+        }
+        _ => {}
+    }
+    x.derive();
+}
+
+/// Drop sessions ended >10 min ago or silent for 12h.
+pub fn prune(sessions: &mut Vec<Session>, now: u64) {
+    sessions.retain(|x| match x.ended_at {
+        Some(t) => now.saturating_sub(t) <= PRUNE_ENDED_SECS,
+        None => now.saturating_sub(x.updated_at) <= PRUNE_STALE_SECS,
+    });
+}
