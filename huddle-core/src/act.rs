@@ -69,6 +69,14 @@ pub fn read_tail(path: &str, n: u64) -> Option<String> {
     Some(String::from_utf8_lossy(&b).into())
 }
 
+/// First `n` bytes of a file (a transcript's first lines).
+pub fn read_head(path: &std::path::Path, n: u64) -> Option<String> {
+    use std::io::Read;
+    let mut b = vec![];
+    fs::File::open(path).ok()?.take(n).read_to_end(&mut b).ok()?;
+    Some(String::from_utf8_lossy(&b).into())
+}
+
 pub fn run(cmd: &mut Command) -> Result<String, String> {
     let o = cmd.output().map_err(|e| e.to_string())?;
     if o.status.success() {

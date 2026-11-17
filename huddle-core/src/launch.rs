@@ -1,0 +1,217 @@
+//! New session: pick a directory, start `claude` in its own tmux session. Process spawning stays in huddled except `launch`.
+use crate::act::{self, ancestors, current_client, parent_of, raise, tmux};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::{env, fs};
+
+pub const KEEP: usize = 10;
+
+/// tmux session name from a directory: basename restricted to `[A-Za-z0-9_-]` (tmux also dislikes `.` and `:`).
+pub fn sanitize(dir: &str) -> String {
+    let base = Path::new(dir).file_name().map_or("claude".into(), |n| n.to_string_lossy().into_owned());
+    let s: String = base.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '-' }).collect();
+    let s = s.trim_start_matches('-');
+    if s.is_empty() { "claude".into() } else { s.into() }
+}
+
+/// `name`, `name-2`, `name-3`... first one `taken` rejects.
+pub fn unique(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    let mut n = name.to_string();
+    for i in 2.. {
+        if !taken(&n) {
+            break;
+        }
+        n = format!("{name}-{i}");
+    }
+    n
+}
+
+/// tmux argv: every part separate, so the prompt may hold anything. `--` keeps a prompt that starts with `-` from reading as a flag.
+pub fn argv(name: &str, dir: &str, model: &str, prompt: &str) -> Vec<String> {
+    let mut a: Vec<String> = ["new-session", "-d", "-s", name, "-c", dir, "claude"].map(Into::into).to_vec();
+    if !model.is_empty() {
+        a.extend(["--model".into(), model.into()]);
+    }
+    if !prompt.is_empty() {
+        a.extend(["--".into(), prompt.into()]);
+    }
+    a
+}
+
+/// `~/.claude/projects` folder name back to a path: `/` became `-`, so try every split and keep one that exists.
+/// Lossy for names with `.` or `_` (those became `-` too); `project_cwd` is tried first.
+pub fn decode_project(folder: &str, is_dir: &impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    fn go(base: &Path, parts: &[&str], is_dir: &impl Fn(&Path) -> bool) -> Option<PathBuf> {
+        if parts.is_empty() {
+            return Some(base.into());
+        }
+        (1..=parts.len()).find_map(|k| {
+            let p = base.join(parts[..k].join("-"));
+            is_dir(&p).then(|| go(&p, &parts[k..], is_dir)).flatten()
+        })
+    }
+    let parts: Vec<&str> = folder.strip_prefix('-')?.split('-').collect();
+    go(Path::new("/"), &parts, is_dir)
+}
+
+/// The `cwd` recorded in the first lines of the newest transcript of a projects folder.
+pub fn project_cwd(folder: &Path) -> Option<String> {
+    let newest = fs::read_dir(folder).ok()?.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
+        .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())?;
+    let head = act::read_head(&newest.path(), 16384)?;
+    head.lines().find_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()?["cwd"].as_str().map(String::from))
+}
+
+/// Recent directories, most recent first, duplicates folded (latest time wins), only those that are still directories.
+pub fn merge_recent(mut all: Vec<(String, u64)>, is_dir: impl Fn(&str) -> bool) -> Vec<String> {
+    all.sort_by(|a, b| b.1.cmp(&a.1));
+    let mut seen = std::collections::HashSet::new();
+    all.into_iter().filter(|(p, _)| seen.insert(p.clone()) && is_dir(p)).map(|r| r.0).collect()
+}
+
+/// Directories of `projects/*` folders with their newest-file mtime (unix secs).
+pub fn project_dirs(projects: &Path) -> Vec<(String, u64)> {
+    fs::read_dir(projects).into_iter().flatten().flatten().filter_map(|e| {
+        let secs = e.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+        let dir = project_cwd(&e.path()).or_else(|| decode_project(&e.file_name().to_string_lossy(), &|p| p.is_dir()).map(|p| p.to_string_lossy().into()))?;
+        Some((dir, secs))
+    }).collect()
+}
+
+/// `~` and `~/x` to the home directory.
+pub fn expand(p: &str) -> String {
+    match p.strip_prefix('~') {
+        Some(r) if r.is_empty() || r.starts_with('/') => format!("{}{r}", env::var("HOME").unwrap_or_default()),
+        _ => p.into(),
+    }
+}
+
+/// Subdirectories matching a typed path (`~` expands). Hidden ones only when the typed fragment starts with `.`.
+pub fn complete(typed: &str) -> Vec<String> {
+    let t = expand(typed);
+    let (parent, frag) = t.rsplit_once('/').unwrap_or(("", &t));
+    let parent = if parent.is_empty() { "/" } else { parent };
+    let mut v: Vec<String> = fs::read_dir(parent).into_iter().flatten().flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(frag) && (!n.starts_with('.') || frag.starts_with('.')))
+        .map(|n| format!("{}/{n}", parent.trim_end_matches('/'))).collect();
+    v.sort();
+    v.truncate(30);
+    v
+}
+
+/// Push `dir` to the front of the remembered list (`ts\tpath` lines), keeping `KEEP`.
+pub fn remember(list: &str, dir: &str, now: u64) -> String {
+    let mut v: Vec<&str> = list.lines().filter(|l| l.split_once('\t').is_some_and(|x| x.1 != dir)).collect();
+    let new = format!("{now}\t{dir}");
+    v.insert(0, &new);
+    v.truncate(KEEP);
+    v.join("\n") + "\n"
+}
+
+pub fn parse_remembered(list: &str) -> Vec<(String, u64)> {
+    list.lines().filter_map(|l| l.split_once('\t').and_then(|(t, p)| Some((p.into(), t.parse().ok()?)))).collect()
+}
+
+/// Validate, start the tmux session, bring it to the user. Returns the session name.
+pub fn launch(dir: &str, model: &str, prompt: &str) -> Result<String, String> {
+    let dir = expand(dir);
+    let dir = dir.as_str();
+    if !Path::new(dir).is_absolute() || !Path::new(dir).is_dir() {
+        return Err(format!("not a directory: {dir}"));
+    }
+    if model.starts_with('-') || model.contains(char::is_whitespace) {
+        return Err("bad model".into());
+    }
+    let name = unique(&sanitize(dir), |n| tmux(&["has-session", "-t", &format!("={n}")]).is_ok());
+    let path = format!("{}:{}/.local/bin", env::var("PATH").unwrap_or_default(), env::var("HOME").unwrap_or_default());
+    let a = argv(&name, dir, model, prompt);
+    act::run(Command::new("tmux").args(&a).env("PATH", path))?;
+    let clients = tmux(&["list-clients", "-F", "#{client_activity} #{client_pid} #{client_tty} #{session_id}"]).unwrap_or_default();
+    match current_client(&clients) {
+        Some((pid, tty, _)) => {
+            tmux(&["switch-client", "-c", tty, "-t", &format!("={name}")])?;
+            raise(&ancestors(pid, parent_of))?;
+        }
+        None => {
+            let mut c = Command::new("konsole").args(["-e", "tmux", "attach", "-t", &format!("={name}")]).spawn().map_err(|e| e.to_string())?;
+            std::thread::spawn(move || drop(c.wait()));
+        }
+    }
+    Ok(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names() {
+        assert_eq!(sanitize("/home/djg/my.app v2"), "my-app-v2");
+        assert_eq!(sanitize("/home/djg/.config"), "config");
+        assert_eq!(sanitize("/"), "claude");
+        let taken = |n: &str| ["gantry", "gantry-2"].contains(&n);
+        assert_eq!(unique("gantry", taken), "gantry-3");
+        assert_eq!(unique("other", taken), "other");
+    }
+
+    #[test]
+    fn argv_separate_parts() {
+        assert_eq!(argv("a", "/d", "", ""), ["new-session", "-d", "-s", "a", "-c", "/d", "claude"]);
+        let a = argv("a", "/d", "haiku", "-x; rm -rf $HOME");
+        assert_eq!(a[7..], ["--model", "haiku", "--", "-x; rm -rf $HOME"]);
+    }
+
+    #[test]
+    fn decode() {
+        let dirs = ["/home", "/home/djg", "/home/djg/claude-config", "/home/djg/claude"];
+        let is_dir = |p: &Path| dirs.contains(&p.to_str().unwrap());
+        assert_eq!(decode_project("-home-djg-claude-config", &is_dir), Some("/home/djg/claude-config".into()));
+        assert_eq!(decode_project("-home-djg", &is_dir), Some("/home/djg".into()));
+        assert_eq!(decode_project("-home-nope", &is_dir), None);
+    }
+
+    #[test]
+    fn recent_order_and_dedupe() {
+        let all = vec![("/a".into(), 10), ("/b".into(), 30), ("/a".into(), 20), ("/gone".into(), 99)];
+        assert_eq!(merge_recent(all, |p| p != "/gone"), ["/b", "/a"]);
+    }
+
+    #[test]
+    fn remembered_keeps_ten_unique() {
+        let mut l = String::new();
+        for i in 0..12 {
+            l = remember(&l, &format!("/d{i}"), i);
+        }
+        l = remember(&l, "/d5", 50);
+        let r = parse_remembered(&l);
+        assert_eq!((r.len(), r[0].clone(), r.iter().filter(|x| x.0 == "/d5").count()), (10, ("/d5".into(), 50), 1));
+    }
+
+    #[test]
+    fn completes_and_cwd() {
+        let d = env::temp_dir().join(format!("huddle-launch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("alpha")).unwrap();
+        fs::create_dir_all(d.join("alps/.hid")).unwrap();
+        fs::create_dir_all(d.join(".dot")).unwrap();
+        fs::write(d.join("alfile"), "").unwrap();
+        let p = d.display().to_string();
+        assert_eq!(complete(&format!("{p}/al")), [format!("{p}/alpha"), format!("{p}/alps")]);
+        assert_eq!(complete(&format!("{p}/")).len(), 2);
+        assert_eq!(expand("~x"), "~x");
+        fs::write(d.join("alps/t.jsonl"), "{\"type\":\"summary\"}\n{\"cwd\":\"/x/y\"}\n").unwrap();
+        assert_eq!(project_cwd(&d.join("alps")).as_deref(), Some("/x/y"));
+        let _ = fs::remove_dir_all(d);
+    }
+
+    /// Real launch into a temp dir: `cargo test -p huddle-core -- --ignored launch_real --nocapture`
+    #[test]
+    #[ignore]
+    fn launch_real() {
+        let d = env::temp_dir().join("huddle-real-launch");
+        fs::create_dir_all(&d).unwrap();
+        println!("{}", launch(d.to_str().unwrap(), "haiku", "reply ok").unwrap());
+    }
+}

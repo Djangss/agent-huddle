@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import Card from "./Card.svelte";
   import Detail from "./Detail.svelte";
+  import NewSession from "./NewSession.svelte";
   import Icon from "./Icon.svelte";
   import type { Session } from "./types";
 
@@ -31,6 +32,7 @@
   const voices = $derived(sessions.filter((x) => x.voice));
   const shownVoices = $derived(shownSessions.filter((x) => x.voice));
   let voiceOff = $state(false);
+  let picking = $state(false);
   let toast = $state("");
   function fail(e: unknown) {
     toast = String(e);
@@ -55,24 +57,27 @@
 </script>
 
 <svelte:document onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
-<svelte:window onkeydown={(e) => e.key === "Escape" && (sel = null)} />
+<svelte:window onkeydown={(e) => e.key === "Escape" && ((sel = null), (picking = false))} />
 
 <div class="panel">
   <header data-tauri-drag-region>
-    {#if cur}
-      <button title="Back" onclick={() => (sel = null)}><Icon name="arrow-left" /></button>
+    {#if cur || picking}
+      <button title="Back" onclick={() => ((picking = false), (sel = null))}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
     <span class="title" data-tauri-drag-region>Agent Huddle</span>
     <span class="count" data-tauri-drag-region>{sessions.length - voices.length}</span>
     <span class="spacer" data-tauri-drag-region></span>
+    <button title="New session" class:on={picking} onclick={() => ((sel = null), (picking = !picking))}><Icon name="plus" /></button>
     <button title="Needs me" class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" /></button>
     <button title="Mute" onclick={() => invoke("toggle_mute")}><Icon name={muted ? "bell-slash" : "bell"} /></button>
     <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>
     <button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>
   </header>
-  {#if !collapsed && cur}
+  {#if !collapsed && picking}
+    <NewSession {fail} done={() => (picking = false)} />
+  {:else if !collapsed && cur}
     <Detail s={cur} {answer} {fail} flash={flash[cur.id]} />
   {:else if !collapsed}
     <div class="list">
