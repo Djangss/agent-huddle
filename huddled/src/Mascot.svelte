@@ -20,9 +20,9 @@
 
 <span class="m" class:dim={state === "ended"} style:width="{size}px" style:height="{size}px">
   {#if size >= 24}
-    <Blobatar {@attach eyes} name={id} {size} animate="always" expression={FACE[state]} background="squircle" />
+    <Blobatar {@attach eyes} name={id} {size} animate="always" expression={FACE[state]} background={false} />
   {:else}
-    <Blobatar name={id} {size} expression={FACE[state]} background="squircle" />
+    <Blobatar name={id} {size} expression={FACE[state]} background={false} />
   {/if}
   {#if need}
     <svg class="bubble" viewBox="0 0 36 36" width={size} height={size}>

@@ -30,7 +30,8 @@
 
 <style>
   .menu { position: relative; display: inline-flex; }
-  .pop { position: absolute; right: 0; top: 100%; z-index: 20; margin-top: 4px; min-width: 170px; background: var(--card); border-radius: 10px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; }
+  .pop { position: absolute; right: 0; top: 100%; z-index: 20; margin-top: 4px; min-width: 170px; background: var(--card); border-radius: 10px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; max-height: calc(100vh - 64px); overflow-y: auto; overscroll-behavior: contain; }
+  .pop > * { flex: none; } /* short window: the menu scrolls instead of squeezing its rows */
   .pop button { display: flex; align-items: center; gap: 8px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
   .pop button:hover { background: #333; }
   .pop button.on { color: var(--lime); }

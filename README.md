@@ -120,7 +120,7 @@ Optional `~/.config/agent-huddle/config.toml` (`$XDG_CONFIG_HOME` honoured), rea
 
 The parser reads only this TOML subset (strings, numbers, booleans, one-line string arrays, `[theme]`).
 
-Fonts: Inter and JetBrains Mono are bundled (`huddled/src/assets/fonts`, SIL OFL licences alongside). Mascots are [blobatar](https://github.com/Alain00/blobatar) faces (MIT, `blobatar` + `@blobatar/svelte`): one face per session id (and per subagent id), an expression per state (working `thinking`, waiting `surprised`, done `happy`, idle `sleepy`, error `sad`, ended dimmed with eyes parked). Waiting agents, and the face in the detail header, follow the pointer with their eyes (`@blobatar/svelte/gaze`; the driver only runs while the pointer moves). Faces under 24 px (subagent strips) are static. Mascot animations and gaze stop under `prefers-reduced-motion`.
+Fonts: Inter and JetBrains Mono are bundled (`huddled/src/assets/fonts`, SIL OFL licences alongside). Mascots are [blobatar](https://github.com/Alain00/blobatar) faces (MIT, `blobatar` + `@blobatar/svelte`): one face per session id (and per subagent id), no backdrop, an expression per state (working `thinking`, waiting `surprised`, done `happy`, idle `sleepy`, error `sad`, ended dimmed with eyes parked). Waiting agents, and the face in the detail header, follow the pointer with their eyes (`@blobatar/svelte/gaze`; the driver only runs while the pointer moves). Faces under 24 px (subagent strips) are static. Mascot animations and gaze stop under `prefers-reduced-motion`.
 
 ## Limits
 
