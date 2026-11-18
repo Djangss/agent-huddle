@@ -102,7 +102,8 @@
   .num { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
   .pick { display: inline-flex; align-items: center; gap: 4px; max-width: 60%; background: var(--card); color: var(--text); border: 0; border-radius: 999px; padding: 3px 8px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pick:hover, .play:hover { filter: brightness(1.25); }
-  .sounds { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 2px; }
+  /* gutter + right padding: the (overlay) scrollbar must not cover the play buttons */
+  .sounds { list-style: none; margin: 0; padding: 0 10px 0 0; max-height: 180px; overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 2px; }
   .sounds li { display: flex; align-items: center; border-radius: 6px; }
   .sounds li.on { background: var(--card); color: var(--lime); }
   .opt { flex: 1; text-align: left; background: none; color: inherit; border: 0; padding: 4px 6px; font: inherit; font-size: 12px; cursor: pointer; }
