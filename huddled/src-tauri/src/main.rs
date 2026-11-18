@@ -457,7 +457,14 @@ fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waitin
     if let Some(n) = x.voice.as_deref().filter(|n| !n.starts_with('-')) {
         act::run(Command::new("whisrs").args(["agent", n, "--stop"]))?;
     } else if let Some(p) = &x.tmux_pane {
-        act::tmux(&["kill-pane", "-t", p])?;
+        // Stop claude only: the pane keeps its shell, so the tmux session and terminal stay open.
+        let pid = x.ppid.and_then(|q| act::claude_pid(q, act::parent_of, act::proc_comm));
+        let wp = act::tmux(&["display-message", "-p", "-t", p, "#{session_windows} #{window_panes}"]).unwrap_or_default();
+        match act::close_how(pid, &wp) {
+            act::CloseHow::Pid(pid) => { act::run(Command::new("kill").args(["-TERM", &pid.to_string()]))?; }
+            act::CloseHow::KillPane => { act::tmux(&["kill-pane", "-t", p])?; }
+            act::CloseHow::Refuse => return Err("can't find claude process (killing the last pane would end the tmux session)".into()),
+        }
     } else {
         let pid = x.ppid.and_then(|p| act::claude_pid(p, act::parent_of, act::proc_comm)).ok_or("can't find claude process")?;
         act::run(Command::new("kill").args(["-TERM", &pid.to_string()]))?;

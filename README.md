@@ -77,6 +77,7 @@ Checked against the Claude Code hooks docs (installed version 2.1.326). Every ev
 - `SessionEnd`, or closing a card from the widget, removes the session at once (header count = cards shown).
 - Background sessions (`claude --bg`) never appear, except whisrs voice agents (below). Signal, checked on 2.1.326 by logging hook payloads of a real `--bg` session against an interactive tmux one: env `CLAUDE_CODE_SESSION_ATTENDED` is `0` for background, `1` for interactive; the hook payload and `TERM`/`TMUX` env look the same (the daemon forwards the terminal env), so those do not discriminate. `huddle-hook` forwards it as `attended`; the reducer drops any event carrying `"0"`. Undocumented env var: if a Claude Code update renames it, background sessions reappear.
 - **Voice agents (whisrs)**: a background session whose `session_id` is listed in `$XDG_DATA_HOME/whisrs/agents.json` (default `~/.local/share/whisrs/agents.json`, keys `agents.<name>.session_id` / `bg_id`) is kept and shown in a collapsible **Voice agents** section (microphone icon, own count, collapse persisted as state-dir file `voice_collapsed`) below the terminal sessions; hidden when there are none. The daemon tags such events with `voice` (agent name) and `bg_id` before the reducer; the file is re-read only when its mtime changed, checked on each background event (no polling), and a missing or garbled file means no voice agents. The card shows the agent name, the hook-driven state and the first line of the last reply, with the usual needs-you tags and Allow/Deny/Choice/Plan actions. There is no reliable "speaking" signal: hooks only know a turn is running (`turn_running` in the file covers thinking and speaking alike), so the card says working, not speaking. Jump opens `claude attach <bg_id>` in a tmux window `voice:<name>` in the session of the most recently active tmux client (reusing it if already open) and raises that terminal; Close runs `whisrs agent <name> --stop` and drops the card (it returns with the next event). The microphone button on a voice card runs `whisrs agent <name>` (click again to stop and send; `whisrs status` says whether it is recording). The detail view adds **New** (`--new`) and a text field (`--text=<msg>`, argv, no shell). Same fullscreen gate as dictation. Not verified against a live whisrs turn.
+- **Close / Jump (tmux)**: Close on a tmux session SIGTERMs only its `claude` process, so the pane keeps its shell and the tmux session and terminal stay open; if the process cannot be found it kills the pane only when that does not end the tmux session, else it reports an error. Jump switches the tmux client attached to that session, or the most recently active client when none is, then raises its terminal.
 - `Stop`: `last_assistant_message` (documented Stop field, no transcript read). If its last sentence ends with `?` (trailing markdown/quotes ignored) the card gets a lime "Question" tag, attention border, the question as subtitle, the attention sound (mute and `sound_volume` apply) and one `notify-send` desktop notification (app "Agent Huddle", title = card title). The next `UserPromptSubmit` clears it. `huddle-sim` ends one session's turn this way.
 - Events with `agent_id` (subagents) do not change the parent's tools, todos or dialogs, but they track subagents per session (`Session.subs`, keyed by `agent_id`; `SubagentStart` or any event carrying one adds, `SubagentStop` marks it done with the first line of `last_assistant_message`). Per subagent: type, description, last tool ("Reading main.rs"), tool count, output tail (same extractor as the session's), elapsed time. The description comes from the parent's `PreToolUse` with `tool_name` `Agent` (`tool_input.description`, `subagent_type`, `run_in_background`): pushed on a per-session FIFO, popped by the next `SubagentStart` of the same type (two same-type subagents started at the same instant may swap descriptions). Checked on 2.1.326 with a real run: `tool_input` holds `description`, `prompt`, `subagent_type` and no `run_in_background` even for two subagents that ran async (their `PostToolUse` `tool_response` has `agentId`, `isAsync`, and `Stop`/`SubagentStop` carry `background_tasks[]` with `id`, `description`, `agent_type`, `status`; not used, the FIFO is enough). So a subagent still running when the parent `Stop`s is marked background. The card shows a mini-mascot per running subagent (3 then `+N`, hover = type + description); the detail view has a Subagents section (click a row for its output tail or report; elapsed time ticks only while that view is open). Finished subagents stay listed 10 min (dropped on the 30 s tick). The running count keeps the card Working while any run. A parent `Stop` while any run keeps the card Working ("N subagents working"); it turns Done, with the done sound, when the last one stops. A needs-you tag still wins. A subagent that dies without `SubagentStop` keeps the count until `SessionStart` or the 12h prune (the Stalled chip shows after 5 min of silence).
 
@@ -98,6 +99,24 @@ Each card shows chips under the title (3 + `+N`, all in the detail view). Icons 
 
 ## Summaries
 The detail view has a **Summarize** button and the header a **Summarize all** button. The daemon runs `claude -p --model haiku` (your Claude Code login, 30 s timeout, temp cwd) on the last ~40 KB of the session transcript plus the card's todos, tags and subagents. Summaries are cached per session until the transcript changes. The summariser's own run is a background session (`attended` 0), so it never shows as a card.
+
+## Keyboard
+
+While the widget has focus (ignored while typing in a field):
+
+| Keys | Does |
+|---|---|
+| ↓ / ↑ or j / k | Move over the cards (an open detail follows) |
+| Enter | Open the highlighted card's detail |
+| 1-9 | Open the Nth card's detail |
+| Esc | Back |
+| t | Jump to its terminal |
+| a / d | Allow / Deny the pending permission (plans: Approve / Keep planning); a risky command needs `a` twice within 3 s |
+| m | Mic: dictate into the session, or talk to a voice agent |
+| x | Close the session (press twice within 3 s) |
+| Ctrl+= / Ctrl+- | Next / previous size preset |
+
+Actions apply to the open detail, else to the highlighted card.
 
 ## Config
 
