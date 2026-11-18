@@ -1,8 +1,15 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import { tick } from "svelte";
+  import { hitArea } from "./hit";
   import { ui } from "./ui.svelte";
   let { muted, needsOnly, onNew, onRecent, onDigest, onNeeds, onMute, onSize }: { muted: boolean; needsOnly: boolean; onNew: () => void; onRecent: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void } = $props();
   let open = $state(false);
+  // The popup can hang below a short panel: widen the clickable area while it is open.
+  $effect(() => {
+    open; // re-run on toggle
+    tick().then(hitArea);
+  });
   const run = (f: () => void) => () => ((open = false), f());
   const sizes: Record<string, string> = { small: "S", medium: "M", large: "L", xl: "XL", xxl: "XXL", custom: "Custom" };
 </script>

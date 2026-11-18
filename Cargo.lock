@@ -1335,6 +1335,7 @@ dependencies = [
 name = "huddled"
 version = "0.1.0"
 dependencies = [
+ "gtk",
  "huddle-core",
  "serde_json",
  "tauri",

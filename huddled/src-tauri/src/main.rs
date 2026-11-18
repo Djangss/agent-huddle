@@ -107,6 +107,26 @@ fn apply_size(app: &AppHandle, z: Size, custom: (f64, f64)) {
     let _ = w.set_zoom(app.state::<Config>().scale * z.zoom());
 }
 
+/// Only this rectangle (CSS px from the page) takes clicks; the transparent rest of the window passes them through.
+#[tauri::command]
+fn set_hit_area(app: AppHandle, cur: tauri::State<Cur>, x: f64, y: f64, w: f64, h: f64) {
+    use gtk::prelude::WidgetExt;
+    let Some(win) = app.get_webview_window("main") else { return };
+    // Page px times the webview zoom gives window px (xxl and the `scale` key zoom the page).
+    let z = app.state::<Config>().scale * cur.0.lock().unwrap().0.zoom();
+    let (x0, y0) = ((x * z).floor() as i32, (y * z).floor() as i32);
+    let (x1, y1) = (((x + w) * z).ceil() as i32, ((y + h) * z).ceil() as i32);
+    if x1 - x0 < 20 || y1 - y0 < 20 {
+        return; // never leave a sliver that would make the widget unclickable
+    }
+    let w2 = win.clone();
+    let _ = win.run_on_main_thread(move || {
+        if let Ok(g) = w2.gtk_window() {
+            g.input_shape_combine_region(Some(&gtk::cairo::Region::create_rectangle(&gtk::cairo::RectangleInt::new(x0, y0, x1 - x0, y1 - y0))));
+        }
+    });
+}
+
 #[tauri::command]
 fn get_size(cur: tauri::State<Cur>) -> &'static str {
     cur.0.lock().unwrap().0.name()
@@ -717,7 +737,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_size, size_step, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

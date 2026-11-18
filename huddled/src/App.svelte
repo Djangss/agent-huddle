@@ -10,6 +10,7 @@
   import Digest from "./Digest.svelte";
   import Detail from "./Detail.svelte";
   import NewSession from "./NewSession.svelte";
+  import { hitArea } from "./hit";
   import Recent from "./Recent.svelte";
   import Icon from "./Icon.svelte";
   import type { Session, Usage } from "./types";
@@ -142,9 +143,10 @@
 <svelte:document onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window
   onkeydown={key}
+  onresize={hitArea}
 />
 
-<div class="panel">
+<div class="panel" {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
   <header data-tauri-drag-region>
     {#if cur || picking || digestIds || recent}
       <button title="Back" onclick={() => ((picking = false), (sel = null), (digestIds = null), (recent = false))}><Icon name="arrow-left" /></button>
