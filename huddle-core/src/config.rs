@@ -229,12 +229,14 @@ pub fn set_value(text: &str, table: &str, key: &str, value: &str) -> String {
 
 /// A settings-panel edit, validated and clamped like the parser: (table, key, TOML value). None: unknown key or bad value.
 pub fn setting(key: &str, v: &str) -> Option<(&'static str, &'static str, String)> {
-    let k = ["size", "scale", "sound", "sound_volume", "permission_timeout_secs", "question_timeout_secs", "auto_summary", "game_mode", "accent"].into_iter().find(|k| *k == key)?;
+    let k = ["size", "scale", "sound", "sound_volume", "permission_timeout_secs", "question_timeout_secs", "auto_summary", "game_mode", "accent", "width", "height"].into_iter().find(|k| *k == key)?;
     let num = |lo: f64, hi: f64| v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| n.clamp(lo, hi).to_string());
     let val = match k {
         "size" => format!("\"{}\"", Size::parse(v)?.name()),
         "scale" => num(0.75, 1.5)?,
         "sound_volume" => num(0.0, 1.0)?,
+        "width" => v.parse::<f64>().ok().filter(|n| n.is_finite())?.clamp(MIN_SIZE.0, MAX_SIZE.0).round().to_string(),
+        "height" => v.parse::<f64>().ok().filter(|n| n.is_finite())?.clamp(MIN_SIZE.1, MAX_SIZE.1).round().to_string(),
         "permission_timeout_secs" | "question_timeout_secs" => num(5.0, 125.0)?,
         "accent" => format!("\"{}\"", color(&format!("\"{v}\""))?),
         _ => v.parse::<bool>().ok()?.to_string(),
@@ -329,6 +331,7 @@ mod tests {
         assert_eq!(setting("size", "xl"), Some(("", "size", "\"wide\"".into())));
         assert_eq!(setting("accent", "#ABCDEF"), Some(("theme", "accent", "\"#ABCDEF\"".into())));
         assert_eq!(setting("accent", "red\"; x"), None);
+        assert_eq!((setting("width", "700.4"), setting("height", "99999")), (Some(("", "width", "700".into())), Some(("", "height", "3000".into()))));
         assert_eq!((setting("sound", "maybe"), setting("nope", "1"), setting("sound", "false").unwrap().2), (None, None, "false".into()));
     }
 

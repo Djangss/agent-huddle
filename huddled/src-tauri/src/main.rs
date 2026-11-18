@@ -95,7 +95,7 @@ fn set_cfg(app: &AppHandle, edits: &[(&str, &str, String)]) -> Result<(), String
 }
 
 fn settings(c: &Config) -> serde_json::Value {
-    serde_json::json!({ "size": c.size.name(), "scale": c.scale, "sound": c.sound, "sound_volume": c.sound_volume, "permission_timeout_secs": c.permission_timeout_secs, "question_timeout_secs": c.question_timeout_secs, "auto_summary": c.auto_summary, "game_mode": c.game_mode, "accent": c.theme.accent })
+    serde_json::json!({ "size": c.size.name(), "scale": c.scale, "sound": c.sound, "sound_volume": (c.sound_volume as f64 * 100.0).round() / 100.0, "width": c.width, "height": c.height, "permission_timeout_secs": c.permission_timeout_secs, "question_timeout_secs": c.question_timeout_secs, "auto_summary": c.auto_summary, "game_mode": c.game_mode, "accent": c.theme.accent })
 }
 
 #[tauri::command]
@@ -108,7 +108,7 @@ fn get_settings(app: AppHandle) -> serde_json::Value {
 fn set_setting(app: AppHandle, key: String, value: String) -> Result<(), String> {
     let (t, k, v) = config::setting(&key, &value).ok_or_else(|| format!("bad value for {key}"))?;
     set_cfg(&app, &[(t, k, v)])?;
-    if key == "size" || key == "scale" {
+    if ["size", "scale", "width", "height"].contains(&key.as_str()) {
         let c = conf(&app);
         show_size(&app, c.size, clamp_size((c.width, c.height)));
     }
