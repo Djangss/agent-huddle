@@ -665,7 +665,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         let g = &mut x.subs[i];
         if name == "SubagentStop" {
             g.ended_at = g.ended_at.or(Some(now));
-            g.result = s(ev, "last_assistant_message").and_then(|m| m.lines().find(|l| !l.trim().is_empty())).map_or(String::new(), |l| short(l.trim(), 120));
+            g.result = s(ev, "last_assistant_message").map_or(String::new(), |m| cap(m.trim())); // whole message: the detail shows its first line, all of it on click
             if x.running() == 0 && x.stopped {
                 (x.state, x.stopped) = (State::Done, false);
             }

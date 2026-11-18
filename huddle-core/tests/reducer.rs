@@ -496,7 +496,7 @@ fn finished_subagents_drop_after_ten_minutes_on_tick() {
     let mut v = vec![];
     apply(&mut v, &start("a1", "Explore"), 100);
     apply(&mut v, &sub_ev("SubagentStop", "a1", serde_json::json!({"agent_type": "Explore", "last_assistant_message": "\nDone it.\nmore"})), 110);
-    assert_eq!(v[0].subs[0].result, "Done it.");
+    assert_eq!(v[0].subs[0].result, "Done it.\nmore"); // whole message kept; the UI shows its first line
     assert!(!tick(&mut v, 110 + SUB_KEEP_SECS));
     apply(&mut v, &sub_ev("PostToolUse", "a1", serde_json::json!({"agent_type": "Explore", "tool_name": "Read", "tool_response": "late"})), 200); // late event: stays finished, no output
     assert_eq!((v[0].running(), v[0].subs[0].output.len()), (0, 0));

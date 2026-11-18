@@ -91,7 +91,11 @@
             <span class="badge">{g.kind}</span>
             <span class="txt">{g.desc || g.kind}</span>
           </span>
-          <span class="meta">{g.ended_at ? plain(g.result) || "Done" : g.tool || "Starting"}</span>
+          {#if openSub === g.id && g.result}
+            <span class="meta md">{@html md(g.result)}</span>
+          {:else}
+            <span class="meta">{g.ended_at ? plain(g.result.split("\n").find((l) => l.trim()) ?? "") || "Done" : g.tool || "Starting"}</span>
+          {/if}
         </button>
       {/each}
     </div>
@@ -166,7 +170,7 @@
   .sub-row .txt { flex: 1; font-weight: 600; }
   /* one line by default, so a long result never widens the detail; click the row for all of it */
   .sub-row .meta { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sub-row.open .meta { white-space: pre-wrap; word-break: break-word; user-select: text; }
+  .sub-row.open .meta { white-space: normal; overflow-wrap: anywhere; user-select: text; }
   .fin .txt { color: var(--muted); }
   .talk, .fold { display: flex; flex-direction: column; gap: 4px; }
   .who { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; margin-top: 4px; }
