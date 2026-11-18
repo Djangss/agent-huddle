@@ -56,6 +56,7 @@ import MoonS from "heroicons/24/solid/moon.svg?raw";
 
 import EllipsisHorizontalO from "heroicons/24/outline/ellipsis-horizontal.svg?raw";
 import ArrowsPointingOutO from "heroicons/24/outline/arrows-pointing-out.svg?raw";
+import Cog6ToothO from "heroicons/24/outline/cog-6-tooth.svg?raw";
 import MinusO from "heroicons/24/outline/minus.svg?raw";
 import ChevronRightO from "heroicons/24/outline/chevron-right.svg?raw";
 import ClipboardDocumentO from "heroicons/24/outline/clipboard-document.svg?raw";
@@ -104,6 +105,7 @@ export const outline: Record<string, string> = {
   "check-circle": CheckCircleO,
   "ellipsis-horizontal": EllipsisHorizontalO,
   "arrows-pointing-out": ArrowsPointingOutO,
+  "cog-6-tooth": Cog6ToothO,
   "minus": MinusO,
   "chevron-right": ChevronRightO,
   "clipboard-document": ClipboardDocumentO,

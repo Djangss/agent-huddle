@@ -3,7 +3,7 @@
   import { tick } from "svelte";
   import { hitArea } from "./hit";
   import { ui } from "./ui.svelte";
-  let { muted, needsOnly, onNew, onRecent, onDigest, onNeeds, onMute, onSize }: { muted: boolean; needsOnly: boolean; onNew: () => void; onRecent: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void } = $props();
+  let { muted, needsOnly, onNew, onRecent, onSettings, onDigest, onNeeds, onMute, onSize }: { muted: boolean; needsOnly: boolean; onNew: () => void; onRecent: () => void; onSettings: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void } = $props();
   let open = $state(false);
   // Short window: a menu that would not fit under the button opens from the window's top instead (covers the header).
   let up = $state(false);
@@ -28,6 +28,7 @@
       <button title="Summarize all" onclick={run(onDigest)}><Icon name="queue-list" size={14} /> Summarize all</button>
       <button title="Needs me" class:on={needsOnly} onclick={run(onNeeds)}><Icon name="funnel" size={14} /> Needs me only</button>
       <button title="Mute" onclick={run(onMute)}><Icon name={muted ? "bell-slash" : "bell"} size={14} /> {muted ? "Unmute" : "Mute"}</button>
+      <button title="Settings" onclick={run(onSettings)}><Icon name="cog-6-tooth" size={14} /> Settings</button>
       <div class="size">
         <span><Icon name="arrows-pointing-out" size={14} /> Size</span>
         <span class="spacer"></span>

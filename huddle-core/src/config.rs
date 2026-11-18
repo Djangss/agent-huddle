@@ -172,12 +172,80 @@ fn secs(v: &str) -> Option<f64> {
     v.parse().ok().filter(|n: &f64| n.is_finite() && *n > 0.0)
 }
 
+/// Where a trailing `# comment` starts: a '#' sits in a string when an odd number of quotes precede it.
+fn code_len(raw: &str) -> usize {
+    raw.char_indices().find(|&(i, c)| c == '#' && raw[..i].matches('"').count() % 2 == 0).map_or(raw.len(), |(i, _)| i)
+}
+
+/// The file text with `key = value` set in `table` (`""` = top level). `value` is TOML text. Replaces the key's line keeping its
+/// trailing comment, else appends to the section (created when missing); every other line is untouched.
+pub fn set_value(text: &str, table: &str, key: &str, value: &str) -> String {
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let (mut cur, mut end, mut first_header, mut found) = (String::new(), None, None, false);
+    for i in 0..lines.len() {
+        let code = lines[i][..code_len(&lines[i])].trim();
+        if let Some(t) = code.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            cur = t.trim().into();
+            first_header.get_or_insert(i);
+            if cur == table {
+                end = Some(i + 1);
+            }
+            continue;
+        }
+        if cur != table || code.is_empty() {
+            continue;
+        }
+        end = Some(i + 1);
+        if code.split_once('=').is_some_and(|(k, _)| k.trim() == key) {
+            let raw = &lines[i];
+            let cut = code_len(raw);
+            let ws = &raw[raw[..cut].trim_end().len()..cut];
+            found = true;
+            lines[i] = format!("{key} = {value}{ws}{}", &raw[cut..]);
+        }
+    }
+    if !found {
+        let new = format!("{key} = {value}");
+        match (end, table) {
+            (Some(at), _) => lines.insert(at, new),
+            (None, "") => {
+                // No top-level key yet: go before the first table, not after the blank line that separates them.
+                let mut at = first_header.unwrap_or(lines.len());
+                while at > 0 && lines[at - 1].trim().is_empty() {
+                    at -= 1;
+                }
+                lines.insert(at, new)
+            }
+            _ => {
+                if lines.last().is_some_and(|l| !l.trim().is_empty()) {
+                    lines.push(String::new());
+                }
+                lines.extend([format!("[{table}]"), new]);
+            }
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
+/// A settings-panel edit, validated and clamped like the parser: (table, key, TOML value). None: unknown key or bad value.
+pub fn setting(key: &str, v: &str) -> Option<(&'static str, &'static str, String)> {
+    let k = ["size", "scale", "sound", "sound_volume", "permission_timeout_secs", "question_timeout_secs", "auto_summary", "game_mode", "accent"].into_iter().find(|k| *k == key)?;
+    let num = |lo: f64, hi: f64| v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| n.clamp(lo, hi).to_string());
+    let val = match k {
+        "size" => format!("\"{}\"", Size::parse(v)?.name()),
+        "scale" => num(0.75, 1.5)?,
+        "sound_volume" => num(0.0, 1.0)?,
+        "permission_timeout_secs" | "question_timeout_secs" => num(5.0, 125.0)?,
+        "accent" => format!("\"{}\"", color(&format!("\"{v}\""))?),
+        _ => v.parse::<bool>().ok()?.to_string(),
+    };
+    Some((if k == "accent" { "theme" } else { "" }, k, val))
+}
+
 pub fn parse(text: &str) -> (Config, Vec<String>) {
     let (mut c, mut warn, mut table) = (Config::default(), vec![], String::new());
     for (n, raw) in text.lines().enumerate() {
-        // A '#' starts a comment unless it sits inside a string (odd number of quotes before it).
-        let cut = raw.char_indices().find(|&(i, c)| c == '#' && raw[..i].matches('"').count() % 2 == 0).map_or(raw.len(), |(i, _)| i);
-        let line = raw[..cut].trim();
+        let line = raw[..code_len(raw)].trim();
         if line.is_empty() {
             continue;
         }
@@ -222,6 +290,47 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const FILE: &str = "# my config\nsize = \"wide\"  # preset\nsound = true\n\n[theme]\n# colours\nbg = \"#000\" # dark # really\n";
+
+    #[test]
+    fn set_replaces_and_keeps_comments() {
+        let t = set_value(FILE, "", "size", "\"big\"");
+        assert_eq!(t, FILE.replace("\"wide\"", "\"big\""));
+        assert_eq!(set_value(FILE, "theme", "bg", "\"#fff\""), FILE.replace("\"#000\"", "\"#fff\""));
+    }
+
+    #[test]
+    fn set_appends_to_section() {
+        assert_eq!(set_value(FILE, "", "scale", "1.2"), FILE.replace("sound = true\n", "sound = true\nscale = 1.2\n"));
+        assert_eq!(set_value(FILE, "theme", "accent", "\"#f0f\""), format!("{FILE}accent = \"#f0f\"\n"));
+        assert_eq!(set_value("# c\n\n[theme]\nbg = \"#000\"\n", "", "sound", "false"), "# c\nsound = false\n\n[theme]\nbg = \"#000\"\n");
+        assert_eq!(set_value("", "", "sound", "false"), "sound = false\n");
+    }
+
+    #[test]
+    fn set_creates_theme() {
+        assert_eq!(set_value("sound = true\n", "theme", "accent", "\"#f0f\""), "sound = true\n\n[theme]\naccent = \"#f0f\"\n");
+        assert_eq!(parse(&set_value("sound = true", "theme", "accent", "\"#f0f\"")).0.theme.accent, "#f0f");
+    }
+
+    #[test]
+    fn set_value_with_quotes_and_hash() {
+        // the old value holds a '#' inside quotes: the comment after it must survive, not be cut at the string's '#'
+        assert_eq!(set_value(FILE, "theme", "bg", "\"#111\"").lines().nth(6), Some("bg = \"#111\" # dark # really"));
+        let t = set_value("dictate_command = [\"a\"]\n", "", "sound_done", "\"/x/a \\\"b\\\" #1.oga\"");
+        assert_eq!(t, "dictate_command = [\"a\"]\nsound_done = \"/x/a \\\"b\\\" #1.oga\"\n");
+    }
+
+    #[test]
+    fn panel_settings_validated() {
+        assert_eq!(setting("scale", "9"), Some(("", "scale", "1.5".into())));
+        assert_eq!(setting("permission_timeout_secs", "1"), Some(("", "permission_timeout_secs", "5".into())));
+        assert_eq!(setting("size", "xl"), Some(("", "size", "\"wide\"".into())));
+        assert_eq!(setting("accent", "#ABCDEF"), Some(("theme", "accent", "\"#ABCDEF\"".into())));
+        assert_eq!(setting("accent", "red\"; x"), None);
+        assert_eq!((setting("sound", "maybe"), setting("nope", "1"), setting("sound", "false").unwrap().2), (None, None, "false".into()));
+    }
 
     #[test]
     fn empty_is_defaults() {

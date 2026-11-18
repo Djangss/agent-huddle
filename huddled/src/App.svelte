@@ -12,6 +12,7 @@
   import NewSession from "./NewSession.svelte";
   import { hitArea } from "./hit";
   import Recent from "./Recent.svelte";
+  import Settings from "./Settings.svelte";
   import Icon from "./Icon.svelte";
   import type { Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
@@ -67,9 +68,10 @@
   let voiceOff = $state(false);
   let picking = $state(false);
   let recent = $state(false);
+  let settings = $state(false);
   let digestIds = $state<string[] | null>(null);
   const needy = (x: Session) => (isNeed(x) ? 0 : 1);
-  const openDigest = () => ((sel = null), (picking = false), (recent = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
+  const openDigest = () => ((sel = null), (picking = false), (recent = false), (settings = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
   $effect(() => void (document.documentElement.dataset.size = ui.size));
   const split = $derived((ui.size === "wide" || ui.size === "big" || ui.size === "huge") && !!cur); // wide, big, huge: detail beside the list
   // Keyboard: `hi` is the card the arrows move over (shown as selected); the open detail, when any, is the target.
@@ -87,10 +89,10 @@
     return false;
   }
   function key(e: KeyboardEvent) {
-    if (e.key === "Escape") return void ((sel = null), (picking = false), (digestIds = null), (recent = false));
+    if (e.key === "Escape") return void ((sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false));
     if (e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
     const el = e.target as HTMLElement;
-    if (e.ctrlKey || e.altKey || e.metaKey || el.closest("input, textarea, select, [contenteditable]") || picking || digestIds || recent) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || el.closest("input, textarea, select, [contenteditable]") || picking || digestIds || recent || settings) return;
     const ids = order.map((x) => x.id);
     const at = ids.indexOf(sel ?? hi ?? "");
     const move = (d: number) => {
@@ -123,14 +125,15 @@
 
   onMount(() => {
     invoke<Session[]>("get_sessions").then(setSessions);
-    invoke<Record<string, string>>("get_theme").then((t) => {
+    const theme = (t: Record<string, string>) => {
       const st = document.documentElement.style;
       st.setProperty("--bg", t.bg);
       st.setProperty("--card", t.card);
       st.setProperty("--lime", t.accent);
       st.setProperty("--muted", t.muted);
       for (const k of ["working", "done", "idle"]) st.setProperty(`--${k}`, t[k]);
-    });
+    };
+    invoke<Record<string, string>>("get_theme").then(theme);
     invoke<boolean>("demo_mode").then((d) => void (d && import("./demo").then((m) => m.runDemo())));
     invoke<string>("get_size").then((z) => (ui.size = z));
     invoke<boolean>("get_dictate").then((d) => (ui.dictate = d));
@@ -138,7 +141,7 @@
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<Usage>("get_usage").then((u) => (usage = u));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
-    const un = [listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload)), listen<string>("toast", (e) => fail(e.payload))];
+    const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload)), listen<string>("toast", (e) => fail(e.payload))];
     return () => un.forEach((p) => void p.then((f) => f()));
   });
 </script>
@@ -151,8 +154,8 @@
 
 <div class="panel" {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
   <header data-tauri-drag-region>
-    {#if cur || picking || digestIds || recent}
-      <button title="Back" onclick={() => ((picking = false), (sel = null), (digestIds = null), (recent = false))}><Icon name="arrow-left" /></button>
+    {#if cur || picking || digestIds || recent || settings}
+      <button title="Back" onclick={() => ((picking = false), (sel = null), (digestIds = null), (recent = false), (settings = false))}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
@@ -162,8 +165,9 @@
     <Menu
       {muted}
       {needsOnly}
-      onNew={() => ((sel = null), (digestIds = null), (recent = false), (picking = !picking))}
-      onRecent={() => ((sel = null), (digestIds = null), (picking = false), (recent = !recent))}
+      onNew={() => ((sel = null), (digestIds = null), (recent = false), (settings = false), (picking = !picking))}
+      onRecent={() => ((sel = null), (digestIds = null), (picking = false), (settings = false), (recent = !recent))}
+      onSettings={() => ((sel = null), (digestIds = null), (picking = false), (recent = false), (settings = !settings))}
       onDigest={openDigest}
       onNeeds={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}
       onMute={() => invoke("toggle_mute")}
@@ -172,7 +176,9 @@
     <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>
     <button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>
   </header>
-  {#if !collapsed && recent}
+  {#if !collapsed && settings}
+    <Settings {fail} />
+  {:else if !collapsed && recent}
     <Recent {fail} done={() => (recent = false)} />
   {:else if !collapsed && digestIds}
     <Digest ids={digestIds} {fail} />
@@ -210,6 +216,6 @@
     {#if split && cur}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/if}
     </div>
   {/if}
-  {#if !collapsed && !picking && !digestIds && !recent && !(cur && !split)}<UsageBar {usage} active={shown && docVisible} />{/if}
+  {#if !collapsed && !picking && !digestIds && !recent && !settings && !(cur && !split)}<UsageBar {usage} active={shown && docVisible} />{/if}
   {#if toast}<div class="toast">{toast}</div>{/if}
 </div>

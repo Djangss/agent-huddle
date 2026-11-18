@@ -11,7 +11,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
 use std::os::unix::{fs::PermissionsExt, net::{UnixListener, UnixStream}};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::{env, fs, path::{Path, PathBuf}, thread, time::Duration};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
@@ -56,59 +56,123 @@ fn record_ended(app: &AppHandle, x: Session) {
     write_atomic(&recent_file(), &serde_json::to_vec(&*l).unwrap_or_default());
 }
 
-fn mute_file() -> PathBuf {
-    state_file().with_file_name("muted")
+/// The live settings: config.toml parsed, replaced whenever the panel, the tray or a shortcut writes it.
+struct Live(Mutex<Config>);
+
+fn conf(app: &AppHandle) -> Config {
+    app.state::<Live>().0.lock().unwrap().clone()
 }
 
-/// Shared mute flag, persisted as the existence of a file in the state dir.
-struct Muted(AtomicBool);
+/// Write config.toml atomically (creating it when missing). The temp file and rename keep a crash from truncating the user's file.
+fn write_config(text: &str) -> std::io::Result<()> {
+    let p = PathBuf::from(config::path());
+    if let Some(d) = p.parent() {
+        fs::create_dir_all(d)?;
+    }
+    let tmp = p.with_extension("tmp");
+    fs::write(&tmp, text)?;
+    fs::rename(tmp, p)
+}
+
+/// Set keys in config.toml, re-read it into the live config and tell the UI and the tray. Edits are (table, key, TOML value).
+fn set_cfg(app: &AppHandle, edits: &[(&str, &str, String)]) -> Result<(), String> {
+    static LOCK: Mutex<()> = Mutex::new(()); // the drag debounce thread and the UI can write at once
+    let _g = LOCK.lock().unwrap();
+    let mut text = fs::read_to_string(config::path()).unwrap_or_default();
+    for (t, k, v) in edits {
+        text = config::set_value(&text, t, k, v);
+    }
+    write_config(&text).map_err(|e| format!("config.toml: {e}"))?;
+    let (c, warnings) = config::load();
+    for w in warnings {
+        eprintln!("huddled: {w}");
+    }
+    *app.state::<Live>().0.lock().unwrap() = c.clone();
+    let _ = app.emit("config", settings(&c));
+    let _ = app.emit("muted", !c.sound);
+    let _ = app.emit("theme", c.theme);
+    Ok(())
+}
+
+fn settings(c: &Config) -> serde_json::Value {
+    serde_json::json!({ "size": c.size.name(), "scale": c.scale, "sound": c.sound, "sound_volume": c.sound_volume, "permission_timeout_secs": c.permission_timeout_secs, "question_timeout_secs": c.question_timeout_secs, "auto_summary": c.auto_summary, "game_mode": c.game_mode, "accent": c.theme.accent })
+}
+
+#[tauri::command]
+fn get_settings(app: AppHandle) -> serde_json::Value {
+    settings(&conf(&app))
+}
+
+/// One settings-panel edit: validate, write, apply at once.
+#[tauri::command]
+fn set_setting(app: AppHandle, key: String, value: String) -> Result<(), String> {
+    let (t, k, v) = config::setting(&key, &value).ok_or_else(|| format!("bad value for {key}"))?;
+    set_cfg(&app, &[(t, k, v)])?;
+    if key == "size" || key == "scale" {
+        let c = conf(&app);
+        show_size(&app, c.size, clamp_size((c.width, c.height)));
+    }
+    Ok(())
+}
+
+/// Open config.toml in the default editor, creating it first when missing.
+#[tauri::command]
+fn open_config() -> Result<(), String> {
+    let p = config::path();
+    if !Path::new(&p).exists() {
+        write_config("").map_err(|e| e.to_string())?;
+    }
+    xdg_open(&p)
+}
 
 fn set_mute(app: &AppHandle, on: bool) {
-    app.state::<Muted>().0.store(on, Ordering::Relaxed);
-    if on {
-        if let Some(d) = mute_file().parent() {
-            let _ = fs::create_dir_all(d);
-        }
-        let _ = fs::write(mute_file(), "");
-    } else {
-        let _ = fs::remove_file(mute_file());
-    }
-    let _ = app.emit("muted", on);
+    let _ = set_cfg(app, &[("", "sound", (!on).to_string())]);
 }
 
-/// Widget size: (preset, custom dims kept for the Custom entry, logical window dims now, when last set).
+/// Widget size now: (preset, custom dims, logical window dims, when we last set it). Only the window code reads it.
 struct Cur(Mutex<(Size, (f64, f64), (f64, f64), std::time::Instant)>);
 
-/// Persisted like mute, in the state dir: `wide`, or `custom 700 500` (the dims are always the last custom size).
-fn size_file() -> PathBuf {
-    state_file().with_file_name("size")
-}
-
-fn load_size(cfg: &Config) -> (Size, (f64, f64)) {
-    let saved = fs::read_to_string(size_file()).ok().and_then(|t| {
-        let mut p = t.split_whitespace();
-        Some((Size::parse(p.next()?)?, clamp_size((p.next()?.parse().ok()?, p.next()?.parse().ok()?))))
-    });
-    saved.unwrap_or((cfg.size, clamp_size((cfg.width, cfg.height))))
-}
-
-/// Record the size, persist it and tell the UI (density) and the tray (checks). Does not touch the window.
-fn save_size(app: &AppHandle, z: Size, custom: (f64, f64), dims: (f64, f64)) {
-    *app.state::<Cur>().0.lock().unwrap() = (z, custom, dims, std::time::Instant::now());
-    if let Some(d) = size_file().parent() {
-        let _ = fs::create_dir_all(d);
-    }
-    let _ = fs::write(size_file(), format!("{} {} {}", z.name(), custom.0, custom.1));
-    let _ = app.emit("size", z.name());
-}
-
-fn apply_size(app: &AppHandle, z: Size, custom: (f64, f64)) {
+/// Move the window to the size, zoom it, tell the UI (density) and the tray (checks). Persisting is the caller's job.
+fn show_size(app: &AppHandle, z: Size, custom: (f64, f64)) {
     let Some(w) = app.get_webview_window("main") else { return };
     let screen_h = w.current_monitor().ok().flatten().map_or(900.0, |m| m.size().height as f64 / m.scale_factor());
     let d = z.dims(custom, screen_h);
-    save_size(app, z, custom, d);
+    *app.state::<Cur>().0.lock().unwrap() = (z, custom, d, std::time::Instant::now());
+    let _ = app.emit("size", z.name());
     let _ = w.set_size(LogicalSize::new(d.0, d.1));
-    let _ = w.set_zoom(app.state::<Config>().scale * z.zoom());
+    let _ = w.set_zoom(conf(app).scale * z.zoom());
+}
+
+/// Pick a preset (the tray, Ctrl+= / Ctrl+-): persist `size` and show it. `Custom` uses the width and height in config.toml.
+fn apply_size(app: &AppHandle, z: Size) {
+    let _ = set_cfg(app, &[("", "size", format!("\"{}\"", z.name()))]);
+    let c = conf(app);
+    show_size(app, z, clamp_size((c.width, c.height)));
+}
+
+/// Move any `size` / `muted` state files of older versions into config.toml, then delete them.
+fn migrate_state() {
+    let dir = state_file().with_file_name("");
+    let (size_f, mute_f) = (dir.join("size"), dir.join("muted"));
+    let mut text = fs::read_to_string(config::path()).unwrap_or_default();
+    let old = text.clone();
+    if let Some((z, w, h)) = fs::read_to_string(&size_f).ok().and_then(|t| {
+        let mut p = t.split_whitespace();
+        Some((Size::parse(p.next()?)?, p.next()?.parse().ok()?, p.next()?.parse().ok()?))
+    }) {
+        let (w, h) = clamp_size((w, h));
+        for (k, v) in [("size", format!("\"{}\"", z.name())), ("width", w.to_string()), ("height", h.to_string())] {
+            text = config::set_value(&text, "", k, &v);
+        }
+    }
+    if mute_f.exists() {
+        text = config::set_value(&text, "", "sound", "false");
+    }
+    if text != old && write_config(&text).is_err() {
+        return; // keep the old files: nothing is lost, the next start retries
+    }
+    let _ = fs::remove_file(size_f);
+    let _ = fs::remove_file(mute_f);
 }
 
 /// Only this rectangle (CSS px from the page) takes clicks; the transparent rest of the window passes them through.
@@ -117,7 +181,7 @@ fn set_hit_area(app: AppHandle, cur: tauri::State<Cur>, x: f64, y: f64, w: f64, 
     use gtk::prelude::WidgetExt;
     let Some(win) = app.get_webview_window("main") else { return };
     // Page px times the webview zoom gives window px (big, huge and the `scale` key zoom the page).
-    let z = app.state::<Config>().scale * cur.0.lock().unwrap().0.zoom();
+    let z = conf(&app).scale * cur.0.lock().unwrap().0.zoom();
     let (x0, y0) = ((x * z).floor() as i32, (y * z).floor() as i32);
     let (x1, y1) = (((x + w) * z).ceil() as i32, ((y + h) * z).ceil() as i32);
     if x1 - x0 < 20 || y1 - y0 < 20 {
@@ -139,8 +203,8 @@ fn get_size(cur: tauri::State<Cur>) -> &'static str {
 /// Ctrl+= / Ctrl+-: next preset up or down.
 #[tauri::command]
 fn size_step(app: AppHandle, d: i32) {
-    let (z, c, ..) = *app.state::<Cur>().0.lock().unwrap();
-    apply_size(&app, z.step(d), c);
+    let (z, ..) = *app.state::<Cur>().0.lock().unwrap();
+    apply_size(&app, z.step(d));
 }
 
 fn filter_file() -> PathBuf {
@@ -198,30 +262,34 @@ fn open_url(url: String) -> Result<(), String> {
     if !url.starts_with("https://") {
         return Err("only https links".into());
     }
-    let mut c = Command::new("xdg-open").arg(url).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    xdg_open(&url)
+}
+
+fn xdg_open(arg: &str) -> Result<(), String> {
+    let mut c = Command::new("xdg-open").arg(arg).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
     thread::spawn(move || drop(c.wait()));
     Ok(())
 }
 
 #[tauri::command]
-fn get_muted(m: tauri::State<Muted>) -> bool {
-    m.0.load(Ordering::Relaxed)
+fn get_muted(app: AppHandle) -> bool {
+    !conf(&app).sound
 }
 
 #[tauri::command]
-fn toggle_mute(app: AppHandle, m: tauri::State<Muted>) {
-    set_mute(&app, !m.0.load(Ordering::Relaxed));
+fn toggle_mute(app: AppHandle) {
+    set_mute(&app, conf(&app).sound);
 }
 
 #[tauri::command]
-fn get_theme(c: tauri::State<Config>) -> config::Theme {
-    c.theme.clone()
+fn get_theme(app: AppHandle) -> config::Theme {
+    conf(&app).theme
 }
 
 /// Play the configured file, or a freedesktop theme sound, through whichever player exists. Fire and forget.
 fn play(app: &AppHandle, attention: bool) {
-    let cfg = app.state::<Config>();
-    if !cfg.sound || app.state::<Muted>().0.load(Ordering::Relaxed) {
+    let cfg = conf(app);
+    if !cfg.sound {
         return;
     }
     let custom = if attention { &cfg.sound_attention } else { &cfg.sound_done };
@@ -250,7 +318,7 @@ fn notify(title: &str, body: &str) {
 /// Game mode: true when sound and notify-send must stay silent (a fullscreen window is focused).
 /// Also sends the single catch-up notice once the game is left. `fires`: something wants to make noise now.
 fn silenced(app: &AppHandle, shared: &Shared, fires: bool) -> bool {
-    if !app.state::<Config>().game_mode {
+    if !conf(app).game_mode {
         return false;
     }
     let needs = shared.lock().unwrap().iter().filter(|x| x.need_key().is_some()).count();
@@ -370,7 +438,7 @@ fn set_rec(app: &AppHandle, id: Option<String>) {
 
 /// The mic buttons do nothing while a fullscreen window is focused.
 fn gate(app: &AppHandle) -> Result<(), String> {
-    if app.state::<Config>().game_mode && act::fullscreen_active().is_some_and(|g| g.0) {
+    if conf(app).game_mode && act::fullscreen_active().is_some_and(|g| g.0) {
         return Err("Game mode: fullscreen window focused".into());
     }
     Ok(())
@@ -398,8 +466,8 @@ fn find(app: &AppHandle, id: &str) -> Result<Session, String> {
 }
 
 #[tauri::command]
-fn get_dictate(c: tauri::State<Config>) -> bool {
-    c.dictate(&env::var("PATH").unwrap_or_default()).is_some()
+fn get_dictate(app: AppHandle) -> bool {
+    conf(&app).dictate(&env::var("PATH").unwrap_or_default()).is_some()
 }
 
 /// Terminal-session mic: jump to its pane, then toggle the dictation tool (it types at the cursor).
@@ -407,7 +475,7 @@ fn get_dictate(c: tauri::State<Config>) -> bool {
 async fn dictate(app: AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let x = find(&app, &id)?;
-        let argv = app.state::<Config>().dictate(&env::var("PATH").unwrap_or_default()).ok_or("no dictation tool")?;
+        let argv = conf(&app).dictate(&env::var("PATH").unwrap_or_default()).ok_or("no dictation tool")?;
         if x.voice.is_some() || matches!(act::target(&x), Target::Unknown) {
             return Err("can't locate terminal".into());
         }
@@ -642,7 +710,7 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 let note = s.iter().find(|x| x.id == sid).filter(|_| after.0.is_some() && after.0 != before.0)
                     .map(|x| (x.title(), x.pending.as_ref().map_or_else(|| x.subtitle.clone(), |p| format!("{}: {}", p.tool, p.detail))));
                 persist_and_emit(&app, &s);
-                let auto = (name == "Stop" && main_turn && app.state::<Config>().auto_summary && !demo::on()).then(|| s.iter().find(|x| x.id == sid).cloned()).flatten();
+                let auto = (name == "Stop" && main_turn && conf(&app).auto_summary && !demo::on()).then(|| s.iter().find(|x| x.id == sid).cloned()).flatten();
                 drop(s);
                 if let Some(x) = ended {
                     record_ended(&app, x);
@@ -694,6 +762,22 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
     }
 }
 
+/// An edge drag: show it in the UI at once, write config.toml once the drag has been still for a moment.
+fn drag_size(app: &AppHandle, custom: (f64, f64), d: (f64, f64)) {
+    static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = GEN.fetch_add(1, Ordering::Relaxed) + 1;
+    let at = app.state::<Cur>().0.lock().unwrap().3;
+    *app.state::<Cur>().0.lock().unwrap() = (Size::Custom, custom, d, at);
+    let _ = app.emit("size", Size::Custom.name());
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(600));
+        if GEN.load(Ordering::Relaxed) == n {
+            let _ = set_cfg(&app, &[("", "size", "\"custom\"".into()), ("", "width", custom.0.to_string()), ("", "height", custom.1.to_string())]);
+        }
+    });
+}
+
 fn main() {
     let dir = env::var("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR not set");
     let sock = format!("{dir}/huddle.sock");
@@ -710,13 +794,14 @@ fn main() {
     let shared: Shared = Arc::new(Mutex::new(loaded));
     let recents = Recents(Mutex::new(fs::read(recent_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()));
     let waiting: Waiting = Arc::default();
+    migrate_state();
     let (cfg, warnings) = config::load();
     for w in warnings {
         eprintln!("huddled: {w}");
     }
 
     tauri::Builder::default()
-        // Size is restored from the `size` state file (presets depend on the monitor), not by the plugin.
+        // Size is restored from config.toml (presets depend on the monitor), not by the plugin.
         .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(tauri_plugin_window_state::StateFlags::all() - tauri_plugin_window_state::StateFlags::SIZE).build())
         .manage(Cur(Mutex::new((Size::Compact, (340.0, 560.0), (440.0, 680.0), std::time::Instant::now()))))
         .manage(shared.clone())
@@ -724,11 +809,10 @@ fn main() {
         .manage(waiting.clone())
         .manage(Summaries::new(Mutex::new(Cache::load(state_file().with_file_name("summaries.json")))))
         .manage(recents)
-        .manage(cfg)
+        .manage(Live(Mutex::new(cfg)))
         .manage(Mutex::new(Game::default()))
         .manage(Rec(Mutex::new(None)))
         .manage(Armed(Mutex::new(None)))
-        .manage(Muted(AtomicBool::new(mute_file().exists())))
         .on_window_event(|w, e| {
             // Closing the widget hides it; the tray brings it back.
             if let WindowEvent::CloseRequested { api, .. } = e {
@@ -742,21 +826,22 @@ fn main() {
                 let (_, _, cur, at) = *w.app_handle().state::<Cur>().0.lock().unwrap();
                 // Resizes within 2 s of ours are the window system catching up (including the initial 340x560), not a drag.
                 if at.elapsed() > Duration::from_secs(2) && d.0 > 100.0 && ((d.0 - cur.0).abs() > 3.0 || (d.1 - cur.1).abs() > 3.0) {
-                    save_size(w.app_handle(), Size::Custom, clamp_size(d), d);
+                    drag_size(w.app_handle(), clamp_size(d), d);
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
-            let mute = CheckMenuItem::with_id(app, "mute", "Mute", true, app.state::<Muted>().0.load(Ordering::Relaxed), None::<&str>)?;
+            let mute = CheckMenuItem::with_id(app, "mute", "Mute", true, !conf(app.handle()).sound, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let mute2 = mute.clone();
             let _ = app.listen("muted", move |e| {
                 let _ = mute2.set_checked(e.payload() == "true");
             });
-            let (z0, c0) = load_size(&app.state::<Config>());
+            let c0 = conf(app.handle());
+            let (z0, c0) = (c0.size, clamp_size((c0.width, c0.height)));
             let sizes = [("Compact", Size::Compact), ("Wide", Size::Wide), ("Big", Size::Big), ("Huge", Size::Huge), ("Custom", Size::Custom)].map(|(l, z)| CheckMenuItem::with_id(app, format!("size-{}", z.name()), l, true, z == z0, None::<&str>));
             let sizes = sizes.into_iter().collect::<Result<Vec<_>, _>>()?;
             let size_menu = Submenu::with_items(app, "Size", true, &sizes.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<_>).collect::<Vec<_>>())?;
@@ -768,8 +853,7 @@ fn main() {
             let mut tray = TrayIconBuilder::new().menu(&Menu::with_items(app, &[&toggle, &size_menu, &mute, &quit])?).on_menu_event(|app, e| match e.id.as_ref() {
                 id if id.starts_with("size-") => {
                     if let Some(z) = Size::parse(&id[5..]) {
-                        let c = app.state::<Cur>().0.lock().unwrap().1;
-                        apply_size(app, z, c);
+                        apply_size(app, z);
                     }
                 }
                 "toggle" => {
@@ -778,8 +862,7 @@ fn main() {
                     }
                 }
                 "mute" => {
-                    let m = app.state::<Muted>();
-                    set_mute(app, !m.0.load(Ordering::Relaxed));
+                    set_mute(app, conf(app).sound);
                 }
                 "quit" => app.exit(0),
                 _ => {}
@@ -788,7 +871,7 @@ fn main() {
                 tray = tray.icon(i.clone());
             }
             tray.build(app)?;
-            apply_size(&h, z0, c0);
+            show_size(&h, z0, c0);
             if !demo::on() {
                 let h3 = h.clone();
                 thread::spawn(move || match keys::register() {
