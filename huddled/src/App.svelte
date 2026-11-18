@@ -10,6 +10,7 @@
   import Digest from "./Digest.svelte";
   import Detail from "./Detail.svelte";
   import NewSession from "./NewSession.svelte";
+  import Recent from "./Recent.svelte";
   import Icon from "./Icon.svelte";
   import type { Session, Usage } from "./types";
   import { ui } from "./ui.svelte";
@@ -43,9 +44,10 @@
   const shownVoices = $derived(shownSessions.filter((x) => x.voice));
   let voiceOff = $state(false);
   let picking = $state(false);
+  let recent = $state(false);
   let digestIds = $state<string[] | null>(null);
   const needy = (x: Session) => (isNeed(x) ? 0 : 1);
-  const openDigest = () => ((sel = null), (picking = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
+  const openDigest = () => ((sel = null), (picking = false), (recent = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
   $effect(() => void (document.documentElement.dataset.size = ui.size));
   const split = $derived(ui.size === "xl" && !!cur); // xl: detail beside the list
   let toast = $state("");
@@ -78,15 +80,15 @@
 <svelte:document onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === "Escape") (sel = null), (picking = false), (digestIds = null);
+    if (e.key === "Escape") (sel = null), (picking = false), (digestIds = null), (recent = false);
     else if (e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
   }}
 />
 
 <div class="panel">
   <header data-tauri-drag-region>
-    {#if cur || picking || digestIds}
-      <button title="Back" onclick={() => ((picking = false), (sel = null), (digestIds = null))}><Icon name="arrow-left" /></button>
+    {#if cur || picking || digestIds || recent}
+      <button title="Back" onclick={() => ((picking = false), (sel = null), (digestIds = null), (recent = false))}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
@@ -96,7 +98,8 @@
     <Menu
       {muted}
       {needsOnly}
-      onNew={() => ((sel = null), (digestIds = null), (picking = !picking))}
+      onNew={() => ((sel = null), (digestIds = null), (recent = false), (picking = !picking))}
+      onRecent={() => ((sel = null), (digestIds = null), (picking = false), (recent = !recent))}
       onDigest={openDigest}
       onNeeds={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}
       onMute={() => invoke("toggle_mute")}
@@ -105,7 +108,9 @@
     <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>
     <button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>
   </header>
-  {#if !collapsed && digestIds}
+  {#if !collapsed && recent}
+    <Recent {fail} done={() => (recent = false)} />
+  {:else if !collapsed && digestIds}
     <Digest ids={digestIds} {fail} />
   {:else if !collapsed && picking}
     <NewSession {fail} done={() => (picking = false)} />
@@ -141,6 +146,6 @@
     {#if split && cur}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/if}
     </div>
   {/if}
-  {#if !collapsed && !picking && !digestIds && !(cur && !split)}<UsageBar {usage} active={shown && docVisible} />{/if}
+  {#if !collapsed && !picking && !digestIds && !recent && !(cur && !split)}<UsageBar {usage} active={shown && docVisible} />{/if}
   {#if toast}<div class="toast">{toast}</div>{/if}
 </div>

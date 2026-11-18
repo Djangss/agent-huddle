@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
   import { ui } from "./ui.svelte";
-  let { muted, needsOnly, onNew, onDigest, onNeeds, onMute, onSize }: { muted: boolean; needsOnly: boolean; onNew: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void } = $props();
+  let { muted, needsOnly, onNew, onRecent, onDigest, onNeeds, onMute, onSize }: { muted: boolean; needsOnly: boolean; onNew: () => void; onRecent: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void } = $props();
   let open = $state(false);
   const run = (f: () => void) => () => ((open = false), f());
   const sizes: Record<string, string> = { small: "S", medium: "M", large: "L", xl: "XL", custom: "Custom" };
@@ -14,6 +14,7 @@
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="pop" onclick={(e) => e.stopPropagation()}>
       <button title="New session" onclick={run(onNew)}><Icon name="plus" size={14} /> New session</button>
+      <button title="Recent sessions" onclick={run(onRecent)}><Icon name="clock" size={14} /> Recent</button>
       <button title="Summarize all" onclick={run(onDigest)}><Icon name="queue-list" size={14} /> Summarize all</button>
       <button title="Needs me" class:on={needsOnly} onclick={run(onNeeds)}><Icon name="funnel" size={14} /> Needs me only</button>
       <button title="Mute" onclick={run(onMute)}><Icon name={muted ? "bell-slash" : "bell"} size={14} /> {muted ? "Unmute" : "Mute"}</button>
