@@ -18,6 +18,7 @@
   const v = $derived(detailView(s));
   // The last exchange's reply is in the main area only on the reply bubble.
   const history = $derived((v.bubble === "reply" ? s.exchanges.slice(0, -1) : s.exchanges).toReversed());
+  let openSub = $state<string | null>(null); // subagent row shown in full
   let historyOpen = $state(false);
   let now = $state(Math.floor(Date.now() / 1000));
   // Elapsed time ticks only while this view is open and a subagent runs; no timer otherwise.
@@ -84,14 +85,14 @@
   {#if s.subs.length}
     <div class="subs">
       {#each s.subs as g (g.id)}
-        <div class="sub-row" class:fin={!!g.ended_at}>
-          <div class="line">
+        <button class="sub-row" class:fin={!!g.ended_at} class:open={openSub === g.id} title={openSub === g.id ? "Collapse" : "Show all"} onclick={() => (openSub = openSub === g.id ? null : g.id)}>
+          <span class="line">
             <Mascot id={g.id} state={g.ended_at ? "done" : "working"} size={20} />
             <span class="badge">{g.kind}</span>
             <span class="txt">{g.desc || g.kind}</span>
-            <span class="meta">{g.ended_at ? plain(g.result) || "Done" : g.tool || "Starting"}</span>
-          </div>
-        </div>
+          </span>
+          <span class="meta">{g.ended_at ? plain(g.result) || "Done" : g.tool || "Starting"}</span>
+        </button>
       {/each}
     </div>
   {/if}
@@ -159,11 +160,13 @@
   .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .completed .txt { color: var(--muted); }
   .subs { display: flex; flex-direction: column; gap: 6px; }
-  .sub-row { background: #111; border-radius: 8px; padding: 6px 10px; }
-  .sub-row .line { display: flex; align-items: center; gap: 6px; }
+  .sub-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; width: 100%; text-align: left; font: inherit; color: inherit; border: 0; cursor: pointer; background: #111; border-radius: 8px; padding: 6px 10px; }
+  .sub-row .line { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .badge { font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; }
   .sub-row .txt { flex: 1; font-weight: 600; }
-  .meta { color: var(--muted); font-size: 11px; flex: none; }
+  /* one line by default, so a long result never widens the detail; click the row for all of it */
+  .sub-row .meta { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub-row.open .meta { white-space: pre-wrap; word-break: break-word; user-select: text; }
   .fin .txt { color: var(--muted); }
   .talk, .fold { display: flex; flex-direction: column; gap: 4px; }
   .who { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; margin-top: 4px; }
