@@ -252,6 +252,27 @@ pub fn jump_tmux(pane: &str) -> Result<(), String> {
     raise(&ancestors(pid, parent_of))
 }
 
+/// Text for `send-keys -l`: one line, no control characters (an ESC or newline typed into the pane could do more than type).
+pub fn clean_reply(text: &str) -> Result<String, String> {
+    let t = text.trim();
+    if t.is_empty() {
+        return Err("empty message".into());
+    }
+    if t.chars().any(char::is_control) {
+        return Err("message has control characters or line breaks".into());
+    }
+    Ok(t.into())
+}
+
+/// Type `text` as the next prompt into tmux `pane` and press Enter. Argv only, never a shell.
+pub fn send_text(pane: &str, text: &str) -> Result<(), String> {
+    if !pane.strip_prefix('%').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+        return Err("bad tmux pane".into());
+    }
+    tmux(&["send-keys", "-t", pane, "-l", "--", &clean_reply(text)?])?;
+    tmux(&["send-keys", "-t", pane, "Enter"]).map(drop)
+}
+
 /// Most recently active tmux client (the one the user is looking at). Input: `activity pid tty session_id` lines.
 pub fn current_client(clients: &str) -> Option<(u64, &str, &str)> {
     clients.lines().filter_map(|l| {
@@ -360,6 +381,17 @@ mod tests {
         fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).unwrap();
         let (i, p) = lookup(&d.to_string_lossy(), "/tmp", "13-x");
         assert_eq!((i.map(|r| r.number), p.map(|r| r.number)), (Some(13), Some(5)));
+    }
+
+    #[test]
+    fn reply_text_is_one_clean_line() {
+        assert_eq!(clean_reply("  yes, go ahead \n").as_deref(), Ok("yes, go ahead"));
+        assert_eq!(clean_reply("-rf $(x); `y`").as_deref(), Ok("-rf $(x); `y`")); // argv, so nothing to escape
+        assert!(clean_reply("   ").is_err());
+        assert!(clean_reply("a\nb").is_err());
+        assert!(clean_reply("a\x1b[Ab").is_err());
+        assert!(send_text("main:0", "x").is_err());
+        assert!(send_text("%", "x").is_err());
     }
 
     #[test]

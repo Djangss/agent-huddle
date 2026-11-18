@@ -134,6 +134,34 @@ fn plan_allow_echoes_the_input() {
     assert_eq!((d["behavior"].as_str(), d["updatedInput"]["plan"].as_str()), (Some("allow"), Some("# P")));
 }
 
+const SUGG: &str = r#"[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"ls *"}],"behavior":"allow","destination":"localSettings"}]"#;
+
+#[test]
+fn permission_always_applies_the_suggestions_verbatim() {
+    let ev = format!(r#"{{"session_id":"s","tool_name":"Bash","tool_input":{{"command":"ls"}},"permission_suggestions":{SUGG}}}"#);
+    let (out, _, _) = with_cfg("p-always", None, "PermissionRequest", &ev, Some("always"));
+    let d = &serde_json::from_str::<serde_json::Value>(out.trim()).unwrap()["hookSpecificOutput"]["decision"];
+    assert_eq!(d["behavior"], "allow");
+    assert_eq!(d["updatedPermissions"], serde_json::from_str::<serde_json::Value>(SUGG).unwrap());
+}
+
+#[test]
+fn permission_always_without_safe_suggestions_is_no_output() {
+    let set_mode = r#"[{"type":"setMode","mode":"bypassPermissions","destination":"session"}]"#;
+    for (n, sugg) in [("p-alw-none", None), ("p-alw-mode", Some(set_mode)), ("p-alw-empty", Some("[]"))] {
+        let ev = format!(r#"{{"session_id":"s","tool_name":"Bash","tool_input":{{"command":"ls"}}{}}}"#, sugg.map_or(String::new(), |s| format!(r#","permission_suggestions":{s}"#)));
+        assert_eq!(with_cfg(n, None, "PermissionRequest", &ev, Some("always")).0, "", "{n}");
+    }
+}
+
+#[test]
+fn question_free_text_answer_is_passed_as_given() {
+    let r = r#"{"answers":{"Pick?":"purple zebra, \"quoted\""}}"#;
+    let (out, _) = ask("q-free", "PreToolUse", ASK, Some(r), "5");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["hookSpecificOutput"]["updatedInput"]["answers"]["Pick?"], "purple zebra, \"quoted\"");
+}
+
 #[test]
 fn permission_keep_planning_denies_with_message() {
     let (out, _) = perm("p-keep", Some("keep"), "5");

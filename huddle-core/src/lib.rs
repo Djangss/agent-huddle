@@ -2,6 +2,7 @@
 pub mod act;
 pub mod config;
 pub mod demo;
+pub mod keys;
 pub mod launch;
 pub mod summarize;
 pub mod usage;
@@ -43,6 +44,9 @@ pub struct Pending {
     /// ExitPlanMode's `plan` text.
     #[serde(default)]
     pub plan: Option<String>,
+    /// The rule "Allow always" would add, e.g. `Bash(cargo test:*)`; only for plain permissions that carry a safe `permission_suggestions`.
+    #[serde(default)]
+    pub rule: Option<String>,
 }
 
 /// A non-dialog "needs you" signal (Notification, StopFailure, Elicitation). Cleared by the next prompt or tool event.
@@ -427,6 +431,15 @@ impl Session {
         self.need().map(|c| format!("{}|{}", c.icon, d.map_or("", |d| d)))
     }
 
+    /// A typed reply may be sent to this session's prompt: it is not busy and no dialog is open.
+    pub fn can_reply(&self) -> bool {
+        self.pending.is_none() && match self.state {
+            State::Idle | State::Done => true,
+            State::Waiting => self.question.is_some() || self.alert.as_ref().is_some_and(|a| a.kind == "waiting"),
+            _ => false,
+        }
+    }
+
     pub fn title(&self) -> String {
         if let Some(v) = &self.voice {
             return v.clone();
@@ -565,6 +578,22 @@ impl Session {
     }
 }
 
+/// The rule label of PermissionRequest `permission_suggestions` ("Allow always"), or None unless every suggestion is a plain
+/// `addRules` with behavior `allow` (checked on 2.1.327). The hook applies the suggestions only when this is Some.
+pub fn always_rule(sugg: &Value) -> Option<String> {
+    let rules = sugg.as_array()?.iter().map(|x| {
+        if s(x, "type")? != "addRules" || s(x, "behavior")? != "allow" {
+            return None;
+        }
+        x.get("rules")?.as_array()?.iter().map(|r| Some(match s(r, "ruleContent") {
+            Some(c) => format!("{}({c})", s(r, "toolName")?),
+            None => s(r, "toolName")?.to_string(),
+        })).collect::<Option<Vec<_>>>()
+    }).collect::<Option<Vec<_>>>()?;
+    let all = rules.concat().join(", ");
+    (!all.is_empty()).then_some(all)
+}
+
 /// Events whose hook blocks for the widget's answer: a permission dialog, or AskUserQuestion at PreToolUse.
 /// (PermissionRequest for AskUserQuestion only means our answer was declined; the question stays pending.)
 pub fn holds(ev: &Value) -> bool {
@@ -669,7 +698,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         "PreToolUse" if !sub && holds(ev) => {
             let q = ev.pointer("/tool_input/questions").filter(|q| q.is_array()).cloned();
             let head = q.as_ref().and_then(|q| s(&q[0], "header")).unwrap_or("question");
-            x.pending = Some(Pending { tool: "AskUserQuestion".into(), detail: short(head, 200), questions: q, kind: "choice".into(), plan: None });
+            x.pending = Some(Pending { tool: "AskUserQuestion".into(), detail: short(head, 200), questions: q, kind: "choice".into(), plan: None, rule: None });
             x.state = State::Waiting;
         }
         "PermissionRequest" if s(ev, "tool_name") == Some("AskUserQuestion") => x.state = State::Waiting,
@@ -680,7 +709,8 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             let plan = if tool == "ExitPlanMode" { s(input, "plan").map(String::from) } else { None };
             let kind = if tool == "ExitPlanMode" { "plan" } else if tool == "Bash" && has_any(s(input, "command").unwrap_or(""), &RISKY) { "risky" } else { "perm" };
             let detail = plan.as_deref().map_or(detail, |p| short(p.trim_start_matches(['#', ' ']), 200));
-            x.pending = Some(Pending { tool: tool.into(), detail, questions: None, kind: kind.into(), plan });
+            let rule = (kind == "perm").then(|| ev.get("permission_suggestions").and_then(always_rule)).flatten();
+            x.pending = Some(Pending { tool: tool.into(), detail, questions: None, kind: kind.into(), plan, rule });
             x.running = None; // the wait for the answer is not run time
             x.state = State::Waiting;
         }

@@ -704,3 +704,41 @@ fn statusline_window_size_drives_the_fallback_percentage() {
     set_usage(&mut v, &id, "claude-opus-4-7", 150_000); // no "1m" in the id, under 200k: window still 1M
     assert_eq!(v[0].ctx_pct, Some(15));
 }
+
+// Real payload shape, checked on Claude Code 2.1.327.
+fn suggestion() -> Value {
+    serde_json::json!([{"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": "rtk git *"}], "behavior": "allow", "destination": "localSettings"}])
+}
+
+#[test]
+fn always_rule_only_for_plain_allow_rules() {
+    assert_eq!(always_rule(&suggestion()).as_deref(), Some("Bash(rtk git *)"));
+    assert_eq!(always_rule(&serde_json::json!([{"type": "addRules", "rules": [{"toolName": "WebFetch"}], "behavior": "allow"}])).as_deref(), Some("WebFetch"));
+    for bad in [serde_json::json!([]), serde_json::json!("x"), serde_json::json!([{"type": "setMode", "mode": "acceptEdits"}]),
+        serde_json::json!([{"type": "addRules", "rules": [{"toolName": "Bash"}], "behavior": "deny"}]),
+        serde_json::json!([{"type": "addRules", "rules": [], "behavior": "allow"}])] {
+        assert_eq!(always_rule(&bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn always_is_offered_for_plain_permissions_never_for_risky() {
+    let mut v = vec![];
+    apply(&mut v, &perm("PermissionRequest", serde_json::json!({"tool_input": {"command": "git status"}, "permission_suggestions": suggestion()})), 1);
+    assert_eq!(v[0].pending.as_ref().unwrap().rule.as_deref(), Some("Bash(rtk git *)"));
+    apply(&mut v, &perm("PermissionRequest", serde_json::json!({"tool_input": {"command": "rm -rf /x"}, "permission_suggestions": suggestion()})), 2);
+    assert_eq!(v[0].pending.as_ref().unwrap().rule, None);
+    apply(&mut v, &perm("PermissionRequest", serde_json::json!({"tool_input": {"command": "ls"}})), 3);
+    assert_eq!(v[0].pending.as_ref().unwrap().rule, None);
+}
+
+#[test]
+fn reply_only_when_session_is_not_busy() {
+    let mut v = run(3); // mid-turn
+    assert!(!v[0].can_reply());
+    let id = v[0].id.clone();
+    apply(&mut v, &serde_json::json!({"session_id": id, "event": "Stop", "last_assistant_message": "Want me to continue?"}), 3000);
+    assert!(v[0].question.is_some() && v[0].can_reply());
+    apply(&mut v, &serde_json::json!({"session_id": id, "event": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": "ls"}}), 3001);
+    assert!(!v[0].can_reply());
+}

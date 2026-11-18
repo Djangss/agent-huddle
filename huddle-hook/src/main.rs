@@ -21,14 +21,15 @@ fn trim(v: &mut Value) {
     }
 }
 
-/// Returns the wire line, how long to block for the widget's reply (None: don't block), and the untrimmed tool_input.
+/// Returns the wire line, how long to block for the widget's reply (None: don't block), and the untrimmed tool_input and permission_suggestions.
 /// None overall: send nothing (bad input, or a tool excluded by `permission_tools`).
-fn build() -> Option<(Vec<u8>, Option<Duration>, Value)> {
+fn build() -> Option<(Vec<u8>, Option<Duration>, Value, Value)> {
     let mut raw = String::new();
     std::io::stdin().read_to_string(&mut raw).ok()?;
     let mut v: Value = serde_json::from_str(&raw).ok()?;
     let o = v.as_object_mut()?;
     let input = o.get("tool_input").cloned().unwrap_or(Value::Null);
+    let sugg = o.get("permission_suggestions").cloned().unwrap_or(Value::Null);
     let ev = env::args().nth(1);
     let ask = o.get("tool_name").and_then(Value::as_str) == Some("AskUserQuestion");
     // Claude Code also fires PermissionRequest for AskUserQuestion once we declined in PreToolUse: don't block twice.
@@ -59,12 +60,13 @@ fn build() -> Option<(Vec<u8>, Option<Duration>, Value)> {
     }
     let mut line = serde_json::to_vec(&v).ok()?;
     line.push(b'\n');
-    Some((line, wait.map(|w| w.0), input))
+    Some((line, wait.map(|w| w.0), input, sugg))
 }
 
 /// Decision JSON for a widget reply; anything unrecognised means "no decision" (terminal prompt).
+/// `always`: allow and apply Claude Code's own `permission_suggestions` verbatim, only when they are plain allow rules (`always_rule`).
 /// AskUserQuestion: reply is `{"answers":{question: label}}`; allow with updatedInput is the documented way to answer it.
-fn decision(reply: &str, ev: &str, input: &Value) -> Option<Value> {
+fn decision(reply: &str, ev: &str, input: &Value, sugg: &Value) -> Option<Value> {
     if ev == "PreToolUse" {
         let answers = serde_json::from_str::<Value>(reply).ok()?.get("answers").filter(|a| a.is_object())?.clone();
         let mut u = input.clone();
@@ -75,6 +77,7 @@ fn decision(reply: &str, ev: &str, input: &Value) -> Option<Value> {
         // ExitPlanMode (the only tool whose input has `plan`) ignores a bare allow: the input must be echoed back as updatedInput (hooks docs, PreToolUse "allow with updatedInput").
         "allow" if input.get("plan").is_some() => json!({"behavior": "allow", "updatedInput": input}),
         "allow" => json!({"behavior": "allow"}),
+        "always" if input.get("plan").is_none() && huddle_core::always_rule(sugg).is_some() => json!({"behavior": "allow", "updatedPermissions": sugg}),
         "deny" => json!({"behavior": "deny", "message": "Denied via Agent Huddle"}),
         "keep" => json!({"behavior": "deny", "message": "Plan not approved: the user asked to keep planning (via Agent Huddle)"}),
         _ => return None,
@@ -128,7 +131,7 @@ fn main() {
     if env::args().nth(1).as_deref() == Some("statusline") {
         statusline();
     }
-    let Some((line, wait, input)) = build() else { return };
+    let Some((line, wait, input, sugg)) = build() else { return };
     let perm = wait.is_some();
     let wait = wait.unwrap_or_default();
     let ev = env::args().nth(1).unwrap_or_default();
@@ -150,7 +153,7 @@ fn main() {
         let _ = tx.send(reply);
     });
     let reply = rx.recv_timeout(if perm { wait + Duration::from_secs(1) } else { TIMEOUT * 2 }).ok().flatten();
-    if let Some(d) = reply.as_deref().and_then(|r| decision(r, &ev, &input)) {
+    if let Some(d) = reply.as_deref().and_then(|r| decision(r, &ev, &input, &sugg)) {
         println!("{d}");
     }
     process::exit(0);
