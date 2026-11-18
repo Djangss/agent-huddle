@@ -1,5 +1,6 @@
 use huddle_core::act::{self, Game, Target};
 use huddle_core::demo;
+use huddle_core::keys;
 use huddle_core::config::{self, clamp_size, Config, Size};
 use huddle_core::launch;
 use huddle_core::summarize::{self, Cache};
@@ -260,15 +261,51 @@ fn drop_waiting(w: &Waiting, id: &str) -> Option<UnixStream> {
     w.lock().unwrap().remove(id).map(|(_, c)| c)
 }
 
-#[tauri::command]
-fn answer(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waiting>, id: String, choice: String) {
-    if let Some(mut c) = drop_waiting(&w, &id) {
+/// Send the hook its reply line and clear the card's dialog. "always" needs a rule the card offered.
+fn reply_to(app: &AppHandle, id: &str, choice: &str) {
+    let shared = app.state::<Shared>();
+    if choice == "always" && !shared.lock().unwrap().iter().any(|x| x.id == id && x.pending.as_ref().is_some_and(|p| p.rule.is_some())) {
+        return;
+    }
+    if let Some(mut c) = drop_waiting(&app.state::<Waiting>(), id) {
         let _ = writeln!(c, "{choice}");
         let _ = c.shutdown(Shutdown::Both);
     }
-    let mut s = s.lock().unwrap();
-    clear_pending(&mut s, &id);
-    persist_and_emit(&app, &s);
+    let mut s = shared.lock().unwrap();
+    clear_pending(&mut s, id);
+    persist_and_emit(app, &s);
+}
+
+#[tauri::command]
+fn answer(app: AppHandle, id: String, choice: String) {
+    reply_to(&app, &id, &choice);
+}
+
+/// Risky Allow by shortcut: (card, ms of the first press).
+struct Armed(Mutex<Option<(String, u64)>>);
+
+/// Global shortcut (see `huddle_core::keys`): act on the oldest needs-you card, then toast which session was answered.
+fn shortcut(app: &AppHandle, action: &str) {
+    let Some(x) = keys::oldest_need(&app.state::<Shared>().lock().unwrap()).cloned() else { return };
+    let t = x.title();
+    let msg = if action == "jump" {
+        jump_to(&x).map(|_| format!("Jumped to {t}"))
+    } else if let Some(p) = x.pending.as_ref().filter(|p| p.questions.is_none()) {
+        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        if action == "allow" && p.kind == "risky" && !keys::double_press(&mut app.state::<Armed>().0.lock().unwrap(), &x.id, ms) {
+            Ok(format!("Risky: press again within 2 s to allow {t}"))
+        } else {
+            reply_to(app, &x.id, if action == "allow" { "allow" } else if p.kind == "plan" { "keep" } else { "deny" });
+            Ok(format!("{} {t}", if action == "allow" { "Allowed" } else { "Denied" }))
+        }
+    } else {
+        Err(format!("{t} needs an answer in its card"))
+    };
+    let msg = msg.unwrap_or_else(|e| e);
+    if !app.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false) {
+        notify("Agent Huddle", &msg); // the toast is invisible while the widget is hidden
+    }
+    let _ = app.emit("toast", msg);
 }
 
 fn jump_to(x: &Session) -> Result<(), String> {
@@ -352,13 +389,20 @@ async fn talk(app: AppHandle, id: String, fresh: bool) -> Result<(), String> {
     }).await.map_err(|e| e.to_string())?
 }
 
-/// Typed message for a voice agent instead of speaking it.
+/// Typed message: a voice agent gets it through whisrs, a tmux session as its next prompt (only when it is not busy).
 #[tauri::command]
 async fn say(app: AppHandle, id: String, text: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let name = find(&app, &id)?.voice.ok_or("not a voice agent")?;
+        let x = find(&app, &id)?;
         gate(&app)?;
-        act::spawn_wait(&voice::agent_argv(&name, false, Some(&text))?, 3000)
+        if let Some(name) = &x.voice {
+            return act::spawn_wait(&voice::agent_argv(name, false, Some(&text))?, 3000);
+        }
+        let pane = x.tmux_pane.as_deref().ok_or("not a tmux session or voice agent")?;
+        if !x.can_reply() {
+            return Err("session is busy or asking something else: answer in the terminal".into());
+        }
+        act::send_text(pane, &text)
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -599,6 +643,7 @@ fn main() {
         .manage(cfg)
         .manage(Mutex::new(Game::default()))
         .manage(Rec(Mutex::new(None)))
+        .manage(Armed(Mutex::new(None)))
         .manage(Muted(AtomicBool::new(mute_file().exists())))
         .on_window_event(|w, e| {
             // Closing the widget hides it; the tray brings it back.
@@ -660,6 +705,13 @@ fn main() {
             }
             tray.build(app)?;
             apply_size(&h, z0, c0);
+            if !demo::on() {
+                let h3 = h.clone();
+                thread::spawn(move || match keys::register() {
+                    Ok(()) => drop(keys::listen(|a| shortcut(&h3, a))),
+                    Err(e) => eprintln!("huddled: no global shortcuts: {e}"),
+                });
+            }
             let (h2, s2) = (h.clone(), shared.clone());
             let voices = Arc::new(Mutex::new(Voices::new(agents_path())));
             thread::spawn(move || serve(h2, s2, waiting, voices, listener));

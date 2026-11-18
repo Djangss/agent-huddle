@@ -21,7 +21,7 @@
   let flash = $state<Record<string, string>>({});
   function answer(id: string, choice: string) {
     if (choice !== "terminal") {
-      flash[id] = choice === "allow" ? "Allowed" : choice === "deny" ? "Denied" : choice === "keep" ? "Still planning" : "Answered";
+      flash[id] = choice === "allow" ? "Allowed" : choice === "always" ? "Always allowed" : choice === "deny" ? "Denied" : choice === "keep" ? "Still planning" : "Answered";
       setTimeout(() => delete flash[id], 2000);
     }
     invoke("answer", { id, choice });
@@ -70,7 +70,7 @@
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<Usage>("get_usage").then((u) => (usage = u));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
-    const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload))];
+    const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload)), listen<string>("toast", (e) => fail(e.payload))];
     return () => un.forEach((p) => void p.then((f) => f()));
   });
 </script>

@@ -15,6 +15,8 @@ export interface Pending {
   questions: Question[] | null;
   kind: "perm" | "risky" | "plan" | "choice";
   plan: string | null;
+  /** rule "Always" would add (plain permissions with a safe suggestion only) */
+  rule: string | null;
 }
 export interface Chip {
   icon: string;

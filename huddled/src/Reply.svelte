@@ -1,0 +1,24 @@
+<script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
+  import type { Session } from "./types";
+  let { s, fail }: { s: Session; fail: (e: unknown) => void } = $props();
+  let typed = $state("");
+  const send = () => {
+    const text = typed;
+    typed = ""; // cleared before the call so Enter + Send cannot send it twice
+    invoke("say", { id: s.id, text }).catch((e) => ((typed = text), fail(e)));
+  };
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
+<form class="reply" onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
+  <input bind:value={typed} placeholder="Reply…" />
+  <button disabled={!typed.trim()}>Send</button>
+</form>
+
+<style>
+  .reply { display: flex; gap: 6px; margin-top: 8px; }
+  input { flex: 1; min-width: 0; background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
+  button { background: var(--lime); color: #111; border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: 0.4; cursor: default; }
+</style>

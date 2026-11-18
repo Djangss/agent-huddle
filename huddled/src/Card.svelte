@@ -7,6 +7,7 @@
   import Mascot from "./Mascot.svelte";
   import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
+  import Reply from "./Reply.svelte";
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
   let { s, open, answer, flash, fail, selected = false }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string; selected?: boolean } = $props();
@@ -50,6 +51,7 @@
     <div class="sub" class:lime={!!need || (!!flash && flash !== "Denied")}>{flash ?? s.subtitle}</div>
     <Perm {s} {answer} />
     <Ask {s} {answer} />
+    {#if s.question && !s.pending && (s.voice || s.tmux_pane)}<Reply {s} {fail} />{/if}
     {#if s.total}
       <div class="prog"><span class="n">{s.done}/{s.total}</span> {s.progress_label}</div>
       <div class="bar"><div class="fill" style:width="{pct}%"></div></div>

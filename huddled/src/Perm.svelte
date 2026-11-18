@@ -24,10 +24,12 @@
     <div class="cmd plan">{s.pending.plan ?? s.pending.detail}</div>
   {:else}
     <div class="cmd" class:risky>{s.pending.tool}: {s.pending.detail}</div>
+    {#if s.pending.rule}<div class="rule">Always adds <code>{s.pending.rule}</code></div>{/if}
   {/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="pills" onclick={(e) => e.stopPropagation()}>
     <button class="allow" class:risky class:armed onclick={go("allow")}>{plan ? "Approve" : armed ? "Confirm allow" : "Allow"}</button>
+    {#if s.pending.rule}<button title="Allow and add the rule {s.pending.rule}" onclick={go("always")}>Always</button>{/if}
     <button onclick={go(plan ? "keep" : "deny")}>{plan ? "Keep planning" : "Deny"}</button>
     <button onclick={go("terminal")}>In terminal</button>
   </div>
@@ -41,7 +43,8 @@
   }
   .cmd.risky { border: 1px solid #d33; }
   .cmd.plan { white-space: pre-wrap; max-height: 11em; overflow-y: auto; scrollbar-width: thin; }
-  .pills { display: flex; gap: 6px; margin-top: 8px; }
+  .rule { margin-top: 4px; font-size: 11px; color: var(--muted); }
+  .pills { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
   button {
     background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px;
     font: inherit; font-size: 12px; cursor: pointer; transition: filter 150ms ease-out;

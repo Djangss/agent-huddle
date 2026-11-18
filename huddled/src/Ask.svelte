@@ -3,17 +3,22 @@
   let { s, answer }: { s: Session; answer: (id: string, choice: string) => void } = $props();
   const qs = $derived<Question[]>(s.pending?.questions ?? []);
   let picked = $state<Record<string, string[]>>({}); // question text -> chosen labels
-  const ready = $derived(qs.length > 0 && qs.every((q) => picked[q.question]?.length));
+  let other = $state<Record<string, string>>({}); // question text -> free-text "Other" answer
+  const ready = $derived(qs.length > 0 && qs.every((q) => picked[q.question]?.length || other[q.question]?.trim()));
   function pick(q: Question, label: string) {
     const cur = picked[q.question] ?? [];
     picked[q.question] = !q.multiSelect ? [label] : cur.includes(label) ? cur.filter((l) => l !== label) : [...cur, label];
   }
-  // Multi-select answers are comma-joined labels (Claude Code's `answers` shape), in option order.
+  // Multi-select answers are comma-joined labels (Claude Code's `answers` shape), in option order. Typed text is the answer
+  // as is (single choice: instead of the radio; multi: after the labels).
   const send = (e: Event) => {
     e.stopPropagation();
-    const answers = Object.fromEntries(qs.map((q) => [q.question, q.options.map((o) => o.label).filter((l) => picked[q.question].includes(l)).join(",")]));
+    const text = (q: Question) => other[q.question]?.trim();
+    const labels = (q: Question) => q.options.map((o) => o.label).filter((l) => picked[q.question]?.includes(l));
+    const answers = Object.fromEntries(qs.map((q) => [q.question, (text(q) && !q.multiSelect ? [text(q)] : [...labels(q), ...(text(q) ? [text(q)] : [])]).join(",")]));
     answer(s.id, JSON.stringify({ answers }));
     picked = {};
+    other = {};
   };
 </script>
 
@@ -29,6 +34,7 @@
           {o.label}
         </label>
       {/each}
+      <input class="other" placeholder="Other…" bind:value={other[q.question]} />
     {/each}
     <div class="pills">
       <button class="send" disabled={!ready} onclick={send}>Send</button>
@@ -43,6 +49,7 @@
   .q { font-weight: 600; }
   label { display: flex; gap: 6px; align-items: center; font-size: 12.5px; cursor: pointer; }
   input { accent-color: var(--lime); margin: 0; }
+  input.other { background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
   .pills { display: flex; gap: 6px; margin-top: 6px; }
   button {
     background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px;
