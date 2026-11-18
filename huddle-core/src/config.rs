@@ -19,52 +19,60 @@ pub struct Theme {
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Size {
-    Small,
-    Medium,
-    Large,
-    Xl,
-    Xxl,
+    Compact,
+    Wide,
+    Big,
+    Huge,
     Custom,
 }
 
 impl Size {
-    const PRESETS: [Size; 5] = [Size::Small, Size::Medium, Size::Large, Size::Xl, Size::Xxl];
+    const PRESETS: [Size; 4] = [Size::Compact, Size::Wide, Size::Big, Size::Huge];
 
     pub fn name(self) -> &'static str {
         match self {
-            Size::Small => "small",
-            Size::Medium => "medium",
-            Size::Large => "large",
-            Size::Xl => "xl",
-            Size::Xxl => "xxl",
+            Size::Compact => "compact",
+            Size::Wide => "wide",
+            Size::Big => "big",
+            Size::Huge => "huge",
             Size::Custom => "custom",
         }
     }
 
     pub fn parse(s: &str) -> Option<Size> {
+        // Old names from before the rename keep working in config.toml and the persisted size file.
+        let s = match s {
+            "small" | "medium" | "large" => "compact",
+            "xl" => "wide",
+            "xxl" => "big",
+            s => s,
+        };
         [Size::Custom].into_iter().chain(Self::PRESETS).find(|z| z.name() == s)
     }
 
-    /// Logical window size in px. `custom`: (width, height) for `Custom`; `screen_h`: logical height of the monitor (xl takes ~85 %, xxl ~90 %).
+    /// Logical window size in px. `custom`: (width, height) for `Custom`; `screen_h`: logical height of the monitor (wide takes ~85 %, big ~90 %, huge ~95 %).
     pub fn dims(self, custom: (f64, f64), screen_h: f64) -> (f64, f64) {
         match self {
-            Size::Small => (280.0, 420.0),
-            Size::Medium => (340.0, 560.0),
-            Size::Large => (440.0, 680.0),
-            Size::Xl => (620.0, (screen_h * 0.85).round().max(560.0)),
-            Size::Xxl => (900.0, (screen_h * 0.9).round().max(600.0)),
+            Size::Compact => (440.0, 680.0),
+            Size::Wide => (620.0, (screen_h * 0.85).round().max(560.0)),
+            Size::Big => (900.0, (screen_h * 0.9).round().max(600.0)),
+            Size::Huge => (1200.0, (screen_h * 0.95).round().max(640.0)),
             Size::Custom => custom,
         }
     }
 
-    /// UI zoom of the preset, applied on top of the `scale` key: xxl also draws everything bigger, not just wider.
+    /// UI zoom of the preset, applied on top of the `scale` key: big and huge also draw everything bigger, not just wider.
     pub fn zoom(self) -> f64 {
-        if self == Size::Xxl { 1.25 } else { 1.0 }
+        match self {
+            Size::Big => 1.25,
+            Size::Huge => 1.5,
+            _ => 1.0,
+        }
     }
 
-    /// Next preset up (`d` > 0) or down, stopping at the ends. `Custom` steps from medium.
+    /// Next preset up (`d` > 0) or down, stopping at the ends. `Custom` steps from compact.
     pub fn step(self, d: i32) -> Size {
-        let i = Self::PRESETS.iter().position(|z| *z == self).unwrap_or(1) as i32;
+        let i = Self::PRESETS.iter().position(|z| *z == self).unwrap_or(0) as i32;
         Self::PRESETS[(i + d.signum()).clamp(0, Self::PRESETS.len() as i32 - 1) as usize]
     }
 }
@@ -112,7 +120,7 @@ impl Config {
 impl Default for Config {
     fn default() -> Self {
         Config {
-            size: Size::Medium,
+            size: Size::Compact,
             width: 340.0,
             height: 560.0,
             scale: 1.0,
@@ -274,24 +282,27 @@ mod tests {
     fn size_keys_clamped() {
         let (c, w) = parse("size = \"xl\"\nwidth = 5000\nheight = 10\nscale = 3\n");
         assert!(w.is_empty(), "{w:?}");
-        assert_eq!((c.size, c.width, c.height, c.scale), (Size::Xl, 2000.0, 160.0, 1.5));
+        assert_eq!((c.size, c.width, c.height, c.scale), (Size::Wide, 2000.0, 160.0, 1.5));
         assert_eq!(parse("scale = 0.1\n").0.scale, 0.75);
         assert_eq!(parse("size = \"custom\"\n").0.size, Size::Custom);
-        assert_eq!(parse("size = \"huge\"\n").1.len(), 1);
-        assert_eq!((Config::default().size, Config::default().scale), (Size::Medium, 1.0));
+        assert_eq!(parse("size = \"huge\"\n").0.size, Size::Huge);
+        assert_eq!(parse("size = \"tiny\"\n").1.len(), 1);
+        assert_eq!((Config::default().size, Config::default().scale), (Size::Compact, 1.0));
     }
 
     #[test]
     fn size_presets() {
-        assert_eq!(Size::Small.dims((0.0, 0.0), 1000.0), (280.0, 420.0));
-        assert_eq!(Size::Medium.dims((0.0, 0.0), 1000.0), (340.0, 560.0));
-        assert_eq!(Size::Xl.dims((0.0, 0.0), 1000.0), (620.0, 850.0));
-        assert_eq!(Size::Xl.dims((0.0, 0.0), 400.0).1, 560.0);
-        assert_eq!(Size::Xxl.dims((0.0, 0.0), 1000.0), (900.0, 900.0));
-        assert_eq!((Size::Xxl.zoom(), Size::Xl.zoom()), (1.25, 1.0));
+        assert_eq!(Size::Compact.dims((0.0, 0.0), 1000.0), (440.0, 680.0));
+        assert_eq!(Size::Wide.dims((0.0, 0.0), 1000.0), (620.0, 850.0));
+        assert_eq!(Size::Wide.dims((0.0, 0.0), 400.0).1, 560.0);
+        assert_eq!(Size::Big.dims((0.0, 0.0), 1000.0), (900.0, 900.0));
+        assert_eq!(Size::Huge.dims((0.0, 0.0), 1000.0), (1200.0, 950.0));
+        assert_eq!(Size::Huge.dims((0.0, 0.0), 400.0).1, 640.0);
+        assert_eq!((Size::Compact.zoom(), Size::Wide.zoom(), Size::Big.zoom(), Size::Huge.zoom()), (1.0, 1.0, 1.25, 1.5));
         assert_eq!(Size::Custom.dims((500.0, 300.0), 1000.0), (500.0, 300.0));
-        assert_eq!((Size::Medium.step(1), Size::Xl.step(1), Size::Xxl.step(1), Size::Small.step(-1), Size::Custom.step(-1)), (Size::Large, Size::Xxl, Size::Xxl, Size::Small, Size::Small));
-        assert_eq!((Size::parse("xl"), Size::parse("custom"), Size::parse("x")), (Some(Size::Xl), Some(Size::Custom), None));
+        assert_eq!((Size::Compact.step(1), Size::Wide.step(1), Size::Big.step(1), Size::Huge.step(1), Size::Compact.step(-1), Size::Custom.step(-1), Size::Custom.step(1)), (Size::Wide, Size::Big, Size::Huge, Size::Huge, Size::Compact, Size::Compact, Size::Wide));
+        assert_eq!([Size::parse("small"), Size::parse("medium"), Size::parse("large"), Size::parse("xl"), Size::parse("xxl")], [Some(Size::Compact), Some(Size::Compact), Some(Size::Compact), Some(Size::Wide), Some(Size::Big)]);
+        assert_eq!((Size::parse("huge"), Size::parse("custom"), Size::parse("x")), (Some(Size::Huge), Some(Size::Custom), None));
         assert_eq!(clamp_size((1.0, 9999.0)), (240.0, 3000.0));
     }
 }

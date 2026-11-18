@@ -123,7 +123,7 @@ While the widget has focus (ignored while typing in a field):
 | a / d | Allow / Deny the pending permission (plans: Approve / Keep planning); a risky command needs `a` twice within 3 s |
 | m | Mic: dictate into the session, or talk to a voice agent |
 | x | Close the session (press twice within 3 s) |
-| Ctrl+= / Ctrl+- | Next / previous size preset |
+| Ctrl+= / Ctrl+- | Next / previous size preset (Compact, Wide, Big, Huge) |
 
 Actions apply to the open detail, else to the highlighted card.
 
@@ -140,7 +140,7 @@ Optional `~/.config/agent-huddle/config.toml` (`$XDG_CONFIG_HOME` honoured), rea
 | `sound` | `true` | Attention/done sounds. The tray Mute toggle (state-dir `muted` file) still applies. |
 | `game_mode` | `true` | While a fullscreen window is focused, no sound and no `notify-send`; leaving it sends at most one "N sessions need you" notice. `false` turns the silence off (the KWin script that minimizes the widget stays installed: disable it in System Settings > Window Management > KWin Scripts, or `make uninstall`). |
 | `dictate_command` | `["whisrs", "toggle"]` when `whisrs` is on PATH, else none | argv (no shell) of a push-to-talk tool that types at the cursor (`["nerd-dictation", "begin"]`, ...). A microphone button on every terminal card/row (tmux pane or VS Code) jumps to the session, then runs it; click again to run it again (stop). `[]` or a missing program hides the button. One-line array; elements cannot contain a comma. Lime pulse while recording; the state comes from `whisrs status` (read around clicks, no polling) or our own toggle for other tools, and resets at the session's next prompt. A fullscreen window blocks starting (toast), never stopping. |
-| `size` | `medium` | `small` (280x420, one line per card), `medium` (340x560), `large` (440x680, chips never truncated, subagent rows), `xl` (620 wide, ~85 % of the monitor height, two-column cards; an open detail takes the width and the list shrinks to a rail of mascots, name on hover), `xxl` (900 wide, ~90 % of the monitor height, the xl layout drawn 1.25x bigger, on top of `scale`) or `custom`. The tray **Size** submenu or Ctrl+= / Ctrl+- (while focused) switch presets and persist the choice in the state dir (`size` file), which then wins over this key. Dragging a window edge switches to `custom` and keeps the dragged size. |
+| `size` | `compact` | `compact` (440x680, chips never truncated, subagent rows), `wide` (620 wide, ~85 % of the monitor height, two-column cards; an open detail takes the width and the list shrinks to a rail of mascots, name on hover), `big` (900 wide, ~90 % of the monitor height, the wide layout drawn 1.25x bigger, on top of `scale`), `huge` (1200 wide, ~95 % of the monitor height, drawn 1.5x bigger) or `custom`. The old names `small`, `medium`, `large`, `xl` and `xxl` still work (`xl` is `wide`, `xxl` is `big`, the rest `compact`). The tray **Size** submenu or Ctrl+= / Ctrl+- (while focused) switch presets and persist the choice in the state dir (`size` file), which then wins over this key. Dragging a window edge switches to `custom` and keeps the dragged size. |
 | `width`, `height` | `340`, `560` | Window size for `size = "custom"`, logical px (clamped to 240-2000 and 160-3000). |
 | `scale` | `1.0` | UI zoom, 0.75-1.5, any size. |
 | `sound_volume` | `0.4` | 0.0-1.0, passed to `pw-play`/`paplay` (`canberra-gtk-play` ignores it). |

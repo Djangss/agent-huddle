@@ -14,7 +14,7 @@
     tick().then(hitArea);
   });
   const run = (f: () => void) => () => ((open = false), f());
-  const sizes: Record<string, string> = { small: "S", medium: "M", large: "L", xl: "XL", xxl: "XXL", custom: "Custom" };
+  const sizes: Record<string, string> = { compact: "Compact", wide: "Wide", big: "Big", huge: "Huge", custom: "Custom" };
 </script>
 
 <svelte:window onclick={() => (open = false)} />

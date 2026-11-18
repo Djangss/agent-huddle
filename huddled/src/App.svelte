@@ -68,7 +68,7 @@
   const needy = (x: Session) => (isNeed(x) ? 0 : 1);
   const openDigest = () => ((sel = null), (picking = false), (recent = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
   $effect(() => void (document.documentElement.dataset.size = ui.size));
-  const split = $derived((ui.size === "xl" || ui.size === "xxl") && !!cur); // xl, xxl: detail beside the list
+  const split = $derived((ui.size === "wide" || ui.size === "big" || ui.size === "huge") && !!cur); // wide, big, huge: detail beside the list
   // Keyboard: `hi` is the card the arrows move over (shown as selected); the open detail, when any, is the target.
   let hi = $state<string | null>(null);
   const order = $derived([...needZone, ...restZone, ...(voiceOff ? [] : shownVoices)]);

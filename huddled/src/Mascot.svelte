@@ -10,7 +10,7 @@
   /** need: Heroicons name of the top needs-you tag, shown in the bubble.
    *  follow: eyes track the pointer whatever the state (otherwise only while waiting on you).
    *  s: the session, for the emotions its chips call for. flash: the answer just given ("Allowed", "Denied"...).
-   *  bye: the card is leaving. shy: the detail view just opened. title: name shown on hover (the xl/xxl rail). */
+   *  bye: the card is leaving. shy: the detail view just opened. title: name shown on hover (the wide/big/huge rail). */
   let { id, state: st, need = "", size = 36, follow = false, s, flash = "", bye = false, shy = false, title }: { id: string; state: State; need?: string; size?: number; follow?: boolean; s?: Session; flash?: string; bye?: boolean; shy?: boolean; title?: string } = $props();
 
   const FACE = { working: thinking, waiting: surprised, done: happy, idle: sleepy, ended: idle, error: sad };

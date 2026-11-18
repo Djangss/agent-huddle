@@ -79,7 +79,7 @@ fn set_mute(app: &AppHandle, on: bool) {
 /// Widget size: (preset, custom dims kept for the Custom entry, logical window dims now, when last set).
 struct Cur(Mutex<(Size, (f64, f64), (f64, f64), std::time::Instant)>);
 
-/// Persisted like mute, in the state dir: `xl`, or `custom 700 500` (the dims are always the last custom size).
+/// Persisted like mute, in the state dir: `wide`, or `custom 700 500` (the dims are always the last custom size).
 fn size_file() -> PathBuf {
     state_file().with_file_name("size")
 }
@@ -116,7 +116,7 @@ fn apply_size(app: &AppHandle, z: Size, custom: (f64, f64)) {
 fn set_hit_area(app: AppHandle, cur: tauri::State<Cur>, x: f64, y: f64, w: f64, h: f64) {
     use gtk::prelude::WidgetExt;
     let Some(win) = app.get_webview_window("main") else { return };
-    // Page px times the webview zoom gives window px (xxl and the `scale` key zoom the page).
+    // Page px times the webview zoom gives window px (big, huge and the `scale` key zoom the page).
     let z = app.state::<Config>().scale * cur.0.lock().unwrap().0.zoom();
     let (x0, y0) = ((x * z).floor() as i32, (y * z).floor() as i32);
     let (x1, y1) = (((x + w) * z).ceil() as i32, ((y + h) * z).ceil() as i32);
@@ -718,7 +718,7 @@ fn main() {
     tauri::Builder::default()
         // Size is restored from the `size` state file (presets depend on the monitor), not by the plugin.
         .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(tauri_plugin_window_state::StateFlags::all() - tauri_plugin_window_state::StateFlags::SIZE).build())
-        .manage(Cur(Mutex::new((Size::Medium, (340.0, 560.0), (340.0, 560.0), std::time::Instant::now()))))
+        .manage(Cur(Mutex::new((Size::Compact, (340.0, 560.0), (440.0, 680.0), std::time::Instant::now()))))
         .manage(shared.clone())
         .manage(UsageState::default())
         .manage(waiting.clone())
@@ -757,7 +757,7 @@ fn main() {
                 let _ = mute2.set_checked(e.payload() == "true");
             });
             let (z0, c0) = load_size(&app.state::<Config>());
-            let sizes = [("Small", Size::Small), ("Medium", Size::Medium), ("Large", Size::Large), ("XL", Size::Xl), ("XXL", Size::Xxl), ("Custom", Size::Custom)].map(|(l, z)| CheckMenuItem::with_id(app, format!("size-{}", z.name()), l, true, z == z0, None::<&str>));
+            let sizes = [("Compact", Size::Compact), ("Wide", Size::Wide), ("Big", Size::Big), ("Huge", Size::Huge), ("Custom", Size::Custom)].map(|(l, z)| CheckMenuItem::with_id(app, format!("size-{}", z.name()), l, true, z == z0, None::<&str>));
             let sizes = sizes.into_iter().collect::<Result<Vec<_>, _>>()?;
             let size_menu = Submenu::with_items(app, "Size", true, &sizes.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<_>).collect::<Vec<_>>())?;
             let _ = app.listen("size", move |e| {

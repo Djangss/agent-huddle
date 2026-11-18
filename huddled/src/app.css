@@ -76,7 +76,7 @@ header button.on { color: var(--lime); }
 
 /* Size presets: window dims come from the daemon, density from data-size on the root (set by App). */
 .main { display: flex; flex: 1; min-height: 0; }
-/* xl/xxl with a detail open: the list shrinks to a rail of mascots (name on hover) so the detail gets the width. */
+/* wide/big/huge with a detail open: the list shrinks to a rail of mascots (name on hover) so the detail gets the width. */
 .list.split { flex: none; width: 56px; }
 .list.split :is(.card, .row) { justify-content: center; padding: 6px 0; }
 .list.split :is(.card, .row) > :not(.m) { display: none; }
@@ -84,21 +84,8 @@ header button.on { color: var(--lime); }
 .list.split .section { font-size: 0; justify-content: center; gap: 0; padding-inline: 0; }
 .list.split .section > :not(svg:first-child) { display: none; }
 .main > .detail { flex: 1; min-width: 0; border-left: 1px solid #2e2e2e; padding-top: 4px; }
-:root[data-size="large"] .chip, :root:is([data-size="xl"], [data-size="xxl"]) .chip { overflow: visible; white-space: normal; }
-:root:is([data-size="xl"], [data-size="xxl"]) body { font-size: 15px; }
-:root[data-size="small"] .list { gap: 4px; }
-:root[data-size="small"] :is(.card, .row) { align-items: center; padding: 4px 8px; gap: 8px; }
-:root[data-size="small"] :is(.card, .row) > svg { width: 26px; height: 26px; }
-:root[data-size="small"] .card .body { display: flex; align-items: center; gap: 6px; }
-:root[data-size="small"] .card .name { flex: 1 0 60px; min-width: 60px; }
-:root[data-size="small"] .card .chips { margin: 0; flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; max-width: 100px; }
-:root[data-size="small"] .footer, :root[data-size="small"] .usage, :root[data-size="small"] .row .subs { display: none; }
-:root[data-size="small"] .card :is(.sub, .minis, .subrows, .prog, .bar, .cmd, .ask, .pills) { display: none; }
-:root[data-size="small"] .card .chip:nth-child(n+2) { display: none; }
-:root[data-size="small"] header { gap: 4px; padding: 8px 8px 4px 12px; }
-:root[data-size="small"] header :is([title="Collapse"]) { display: none; }
-:root[data-size="small"] header button { padding: 2px 3px; }
-:root[data-size="small"] .title { white-space: nowrap; }
+:root[data-size="compact"] .chip, :root:is([data-size="wide"], [data-size="big"], [data-size="huge"]) .chip { overflow: visible; white-space: normal; }
+:root:is([data-size="wide"], [data-size="big"], [data-size="huge"]) body { font-size: 15px; }
 
 /* Rendered agent markdown (md.ts), wherever it is shown. */
 .md :is(p, ul, ol, pre, table) { margin: 0 0 6px; }
