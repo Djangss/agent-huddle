@@ -1,11 +1,11 @@
 //! Fakes 4 Claude Code sessions by writing hook events to the huddle socket.
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::Mutex;
 use std::{env, io::{BufRead, BufReader, Write}, os::unix::net::UnixStream, thread, thread::sleep, time::Duration};
 
-// Any other event from a session would supersede its open dialog, so the main loop pauses it (sim-0: permission, sim-1: question).
-static ASKING: [AtomicBool; 2] = [AtomicBool::new(false), AtomicBool::new(false)];
+// Any other event from a session would supersede its open dialog, so the loops pause it (sim-0: permission, sim-1 / demo sim-2: question).
+static ASKING: [AtomicBool; 3] = [AtomicBool::new(false), AtomicBool::new(false), AtomicBool::new(false)];
 
 // (dir name, task from first prompt or empty, todos as (content, activeForm))
 type Todos = &'static [(&'static str, &'static str)];
@@ -15,15 +15,16 @@ const SESSIONS: [(&str, &str, Todos); 4] = [
     ("Idea Scout", "", &[("Search trends", "Searching trends"), ("Cluster topics", "Clustering topics"), ("Rank ideas", "Ranking ideas"), ("Write summary", "Writing summary")]),
     ("Cheat sheet", "Tokens", &[("Collect prices", "Collecting prices"), ("Build table", "Building table"), ("Proofread", "Proofreading")]),
 ];
-/// `--demo` sessions: anonymised names; the last one is a whisrs voice agent (scripts/record-demo writes its agents.json).
-const DEMO_SESSIONS: [(&str, &str, Todos); 4] = [
+/// `--demo` sessions: anonymised names. atlas and pixel-forge work, notes idles, site is done; api-gateway only ends (Recent).
+const DEMO_SESSIONS: [(&str, &str, Todos); 5] = [
     ("atlas", "Auth refactor", &[("Read auth module", "Reading auth module"), ("Write token service", "Writing token service"), ("Update tests", "Updating tests"), ("Run test suite", "Running test suite"), ("Open PR", "Opening PR")]),
-    ("pixel-forge", "Shader pass", &[("Profile frame", "Profiling frame"), ("Write blur shader", "Writing blur shader"), ("Add bloom", "Adding bloom"), ("Render benchmark", "Rendering benchmark"), ("Tune tone-mapping", "Tuning tone-mapping")]),
-    ("notes", "Weekly digest", &[("Collect notes", "Collecting notes"), ("Group by topic", "Grouping by topic"), ("Draft digest", "Drafting digest"), ("Proofread", "Proofreading")]),
-    ("scout", "", &[("Check calendar", "Checking calendar"), ("Draft reply", "Drafting reply"), ("Read it out", "Reading it out")]),
+    ("pixel-forge", "Shader pass", &[("Profile frame", "Profiling frame"), ("Write blur shader", "Writing blur shader"), ("Add bloom", "Adding bloom"), ("Tune tone-mapping", "Tuning tone-mapping"), ("Render benchmark", "Rendering benchmark")]),
+    ("notes", "", &[("Collect notes", "Collecting notes"), ("Group by topic", "Grouping by topic"), ("Draft digest", "Drafting digest")]),
+    ("site", "Docs pages", &[("Write pages", "Writing pages"), ("Check links", "Checking links"), ("Build site", "Building site")]),
+    ("api-gateway", "Rate limiter", &[]),
 ];
 static DEMO: AtomicBool = AtomicBool::new(false);
-fn table() -> &'static [(&'static str, &'static str, Todos); 4] {
+fn table() -> &'static [(&'static str, &'static str, Todos)] {
     if DEMO.load(Relaxed) { &DEMO_SESSIONS } else { &SESSIONS }
 }
 const TOOLS: [(&str, &str, &str); 3] = [("Bash", "command", "python render.py"), ("Read", "file_path", "/x/style-sheet.md"), ("Edit", "file_path", "/x/main.ts")];
@@ -33,9 +34,6 @@ fn msg(ev: &str, k: usize, extra: Value) -> Value {
         "session_id": format!("sim-{k}"), "event": ev, "hook_event_name": ev,
         "cwd": format!("/home/{}/{}", if DEMO.load(Relaxed) { "demo" } else { "sim" }, table()[k].0), "tmux_pane": format!("%{k}"), "ppid": 1,
     });
-    if DEMO.load(Relaxed) && k == 3 {
-        m["attended"] = json!("0"); // background session, shown only because agents.json lists it
-    }
     m.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
     m
 }
@@ -83,62 +81,189 @@ fn todos(k: usize, done: usize) -> Value {
     json!(t)
 }
 
-/// What the `--demo` storyboard does at a given time. The widget's own demo script (huddled/src/demo.ts) clicks
-/// in reaction to these, so gaps between answerable steps must cover its click time (~3 s each).
+/// One step of the `--demo` storyboard (scripts/record-demo). The widget's own script (huddled/src/demo.ts) clicks in
+/// reaction: `Perm` and `Question` block until it answers, so later steps never outrun its clicks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Step {
-    Work(usize, usize),
+    /// api-gateway starts and ends at once: the Recent entry (the video's title hides it).
+    Recent,
+    /// A session appears: atlas and pixel-forge work, notes idles, site finishes.
+    Start(usize),
+    /// atlas asks a permission (index into DEMO_REQS).
     Perm(usize),
+    /// notes asks an AskUserQuestion, then works.
     Question,
-    Reply,
+    /// The session's turn ends with this reply.
+    Stop(usize, &'static str),
+    /// A new prompt (the demo typed it in the Reply field: `say` is stubbed), the session works again.
+    Prompt(usize, &'static str),
+    /// pixel-forge starts two subagents.
+    Subs,
+    /// Subagent `i` of pixel-forge finishes with its report.
+    SubDone(usize),
     End,
 }
-/// (ms since start, step). Init (sessions, chips, subagents) runs at 0 before the first entry.
-const TIMELINE: [(u64, Step); 14] = [
-    (1500, Step::Work(0, 1)), (1500, Step::Work(1, 1)), (1500, Step::Work(2, 1)), (1500, Step::Work(3, 1)),
-    (3500, Step::Perm(0)),
-    (6500, Step::Question),
-    (9000, Step::Perm(1)),
-    (12000, Step::Perm(2)),
-    (14000, Step::Reply),
-    (16000, Step::Work(1, 2)),
-    (18000, Step::Work(1, 3)),
-    (20000, Step::Work(1, 4)),
-    (21500, Step::Work(3, 2)),
-    (27500, Step::End),
-];
-const DEMO_REQS: [(&str, &str); 3] = [("Bash", "npm test -- auth"), ("Bash", "rm -rf node_modules dist"), ("ExitPlanMode", "# Split the auth module\n1. Extract token service\n2. Add refresh flow\n3. Update the tests")];
+use Step::*;
 
-fn work(k: usize, done: usize) {
-    let (tool, key, val) = TOOLS[(k + done) % 3];
+const PIXEL_REPLY: &str = "Blur and bloom are in, the frame got faster:\n\n- `blur`: **2.1 ms** (was 4.8)\n- `bloom`: 0.4 ms\n- tone-mapping is next\n\n```\nframe  11.8 ms -> 9.3 ms\n```";
+const SUB_REPORT: &str = "Tone curves benchmarked:\n\n| curve | ms |\n|---|---|\n| ACES | 0.31 |\n| Reinhard | 0.18 |\n| AgX | 0.42 |\n\n**ACES** keeps the highlights: use it.";
+const SUBS: [(&str, &str, &str); 2] = [("Benchmark tone curves", "Explore", "cargo bench tonemap"), ("Write the ACES shader", "general-purpose", "shaders/aces.wgsl")];
+
+/// (ms after the previous step, step). ~51 s; the beats are listed in docs/video/scenario.md.
+const STORY: [(u64, Step); 20] = [
+    (0, Recent),
+    (800, Start(0)), (600, Start(1)), (600, Start(2)), (600, Start(3)),
+    (2400, Perm(0)), // Allow
+    (1600, Perm(1)), // risky: arm, confirm (after the demo pets atlas)
+    (1300, Perm(2)), // Always
+    (1200, Question),
+    (1200, Stop(1, PIXEL_REPLY)),
+    (900, Stop(2, "Digest drafted. Want me to add the Friday standup notes?")),
+    (3800, Prompt(2, "Yes, add them")),
+    (3300, Prompt(1, "Tone-map with ACES")), // the detail of pixel-forge is open
+    (0, Subs),
+    (2000, SubDone(0)),
+    (4500, Stop(0, "PR #16 is open: login now goes through the token service.")),
+    (1000, SubDone(1)),
+    (1000, Stop(2, "Added the standup notes to the digest.")),
+    (9000, Stop(1, "Tone-mapping done: the frame now takes **9.3 ms**.")), // back on the list; all calm: everyone yawns
+    (12500, End), // the settings beat plays out
+];
+const DEMO_REQS: [(&str, Option<&str>); 3] = [("npm test -- auth", None), ("rm -rf dist", None), ("npm run lint", Some("npm run lint:*"))];
+const DEMO_TOOLS: [[(&str, &str, &str); 3]; 3] = [
+    [("Read", "file_path", "src/auth/session.ts"), ("Edit", "file_path", "src/auth/token.ts"), ("Bash", "command", "npm test -- auth")],
+    [("Read", "file_path", "shaders/blur.wgsl"), ("Edit", "file_path", "shaders/tonemap.wgsl"), ("Bash", "command", "cargo bench frame")],
+    [("Read", "file_path", "notes/2026-11-16.md"), ("Edit", "file_path", "digest.md"), ("Read", "file_path", "notes/2026-11-13.md")],
+];
+// Ticker state: which sessions work (one tool call per tick, so their mascots nod) and their todo count.
+static BUSY: [AtomicBool; 3] = [AtomicBool::new(false), AtomicBool::new(false), AtomicBool::new(false)];
+static DONE: [AtomicUsize; 5] = [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)];
+// Held while sending, so a tick never lands between a step's check and its events (it would undo a Stop or a dialog).
+static SENDING: Mutex<()> = Mutex::new(());
+
+fn work(k: usize, tick: usize) {
+    let (tool, key, val) = DEMO_TOOLS[k][tick % 3];
     send("PreToolUse", k, json!({"tool_name": tool, "tool_input": {key: val}}));
-    let resp = match tool {
-        "Bash" => json!({"stdout": format!("PASS auth/session.test.ts\nPASS auth/token.test.ts\n{} tests passed\n", done * 7), "stderr": ""}),
-        "Read" => json!({"type": "text", "file": {"filePath": val, "content": "# Style sheet\nfont: Inter\naccent: #d4f53c"}}),
-        _ => json!({"filePath": val, "type": "update"}),
-    };
+    let resp = if tool == "Bash" { json!({"stdout": "PASS auth/session.test.ts\nPASS auth/token.test.ts\n", "stderr": ""}) } else { json!({"filePath": val, "type": "update"}) };
     send("PostToolUse", k, json!({"tool_name": tool, "tool_input": {key: val}, "tool_response": resp}));
-    send("PostToolUse", k, json!({"tool_name": "TodoWrite", "tool_input": {"todos": todos(k, done)}}));
+    send("PostToolUse", k, json!({"tool_name": "TodoWrite", "tool_input": {"todos": todos(k, DONE[k].load(Relaxed))}}));
 }
 
-fn play() {
-    let t0 = Instant::now();
-    for (at, step) in TIMELINE {
-        sleep(Duration::from_millis(at).saturating_sub(t0.elapsed()));
-        match step {
-            Step::Work(k, n) => if !(k < 2 && ASKING[k].load(Relaxed)) { work(k, n) },
-            Step::Perm(i) => {
-                let (tool, cmd) = DEMO_REQS[i];
-                let input = if tool == "ExitPlanMode" { json!({"plan": cmd}) } else { json!({"command": cmd}) };
-                thread::spawn(move || ask(0, msg("PermissionRequest", 0, json!({"tool_name": tool, "tool_input": input, "request_id": "demo"}))));
+fn set_done(k: usize, n: usize) {
+    DONE[k].store(n, Relaxed);
+    send("PostToolUse", k, json!({"tool_name": "TodoWrite", "tool_input": {"todos": todos(k, n)}}));
+}
+
+fn step(s: Step) {
+    let _g = SENDING.lock().unwrap();
+    match s {
+        Recent => {
+            // The daemon reads each connection on its own thread: space them so SessionEnd lands last.
+            for (ev, extra) in [("SessionStart", json!({"transcript_path": "/home/demo/.claude/projects/api-gateway/demo.jsonl"})), ("UserPromptSubmit", json!({"prompt": table()[4].1})), ("SessionEnd", json!({}))] {
+                send(ev, 4, extra);
+                sleep(Duration::from_millis(150));
             }
-            Step::Question => {
+        }
+        Start(k) => {
+            let (model, ctx) = [("Opus", 62), ("Sonnet", 35), ("Haiku", 12), ("Sonnet", 48)][k];
+            send("SessionStart", k, json!({}));
+            statusline(k, model, ctx);
+            if k == 2 {
+                return; // notes idles until its question
+            }
+            send("UserPromptSubmit", k, json!({"prompt": table()[k].1}));
+            if k == 3 {
+                set_done(3, 3);
+                send("Stop", 3, json!({"last_assistant_message": "All pages built, no broken links."}));
+                return;
+            }
+            set_done(k, if k == 1 { 2 } else { 0 });
+            work(k, 0);
+            BUSY[k].store(true, Relaxed);
+        }
+        Prompt(k, p) => {
+            send("UserPromptSubmit", k, json!({"prompt": p}));
+            work(k, 1);
+            BUSY[k].store(true, Relaxed);
+        }
+        Stop(k, msg) => {
+            BUSY[k].store(false, Relaxed);
+            if k == 0 {
+                send("PostToolUse", 0, json!({"tool_name": "Bash", "tool_input": {"command": "gh pr create"}, "tool_response": {"stdout": "https://github.com/demo/atlas/pull/16\n"}}));
+            }
+            set_done(k, if msg == PIXEL_REPLY { 3 } else { table()[k].2.len() }); // pixel-forge pauses mid-list
+            send("Stop", k, json!({"last_assistant_message": msg}));
+        }
+        Subs => {
+            for (i, (d, kind, val)) in SUBS.iter().enumerate() {
+                let id = format!("a{}", i + 1);
+                send("PreToolUse", 1, json!({"tool_name": "Agent", "tool_input": {"description": d, "subagent_type": kind, "run_in_background": i == 1}}));
+                send("SubagentStart", 1, json!({"agent_id": id, "agent_type": kind}));
+                let (tool, key) = if i == 0 { ("Bash", "command") } else { ("Edit", "file_path") };
+                send("PreToolUse", 1, json!({"agent_id": id, "agent_type": kind, "tool_name": tool, "tool_input": {key: val}}));
+            }
+        }
+        SubDone(i) => {
+            let (_, kind, _) = SUBS[i];
+            let msg = if i == 0 { SUB_REPORT } else { "ACES shader written and wired into the post pass." };
+            send("SubagentStop", 1, json!({"agent_id": format!("a{}", i + 1), "agent_type": kind, "last_assistant_message": msg}));
+        }
+        // Blocking: the lock is released first so the ticker keeps the other mascots busy meanwhile.
+        Perm(_) | Question | End => unreachable!(),
+    }
+}
+
+/// Behaves like a blocking hook: marks the session as asking (the ticker skips it), then waits for the widget's answer.
+fn ask_now(k: usize, ev: Value) {
+    {
+        let _g = SENDING.lock().unwrap();
+        ASKING[k].store(true, Relaxed);
+    }
+    ask(k, ev);
+}
+
+fn play_demo() {
+    thread::spawn(|| {
+        let mut tick = 0usize;
+        loop {
+            sleep(Duration::from_millis(1100));
+            tick += 1;
+            let _g = SENDING.lock().unwrap();
+            for k in 0..3 {
+                if BUSY[k].load(Relaxed) && !ASKING[k].load(Relaxed) {
+                    work(k, tick + k);
+                }
+            }
+        }
+    });
+    eprintln!("huddle-sim --demo: playing storyboard");
+    for (wait, s) in STORY {
+        sleep(Duration::from_millis(wait));
+        match s {
+            Perm(i) => {
+                let (cmd, rule) = DEMO_REQS[i];
+                let mut ev = msg("PermissionRequest", 0, json!({"tool_name": "Bash", "tool_input": {"command": cmd}, "request_id": "demo"}));
+                if let Some(r) = rule {
+                    ev["permission_suggestions"] = json!([{"type": "addRules", "behavior": "allow", "destination": "localSettings", "rules": [{"toolName": "Bash", "ruleContent": r}]}]);
+                }
+                ask_now(0, ev);
+                set_done(0, (i + 1).min(4));
+            }
+            Question => {
                 let opt = |l: &str, d: &str| json!({"label": l, "description": d});
-                let q = json!([{"question": "Which hook style fits the intro?", "header": "HOOK", "multiSelect": false, "options": [opt("Question", "Open with a question"), opt("Bold claim", "Lead with a stat"), opt("Story", "Start mid-scene")]}]);
-                thread::spawn(move || ask(1, msg("PreToolUse", 1, json!({"tool_name": "AskUserQuestion", "tool_input": {"questions": q}, "request_id": "demo-q"}))));
+                let q = json!([{"question": "Which notes go in the weekly digest?", "header": "DIGEST", "multiSelect": false, "options": [opt("This week", "Monday to Friday"), opt("Two weeks", "Include last sprint"), opt("Everything", "All open notes")]}]);
+                {
+                    let _g = SENDING.lock().unwrap();
+                    send("UserPromptSubmit", 2, json!({"prompt": "Weekly digest"}));
+                }
+                ask_now(2, msg("PreToolUse", 2, json!({"tool_name": "AskUserQuestion", "tool_input": {"questions": q}, "request_id": "demo-q"})));
+                let _g = SENDING.lock().unwrap();
+                set_done(2, 2);
+                work(2, 0);
+                BUSY[2].store(true, Relaxed);
             }
-            Step::Reply => send("Stop", 2, json!({"last_assistant_message": "Digest drafted. Want me to add the Friday standup notes?"})),
-            Step::End => return,
+            End => return,
+            s => step(s),
         }
     }
 }
@@ -146,7 +271,7 @@ fn play() {
 fn main() {
     let a: Vec<String> = env::args().skip(1).collect();
     if a.iter().any(|x| x == "--help" || x == "-h") {
-        println!("usage: HUDDLE_SIM_SOCKET=/tmp/x/huddle.sock huddle-sim [--demo]   (or --real for the live daemon's socket)\n--demo plays a fixed ~27 s storyboard with anonymised sessions (for scripts/record-demo), then exits.\nFakes 4 sessions with supervision chips, a permission request (plain, risky, plan in turn) every 10 s and a question every 13 s.");
+        println!("usage: HUDDLE_SIM_SOCKET=/tmp/x/huddle.sock huddle-sim [--demo]   (or --real for the live daemon's socket)\n--demo plays a fixed ~51 s storyboard with anonymised sessions (for scripts/record-demo), then exits.\nFakes 4 sessions with supervision chips, a permission request (plain, risky, plan in turn) every 10 s and a question every 13 s.");
         return;
     }
     if env::var_os("HUDDLE_SIM_SOCKET").is_none() && !a.iter().any(|x| x == "--real") {
@@ -155,6 +280,9 @@ fn main() {
     }
     let demo = a.iter().any(|x| x == "--demo");
     DEMO.store(demo, Relaxed);
+    if demo {
+        return play_demo();
+    }
     let mut done = [0usize; 4];
     for k in 0..4 {
         send("SessionStart", k, json!({}));
@@ -167,7 +295,7 @@ fn main() {
         send("PostToolUse", k, json!({"tool_name": "TodoWrite", "tool_input": {"todos": todos(k, 0)}}));
     }
     // Supervision chips: bypass mode + edits, subagents + model, a failing tool, tests + push + PR.
-    send("SessionStart", 0, json!({"permission_mode": if demo { "default" } else { "bypassPermissions" }, "model": "claude-opus-4-7"}));
+    send("SessionStart", 0, json!({"permission_mode": "bypassPermissions", "model": "claude-opus-4-7"}));
     for (k, model, ctx) in [(0, "Opus", 62), (1, "Haiku", 18), (2, "Sonnet", 35), (3, "Opus", 91)] {
         statusline(k, model, ctx);
     }
@@ -180,13 +308,6 @@ fn main() {
         send("SubagentStart", 1, json!({"agent_id": id, "agent_type": k}));
         send("PreToolUse", 1, json!({"agent_id": id, "agent_type": k, "tool_name": if i == 0 { "Grep" } else { "Edit" }, "tool_input": {"pattern": "fn render", "file_path": "/x/intro.md"}}));
         send("PostToolUse", 1, json!({"agent_id": id, "agent_type": k, "tool_name": "Grep", "tool_input": {}, "tool_response": {"stdout": "src/main.rs:42: fn render()\nsrc/lib.rs:7: fn render_all()"}}));
-    }
-    if demo {
-        for k in 0..4 {
-            work(k, 0);
-        }
-        eprintln!("huddle-sim --demo: playing storyboard");
-        return play();
     }
     send("PermissionDenied", 2, json!({"tool_name": "Bash"}));
     send("PostToolUse", 3, json!({"tool_name": "Bash", "tool_input": {"command": "cargo test"}, "tool_response": {"stdout": "ok"}}));
@@ -262,13 +383,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn demo_timeline_is_ordered_and_bounded() {
-        assert!(TIMELINE.windows(2).all(|w| w[0].0 <= w[1].0));
-        assert_eq!(TIMELINE.last().unwrap().1, Step::End);
-        assert!(TIMELINE.last().unwrap().0 <= 35_000);
-        // answerable steps leave the UI script time to click
-        let asks: Vec<u64> = TIMELINE.iter().filter(|(_, s)| matches!(s, Step::Perm(_) | Step::Question)).map(|x| x.0).collect();
-        assert!(asks.windows(2).all(|w| w[1] - w[0] >= 2000));
+    fn demo_story_ends_and_fits_the_video() {
+        assert_eq!(STORY.last().unwrap().1, Step::End);
+        assert_eq!(STORY.iter().filter(|x| x.1 == Step::End).count(), 1);
+        let total: u64 = STORY.iter().map(|x| x.0).sum();
+        assert!((40_000..=60_000).contains(&total), "{total} ms");
+        // every session it names exists, and the subagents it finishes were started
+        assert!(STORY.iter().all(|(_, s)| match s { Start(k) | Stop(k, _) | Prompt(k, _) => *k < DEMO_SESSIONS.len(), SubDone(i) => *i < SUBS.len(), Perm(i) => *i < DEMO_REQS.len(), _ => true }));
     }
 
     #[test]

@@ -9,14 +9,16 @@ fn enabled(v: Option<&str>) -> bool {
     v == Some("1")
 }
 
-pub const DIRS: [&str; 3] = ["/home/demo/atlas", "/home/demo/pixel-forge", "/home/demo/notes"];
+pub const DIRS: [&str; 5] = ["/home/demo/atlas", "/home/demo/pixel-forge", "/home/demo/notes", "/home/demo/site", "/home/demo/api-gateway"];
 
 /// Canned summary for a session working in `cwd` (matched on the demo project name).
 pub fn summary(cwd: &str) -> &'static str {
     match cwd.rsplit('/').next() {
-        Some("atlas") => "Login moved to the token service; 14 of 16 auth tests pass.",
-        Some("pixel-forge") => "Shader pass in progress: blur and bloom done, tone-mapping next.",
-        Some("notes") => "Weekly digest drafted; waiting on which notes to include.",
+        Some("atlas") => "Login moved to the token service; all 16 auth tests pass.\nPR #16 is open for review.",
+        Some("pixel-forge") => "Blur, bloom and ACES tone-mapping are in.\nFrame time down from 11.8 ms to 9.3 ms.",
+        Some("notes") => "Weekly digest drafted with this week's notes.\nFriday standup notes added.",
+        Some("site") => "Docs pages rewritten and built.\nNo broken links left.",
+        Some("api-gateway") => "Rate limiter added: 100 requests a minute per key.\nEnded before the load test.",
         _ => "Listening for the next voice request.",
     }
 }
