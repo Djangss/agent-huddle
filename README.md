@@ -1,6 +1,8 @@
 # Agent Huddle
 
-![Agent Huddle demo](docs/demo.gif)
+[![Agent Huddle demo](docs/demo.gif)](docs/demo.mp4)
+
+**[Watch the 33 s demo video](docs/demo.mp4)** (1080p).
 
 One always-on-top widget for every Claude Code session you run: see what each one is doing, answer its permission prompts and questions without leaving your game or editor, and jump to the terminal when you need to.
 
@@ -39,7 +41,7 @@ scripts/perf-idle               # 10 s idle CPU, RSS and defunct count of the ru
 
 ## Re-record the demo
 
-`scripts/record-demo` rebuilds, runs a throwaway dev `huddled` (temp XDG dirs, `HUDDLE_DEMO=1`, sound off) fed by `huddle-sim --demo`, films its window with `gpu-screen-recorder` and writes `docs/demo.gif` (≤ 5 MB) and `docs/screenshots/*.png`. KDE Plasma / Wayland only; it refuses to run while a fullscreen window is active, and `--dry-run` prints the commands. Nothing real is shown: project names, summaries and the project picker are canned in demo mode, which does nothing unless `HUDDLE_DEMO=1`. Still timestamps are constants at the top of the script; tune them if the UI changes.
+`scripts/record-demo` rebuilds, runs a throwaway dev `huddled` (temp XDG dirs, `HUDDLE_DEMO=1`, sound off) fed by `huddle-sim --demo`, films its window with `gpu-screen-recorder` and writes `docs/demo.gif` (≤ 5 MB) and `docs/screenshots/*.png`. With [raea](https://raea.io) installed it also renders `docs/demo.mp4`: `docs/video/demo.tsx` frames the raw capture (kept in `docs/video/media/`, not committed) with a title, one caption per beat and an end card; caption times are measured on the capture, so re-check them if the demo script changes. KDE Plasma / Wayland only; it refuses to run while a fullscreen window is active, and `--dry-run` prints the commands. Nothing real is shown: project names, summaries and the project picker are canned in demo mode, which does nothing unless `HUDDLE_DEMO=1`. Still timestamps are constants at the top of the script; tune them if the UI changes.
 
 ## Install from scratch
 

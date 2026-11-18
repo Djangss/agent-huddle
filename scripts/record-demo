@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Re-creates docs/demo.gif and docs/screenshots/*.png: a dev huddled (temp XDG dirs, HUDDLE_DEMO=1, sound off)
+# Re-creates docs/demo.mp4 (when raea is installed), docs/demo.gif and docs/screenshots/*.png: a dev huddled (temp XDG dirs, HUDDLE_DEMO=1, sound off)
 # is fed by `huddle-sim --demo` and filmed with gpu-screen-recorder (KDE Plasma / Wayland).
 # usage: scripts/record-demo [--dry-run]     (--dry-run prints the commands and runs nothing)
 # Needs: make build, gpu-screen-recorder, ffmpeg, qdbus6, journalctl. Do not run it while gaming.
@@ -70,6 +70,8 @@ if ((DRY)); then echo "+ gpu-screen-recorder -w region -region $GEOM -f 30 -q hi
 fi
 x env HUDDLE_SIM_SOCKET="$T/run/huddle.sock" target/release/huddle-sim --demo
 if ((!DRY)); then sleep 1; kill -INT "$REC"; wait "$REC" || true; REC=; fi
+# Keep the raw capture: docs/video/demo.tsx (raea) builds docs/demo.mp4 from it. Not committed.
+x mkdir -p docs/video/media; x cp "$T/out/demo.mp4" docs/video/media/capture.mp4
 
 gif() { # fps width
   x ffmpeg -y -v error -ss "$TRIM" -t "$LEN" -i "$T/out/demo.mp4" -vf "$CROP,fps=$1,scale=$2:-1:flags=lanczos,palettegen" "$T/out/pal.png"
@@ -84,4 +86,12 @@ echo "== stills"
 for s in "${STILLS[@]}"; do
   x ffmpeg -y -v error -ss "$(awk "BEGIN{print $TRIM + ${s#*:}}")" -i "$T/out/demo.mp4" -vf "$CROP" -frames:v 1 "docs/screenshots/${s%%:*}.png"
 done
-((DRY)) || ls -l docs/demo.gif docs/screenshots
+# The video: docs/video/demo.tsx (raea) frames the capture with a title, one caption per beat and an end card.
+if command -v raea >/dev/null; then
+  echo "== video (raea)"
+  x mkdir -p docs/video/out
+  x raea render docs/video/demo.tsx -o docs/video/out/demo.mp4 --quality master --manifest docs/video/out/render.json
+  x raea check docs/video/out/demo.mp4 --manifest docs/video/out/render.json --shape 16:9 -o docs/video/out/demo.check.json
+  x ffmpeg -y -v error -i docs/video/out/demo.mp4 -c:v libx264 -preset slow -crf 23 -maxrate 2600k -bufsize 5200k -pix_fmt yuv420p -an -movflags +faststart docs/demo.mp4
+else echo "raea not found: skipping docs/demo.mp4 (https://raea.io)"; fi
+((DRY)) || ls -l docs/demo.mp4 docs/demo.gif docs/screenshots

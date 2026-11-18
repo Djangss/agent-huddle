@@ -3,3 +3,6 @@ node_modules/
 huddled/dist/
 huddled/src-tauri/gen/
 .superpowers/
+docs/video/media/
+docs/video/out/
+docs/video/frames/
