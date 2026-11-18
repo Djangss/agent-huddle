@@ -8,7 +8,7 @@
   import type { State } from "./types";
   /** need: Heroicons name of the top needs-you tag, shown in the bubble.
    *  follow: eyes track the pointer whatever the state (otherwise only while waiting on you). */
-  let { id, state, need = "", size = 36, follow = false }: { id: string; state: State; need?: string; size?: number; follow?: boolean } = $props();
+  let { id, state, need = "", size = 36, follow = false, title }: { id: string; state: State; need?: string; size?: number; follow?: boolean; title?: string } = $props();
 
   const FACE = { working: thinking, waiting: surprised, done: happy, idle: sleepy, ended: idle, error: sad };
   // Minis (< 24px) render static: no idle motion, no gaze, so subagent strips add no idle CPU.
@@ -18,7 +18,7 @@
   $effect(() => eyes.lookAt(state === "ended" ? "rest" : follow || state === "waiting" ? "pointer" : null));
 </script>
 
-<span class="m" class:dim={state === "ended"} style:width="{size}px" style:height="{size}px">
+<span class="m" {title} class:dim={state === "ended"} style:width="{size}px" style:height="{size}px">
   {#if size >= 24}
     <Blobatar {@attach eyes} name={id} {size} animate="always" expression={FACE[state]} background={false} />
   {:else}

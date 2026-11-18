@@ -33,7 +33,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="card" class:attn={!!need} class:selected data-need={need?.icon} onclick={open}>
-  <Mascot id={s.id} state={s.state} need={need?.icon} />
+  <Mascot id={s.id} state={s.state} need={need?.icon} {title} />
   <div class="body">
     <div class="name">{title}</div>
     <Chips chips={tags} {fail} />
