@@ -61,12 +61,12 @@
 
 <div class="detail" data-need={need?.icon} in:fly={{ x: 24, duration: quiet() ? 0 : 150, easing: cubicOut }}>
   <div class="top">
+    <div class="name">{title}</div>
     <!-- Capture phase: the mascot stops its own click (petting), and clicking it also brings its own words back. -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <span class="hero" onclickcapture={() => (picked = null)}>
       <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} shy size={96} />
     </span>
-    <div class="name">{title}</div>
     <button class="jump" title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={() => invoke("jump", { id: s.id }).catch((e) => fail?.(e))}><Icon name="arrow-top-right-on-square" /></button>
   </div>
   <div class="mid">
@@ -169,12 +169,12 @@
 <style>
   /* Fixed top (mascot) and footer; only the middle scrolls, so the window never grows with content. */
   .detail { padding: 0 12px 4px; display: flex; flex-direction: column; overflow: hidden; }
-  .top { flex: none; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 28px 10px; }
+  .top { flex: none; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 2px 28px 0; }
   .hero { display: inline-flex; }
   .jump { position: absolute; top: 2px; right: 0; display: inline-flex; align-items: center; font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px; transition: color 150ms ease-out, background 150ms ease-out; }
   .jump:hover { color: var(--text); background: #333; }
   .name { max-width: 100%; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mid { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 6px; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+  .mid { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 8px; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
   .mid > * { flex: none; }
   .flash { color: var(--lime); text-align: center; }
   /* The speech bubble: its tail points up at the mascot. */
