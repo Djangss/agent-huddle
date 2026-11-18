@@ -18,14 +18,26 @@ style.textContent = `.demo-dot{position:fixed;left:0;top:0;width:16px;height:16p
 dot.className = "demo-dot";
 document.head.append(style);
 document.body.append(dot);
-dot.style.transform = "translate(300px,500px)";
+let at = { x: 300, y: 500 };
+dot.style.transform = `translate(${at.x}px,${at.y}px)`;
+
+// Glide the fake cursor and feed the same path to the mascots' gaze (it listens to window pointermove).
+async function move(x: number, y: number) {
+  dot.style.transform = `translate(${x}px,${y}px)`;
+  const from = at;
+  for (let i = 1; i <= 8; i++) {
+    const k = i / 8;
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: from.x + (x - from.x) * k, clientY: from.y + (y - from.y) * k }));
+    await sleep(50);
+  }
+  at = { x, y };
+}
 
 async function click(sel: string, text = "", hold = 0) {
   const e = await until(sel, text);
   await sleep(hold); // let viewers read the target first
   const r = e.getBoundingClientRect();
-  dot.style.transform = `translate(${r.left + Math.min(r.width / 2, 40)}px,${r.top + r.height / 2}px)`;
-  await sleep(400);
+  await move(r.left + Math.min(r.width / 2, 40), r.top + r.height / 2);
   dot.classList.add("tap");
   await sleep(150);
   e.click();
