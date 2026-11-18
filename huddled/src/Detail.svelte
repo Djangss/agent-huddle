@@ -108,20 +108,23 @@
         <button class="newbtn" disabled={!typed.trim()}>Send</button>
       </form>
     {/if}
-    {#if s.total || s.subs.length}
+    {#if s.total}
       <div class="crew">
-        {#if s.total}
-          <Ring done={s.done} total={s.total} />
-          <span class="plabel">{s.progress_label}</span>
-        {/if}
-        <span class="minis">
-          {#each subs as m (m.id)}
-            <button class="mini" class:on={g?.id === m.id} class:fin={!!m.ended_at} title="{m.kind}: {m.desc}" in:pop out:hop onclick={() => (picked = g?.id === m.id ? null : { id: m.id, sid: s.id, st: s.state })}>
-              <Mascot id={m.id} state={m.ended_at ? "done" : "working"} size={20} />
-            </button>
-          {/each}
-          {#if s.subs.length > subs.length}<button class="more" title="Show all subagents" onclick={() => (allSubs = true)}>+{s.subs.length - subs.length}</button>{/if}
-        </span>
+        <Ring done={s.done} total={s.total} />
+        <span class="plabel">{s.progress_label}</span>
+      </div>
+    {/if}
+    {#if s.subs.length}
+      <div class="subs">
+        {#each subs as m (m.id)}
+          <button class="sub" class:on={g?.id === m.id} class:fin={!!m.ended_at} title={g?.id === m.id ? "Back to the session" : "Show its full report"} in:pop out:hop onclick={() => (picked = g?.id === m.id ? null : { id: m.id, sid: s.id, st: s.state })}>
+            <Mascot id={m.id} state={m.ended_at ? "done" : "working"} size={20} />
+            <span class="kind">{m.kind}</span>
+            <span class="desc">{m.desc || m.kind}</span>
+            <span class="stat">{m.ended_at ? "done" : m.tool || "starting"}</span>
+          </button>
+        {/each}
+        {#if s.subs.length > subs.length}<button class="more" title="Show all subagents" onclick={() => (allSubs = true)}>+{s.subs.length - subs.length} more</button>{/if}
       </div>
     {/if}
     <details class="fold" bind:open={historyOpen}>
@@ -189,12 +192,16 @@
   .badge { font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; }
   .crew { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .plabel { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .minis { display: flex; align-items: center; gap: 4px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
-  .mini { display: inline-flex; padding: 3px; border: 0; border-radius: 50%; background: none; cursor: pointer; transition: background 150ms ease-out, box-shadow 150ms ease-out; }
-  .mini:hover { background: #2e2e2e; }
-  .mini.on { background: #2e2e2e; box-shadow: 0 0 0 1.5px var(--lime); }
-  .mini.fin:not(.on) { opacity: 0.6; }
-  .more { font: inherit; font-size: 11px; color: var(--muted); background: #2e2e2e; border: 0; border-radius: 999px; padding: 2px 7px; cursor: pointer; }
+  /* subagents: one labelled row each, the whole row is the button (its report opens in the bubble) */
+  .subs { display: flex; flex-direction: column; gap: 4px; }
+  .sub { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; text-align: left; font: inherit; color: var(--text); background: #111; border: 0; border-radius: 8px; padding: 5px 10px; cursor: pointer; transition: background 150ms ease-out, box-shadow 150ms ease-out; }
+  .sub:hover { background: #1c1c1c; }
+  .sub.on { box-shadow: inset 0 0 0 1.5px var(--lime); }
+  .sub.fin:not(.on) .desc { color: var(--muted); }
+  .sub .kind { font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; }
+  .sub .desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .sub .stat { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+  .more { align-self: flex-start; font: inherit; font-size: 11px; color: var(--muted); background: #2e2e2e; border: 0; border-radius: 999px; padding: 2px 7px; cursor: pointer; }
   .more:hover { color: var(--text); }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   li { display: flex; align-items: center; gap: 8px; }
@@ -230,6 +237,6 @@
   .copy { position: absolute; top: 6px; right: 6px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; }
   .copy:hover { color: var(--lime); }
   @media (prefers-reduced-motion: reduce) {
-    .mini { transition: none; }
+    .sub { transition: none; }
   }
 </style>
