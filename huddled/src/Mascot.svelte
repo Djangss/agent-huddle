@@ -6,6 +6,7 @@
   import "blobatar/gaze.css";
   import { solid } from "./icons";
   import { cue, mood, motion } from "./mood";
+  import "./tick";
   import { quiet } from "./pop";
   import { ui } from "./ui.svelte";
   import type { Session, State } from "./types";
@@ -100,6 +101,7 @@
   class:calm={live && motion(st) === "blink" && !anim}
   class:still={!face.p.shake}
   class:pet={live}
+  class:loop={live}
   class:asleep
   style:width="{size}px"
   style:height="{size}px"
@@ -124,9 +126,10 @@
 
 <style>
   .m { position: relative; display: inline-block; flex: none; line-height: 0; transition: opacity 150ms ease-out; }
-  /* Idle loops cost WebKit CPU: calm states keep only the blink (.mo-eye > *). An mo-shake loop with no shake is pure waste. */
-  .m.calm:not(:hover) :global(:is(.mo-root, .mo-breathe, .mo-bob, .mo-eyes, .mo-eye)) { animation-play-state: paused; }
+  /* Idle loops cost WebKit CPU: calm states keep only the blink (tick.ts). An mo-shake loop with no shake is pure waste. */
   .m.still :global(.mo-root) { animation: none; }
+  /* idle loops are driven by tick.ts at 15 fps, not by the browser at the display rate */
+  .m.loop :global(:is(.mo-root, .mo-breathe, .mo-bob, .mo-eyes, .mo-eye, .mo-eye > *)) { animation-play-state: paused; }
   .dim { opacity: 0.45; }
   .asleep { opacity: 0.7; }
   .pet { cursor: pointer; }

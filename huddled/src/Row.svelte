@@ -29,7 +29,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="row" class:selected class:bye data-state={s.state} onclick={open}>
-  <Mascot id={s.id} state={s.state} size={28} {s} {bye} {title} />
+  <Mascot id={s.id} state={s.state} size={44} {s} {bye} {title} />
   <div class="body">
     <div class="line">
       <span class="name">{title}</span>

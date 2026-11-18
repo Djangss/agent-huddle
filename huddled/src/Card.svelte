@@ -37,7 +37,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="card" class:attn={!!need} class:selected class:bye data-sid={s.id} data-state={s.state} data-need={need?.icon} onclick={open}>
-  <Mascot id={s.id} state={s.state} need={need?.icon} {s} {flash} {bye} {title} />
+  <Mascot id={s.id} state={s.state} need={need?.icon} size={64} {s} {flash} {bye} {title} />
   <div class="body">
     <div class="head"><span class="name">{title}</span>{#if s.state !== "waiting"}<StatePill {s} />{/if}</div>
     <Chips chips={tags} {fail} />

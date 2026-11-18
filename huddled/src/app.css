@@ -77,7 +77,7 @@ header button.on { color: var(--lime); }
 /* Size presets: window dims come from the daemon, density from data-size on the root (set by App). */
 .main { display: flex; flex: 1; min-height: 0; }
 /* wide/big/huge with a detail open: the list shrinks to a rail of mascots (name on hover) so the detail gets the width. */
-.list.split { flex: none; width: 56px; }
+.list.split { flex: none; width: 84px; } /* fits the 64 px card mascots */
 .list.split :is(.card, .row) { justify-content: center; padding: 6px 0; }
 .list.split :is(.card, .row) > :not(.m) { display: none; }
 .list.split .zone-label { display: none; }
