@@ -10,8 +10,8 @@
   /** need: Heroicons name of the top needs-you tag, shown in the bubble.
    *  follow: eyes track the pointer whatever the state (otherwise only while waiting on you).
    *  s: the session, for the emotions its chips call for. flash: the answer just given ("Allowed", "Denied"...).
-   *  bye: the card is leaving. shy: the detail view just opened. */
-  let { id, state: st, need = "", size = 36, follow = false, s, flash = "", bye = false, shy = false }: { id: string; state: State; need?: string; size?: number; follow?: boolean; s?: Session; flash?: string; bye?: boolean; shy?: boolean } = $props();
+   *  bye: the card is leaving. shy: the detail view just opened. title: name shown on hover (the xl/xxl rail). */
+  let { id, state: st, need = "", size = 36, follow = false, s, flash = "", bye = false, shy = false, title }: { id: string; state: State; need?: string; size?: number; follow?: boolean; s?: Session; flash?: string; bye?: boolean; shy?: boolean; title?: string } = $props();
 
   const FACE = { working: thinking, waiting: surprised, done: happy, idle: sleepy, ended: idle, error: sad };
   const FACES = { mad, wink, smug, unsure, scared, love, shy: shyFace, sick };
@@ -68,6 +68,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <span
   class="m {anim}"
+  {title}
   class:dim={st === "ended"}
   class:bye
   class:pet={live}

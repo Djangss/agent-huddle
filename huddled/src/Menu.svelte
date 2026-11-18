@@ -4,7 +4,7 @@
   let { muted, needsOnly, onNew, onDigest, onNeeds, onMute, onSize }: { muted: boolean; needsOnly: boolean; onNew: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void } = $props();
   let open = $state(false);
   const run = (f: () => void) => () => ((open = false), f());
-  const sizes: Record<string, string> = { small: "S", medium: "M", large: "L", xl: "XL", custom: "Custom" };
+  const sizes: Record<string, string> = { small: "S", medium: "M", large: "L", xl: "XL", xxl: "XXL", custom: "Custom" };
 </script>
 
 <svelte:window onclick={() => (open = false)} />
