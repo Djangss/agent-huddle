@@ -34,6 +34,15 @@
   let anim = $state("");
   let asleep = $state(false);
   let heart = $state(false);
+  let root: HTMLElement;
+  // The heart lives in <body>, fixed over the mascot: inside the scrolling list it was clipped at the header.
+  const lift = (el: Element) => {
+    const r = root.getBoundingClientRect(), h = el as SVGElement;
+    h.style.left = `${r.left + r.width * 0.25}px`;
+    h.style.top = `${r.top - r.height * 0.1}px`;
+    document.body.append(h);
+    return () => h.remove();
+  };
   let blipT: ReturnType<typeof setTimeout>, sleepT: ReturnType<typeof setTimeout>;
   // Petting (click) and thanks (Allow/answer): love face, squish and a heart floating up, all one-shot.
   function pet() {
@@ -83,6 +92,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <span
+  bind:this={root}
   class="m {anim}"
   {title}
   class:dim={st === "ended"}
@@ -108,7 +118,7 @@
       <svg x="26" y="2" width="10" height="10" style="color:#111">{@html solid[need] ?? ""}</svg>
     </svg>
   {/if}
-  {#if heart}<svg class="heart" viewBox="0 0 24 24" width={size / 2} height={size / 2} onanimationend={(e) => (e.stopPropagation(), (heart = false))}>{@html solid.heart}</svg>{/if}
+  {#if heart}<svg class="heart" {@attach lift} viewBox="0 0 24 24" width={size / 2} height={size / 2} onanimationend={(e) => (e.stopPropagation(), (heart = false))}>{@html solid.heart}</svg>{/if}
   {#if asleep}<b class="z" style:font-size="{size / 3}px">z</b>{/if}
 </span>
 
@@ -126,7 +136,7 @@
   .hop { animation: hop 600ms cubic-bezier(.3, .7, .4, 1); }
   .shake { animation: shake 500ms ease-in-out; }
   .squish { animation: squish 450ms ease-out; }
-  .heart { position: absolute; left: 25%; top: -10%; color: #ff5c8a; pointer-events: none; animation: float 900ms ease-out forwards; }
+  .heart { position: fixed; z-index: 50; color: #ff5c8a; pointer-events: none; animation: float 900ms ease-out forwards; }
   .slump { animation: slump 500ms ease-out; }
   .stretch { animation: stretch 500ms ease-out; }
   .nod { animation: nod 350ms ease-out; }
