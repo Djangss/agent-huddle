@@ -170,7 +170,6 @@
   .who .copy { position: static; opacity: 0.6; }
   .said { user-select: text; white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
   .said.md { white-space: normal; background: #111; border-radius: 8px; padding: 6px 10px; }
-  pre { margin: 0; font: 11.5px/1.4 "JetBrains Mono", ui-monospace, monospace; user-select: text; }
   summary { color: var(--muted); font-size: 11px; cursor: pointer; margin-bottom: 4px; }
   summary:hover { color: var(--text); }
   .label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
