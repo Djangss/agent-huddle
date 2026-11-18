@@ -1,8 +1,6 @@
 # Agent Huddle
 
-[![Agent Huddle demo](docs/demo.gif)](docs/demo.mp4)
-
-**[Watch the 33 s demo video](docs/demo.mp4)** (1080p).
+https://github.com/user-attachments/assets/9bbdf18f-3a31-43d5-a8ed-8bceeac0deb4
 
 One always-on-top widget for every Claude Code session you run: see what each one is doing, answer its permission prompts and questions without leaving your game or editor, and jump to the terminal when you need to.
 
