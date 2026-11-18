@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { md } from "./md.ts";
+import { md, mdCacheSize, MD_CACHE_MAX } from "./md.ts";
 
 test("script tags are shown as text", () => {
   const h = md("<script>alert(1)</script>");
@@ -45,3 +45,10 @@ test("indented items are sub-items", () => {
   assert.equal(md("- top\n  - sub\n- next"), '<ul><li>top</li><li class="sub">sub</li><li>next</li></ul>');
 });
 test("marker characters in the text are dropped", () => assert.equal(md("a\u00000\u0000b"), "<p>a0b</p>"));
+
+test("md caches by text and stays bounded", () => {
+  const a = md("**hi**");
+  for (let i = 0; i < 200; i++) md(`line ${i}`);
+  assert.ok(mdCacheSize() <= MD_CACHE_MAX);
+  assert.equal(md("**hi**"), a);
+});

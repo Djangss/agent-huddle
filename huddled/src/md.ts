@@ -17,7 +17,7 @@ const inline = (t: string) => {
 const cells = (row: string) => row.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 const isRule = (row: string) => /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(row);
 
-export function md(text: string): string {
+function render(text: string): string {
   const out: string[] = [];
   let para: string[] = [];
   let list: string[] = [];
@@ -60,6 +60,20 @@ export function md(text: string): string {
   if (code) out.push(`<pre><code>${code.join("\n")}</code></pre>`); // unterminated fence while streaming
   flush();
   return out.join("");
+}
+
+// Sessions arrive as new objects on every hook event; the same reply text is not re-parsed.
+export const MD_CACHE_MAX = 64;
+const cache = new Map<string, string>();
+export const mdCacheSize = () => cache.size;
+export function md(text: string): string {
+  let h = cache.get(text);
+  if (h === undefined) {
+    h = render(text);
+    cache.set(text, h);
+    if (cache.size > MD_CACHE_MAX) cache.delete(cache.keys().next().value!);
+  }
+  return h;
 }
 
 /** One-line text (subtitles, previews): markdown markers removed, nothing rendered. */

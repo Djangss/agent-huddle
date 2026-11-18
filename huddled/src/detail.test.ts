@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { detailView } from "./detail.ts";
+import type { Session } from "./types.ts";
+
+const mk = (over: Partial<Session>): Session =>
+  ({ id: "a", dir: "d", cwd: "/d", ended_at: null, voice: null, task: null, subtitle: "sub", progress_label: "", done: 0, total: 0, state: "done", question: null, pending: null, chips: [], todos: [], output: [], subs: [], exchanges: [], issue: null, pr: null, ctx_pct: null, ctx_exact_at: null, mode: "default", model: null, tmux_pane: "%1", term_program: null, ...over }) as Session;
+const ex = [{ prompt: "p1", reply: "r1", at: 1 }, { prompt: "p2", reply: "r2", at: 2 }];
+
+test("waiting with exchanges: context is the last reply", () => {
+  const v = detailView(mk({ state: "waiting", exchanges: ex }));
+  assert.equal(v.bubble, "request");
+  assert.equal(v.context, "r2");
+});
+test("waiting, no exchanges: context is the subtitle", () => assert.equal(detailView(mk({ state: "waiting" })).context, "sub"));
+test("working: step with the subtitle, no Reply", () => {
+  const v = detailView(mk({ state: "working", exchanges: ex }));
+  assert.deepEqual([v.bubble, v.text, v.reply], ["step", "sub", false]);
+});
+test("done with a reply", () => {
+  const v = detailView(mk({ exchanges: ex }));
+  assert.deepEqual([v.bubble, v.text, v.context, v.reply], ["reply", "r2", "sub", true]);
+});
+test("done, no exchanges: never empty", () => {
+  const v = detailView(mk({}));
+  assert.deepEqual([v.bubble, v.text], ["step", "sub"]);
+});
+test("error behaves like done", () => {
+  const v = detailView(mk({ state: "error", exchanges: ex }));
+  assert.deepEqual([v.bubble, v.text, v.reply], ["reply", "r2", true]);
+});
+test("ended: no Reply", () => assert.equal(detailView(mk({ state: "ended", exchanges: ex })).reply, false));
+test("voice agent, waiting", () => {
+  const v = detailView(mk({ state: "waiting", voice: "v" }));
+  assert.deepEqual([v.voice, v.bubble], [true, "request"]);
+});
