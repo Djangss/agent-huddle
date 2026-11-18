@@ -8,9 +8,10 @@
   import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
   import Reply from "./Reply.svelte";
+  import StatePill from "./StatePill.svelte";
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
-  let { s, open, answer, flash, fail, selected = false }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string; selected?: boolean } = $props();
+  let { s, open, answer, flash, fail, selected = false, bye = false }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string; selected?: boolean; bye?: boolean } = $props();
   const wide = $derived(ui.size === "large" || ui.size === "xl" || ui.size === "xxl");
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
@@ -33,10 +34,10 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="card" class:attn={!!need} class:selected data-need={need?.icon} onclick={open}>
-  <Mascot id={s.id} state={s.state} need={need?.icon} {title} />
+<div class="card" class:attn={!!need} class:selected class:bye data-state={s.state} data-need={need?.icon} onclick={open}>
+  <Mascot id={s.id} state={s.state} need={need?.icon} {s} {flash} {bye} {title} />
   <div class="body">
-    <div class="name">{title}</div>
+    <div class="head"><span class="name">{title}</span>{#if s.state !== "waiting"}<StatePill {s} />{/if}</div>
     <Chips chips={tags} {fail} />
     {#if live.length && wide}
       <div class="subrows">
@@ -69,13 +70,15 @@
   .card {
     display: flex; gap: 10px; align-items: flex-start;
     background: var(--card); border-radius: 10px; padding: 10px;
-    border: 1.5px solid transparent; cursor: pointer;
+    border: 1.5px solid transparent; border-left: 3px solid var(--st, transparent); cursor: pointer;
     transition: border-color 150ms ease-out;
     animation: slide 250ms ease-out;
   }
   .card.attn { border-color: var(--need, var(--lime)); }
   .body { flex: 1; min-width: 0; }
-  .name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card.bye { animation: bye 400ms ease-in forwards; pointer-events: none; }
+  .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .name { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 150ms ease-out; }
   .sub.lime { color: var(--need, var(--lime)); }
   .n { color: var(--lime); }
@@ -98,4 +101,6 @@
   .btns button:hover { color: var(--text); background: #333; }
   .btns button.danger { color: #fff; background: #d33; }
   @keyframes slide { from { opacity: 0; transform: translateX(24px); } }
+  @keyframes bye { to { opacity: 0; transform: scale(0.92); } }
+  @media (prefers-reduced-motion: reduce) { .card, .card.bye { animation: none; } }
 </style>

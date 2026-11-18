@@ -54,7 +54,7 @@
 
 <div class="detail" data-need={need?.icon} class:live={s.state === "working" || s.state === "waiting"} in:fly={{ x: 24, duration: 150, easing: cubicOut }}>
   <div class="top">
-    <Mascot id={s.id} state={s.state} need={need?.icon} follow />
+    <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} shy />
     <div class="body">
       <div class="name">{title}</div>
       <Refs issue={s.issue} pr={s.pr} full {fail} />

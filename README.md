@@ -142,11 +142,13 @@ Optional `~/.config/agent-huddle/config.toml` (`$XDG_CONFIG_HOME` honoured), rea
 | `scale` | `1.0` | UI zoom, 0.75-1.5, any size. |
 | `sound_volume` | `0.4` | 0.0-1.0, passed to `pw-play`/`paplay` (`canberra-gtk-play` ignores it). |
 | `sound_attention`, `sound_done` | freedesktop `message-new-instant` / `complete` | Path to a sound file, played with `pw-play`, `paplay` or `canberra-gtk-play`. |
-| `[theme]` `bg` `card` `accent` `muted` | `#1a1a1a` `#242424` `#d4f53c` `#8a8a8a` | Hex colours (`#rgb`, `#rrggbb`, with alpha too). Applied as CSS variables at startup. |
+| `[theme]` `bg` `card` `accent` `muted` `working` `done` `idle` | `#1a1a1a` `#242424` `#d4f53c` `#8a8a8a` `#e8e8e8` `#2dd4bf` `#7d7d7d` | Hex colours (`#rgb`, `#rrggbb`, with alpha too). Applied as CSS variables at startup. `working`, `done` and `idle` colour the state pill and the card's left border (needs-you colours still win on cards). |
 
 The parser reads only this TOML subset (strings, numbers, booleans, one-line string arrays, `[theme]`).
 
 Fonts: Inter and JetBrains Mono are bundled (`huddled/src/assets/fonts`, SIL OFL licences alongside). Mascots are [blobatar](https://github.com/Alain00/blobatar) faces (MIT, `blobatar` + `@blobatar/svelte`): one face per session id (and per subagent id), no backdrop, an expression per state (working `thinking`, waiting `surprised`, done `happy`, idle `sleepy`, error `sad`, ended dimmed with eyes parked). Waiting agents, and the face in the detail header, follow the pointer with their eyes (`@blobatar/svelte/gaze`; the driver only runs while the pointer moves). Faces under 24 px (subagent strips) are static. Mascot animations and gaze stop under `prefers-reduced-motion`.
+
+Emotions and reactions are event-driven (a face or a CSS keyframe set once, no loops). Sticky faces from the chips, over the state face: Risky `scared`, Loop or 3+ Failures `mad`, fewer Failures `unsure`, Compacting or ctx above 80 % `sick`. Brief faces (~2 s) when the signal first appears: Tests pass `smug`, Pushed / PR `wink`, a thank-you `love` after you Allow or answer. One-shot motions: done hops, error shakes, a deny slumps, a session that goes away waves for 400 ms before its card leaves, waking from idle stretches. Hover winks, clicking the face pets it (`love`; it does not open the detail), opening the detail makes it `shy`. After 5 min idle (counted from when the widget first saw it idle) it gets a Zzz. Faces morph into each other through blobatar's own transitions. Each list row and card shows a state pill (working with a pulsing dot and `3/5` todos, done teal check, idle moon, error red) and a left border in the state colour; the lime/orange/red/blue/purple needs-you border replaces it on cards.
 
 ## Limits
 

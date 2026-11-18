@@ -1,28 +1,88 @@
 <script lang="ts">
   import { Blobatar } from "@blobatar/svelte";
   import { gaze } from "@blobatar/svelte/gaze";
-  import { happy, idle, sad, sleepy, surprised, thinking } from "blobatar/expression";
+  import { happy, idle, love, mad, scared, shy as shyFace, sad, sick, sleepy, smug, surprised, thinking, unsure, wink } from "blobatar/expression";
   import "blobatar/motion.css";
   import "blobatar/gaze.css";
   import { solid } from "./icons";
-  import type { State } from "./types";
+  import { cue, mood } from "./mood";
+  import type { Session, State } from "./types";
   /** need: Heroicons name of the top needs-you tag, shown in the bubble.
-   *  follow: eyes track the pointer whatever the state (otherwise only while waiting on you). */
-  let { id, state, need = "", size = 36, follow = false, title }: { id: string; state: State; need?: string; size?: number; follow?: boolean; title?: string } = $props();
+   *  follow: eyes track the pointer whatever the state (otherwise only while waiting on you).
+   *  s: the session, for the emotions its chips call for. flash: the answer just given ("Allowed", "Denied"...).
+   *  bye: the card is leaving. shy: the detail view just opened. title: name shown on hover (the xl/xxl rail). */
+  let { id, state: st, need = "", size = 36, follow = false, s, flash = "", bye = false, shy = false, title }: { id: string; state: State; need?: string; size?: number; follow?: boolean; s?: Session; flash?: string; bye?: boolean; shy?: boolean; title?: string } = $props();
 
   const FACE = { working: thinking, waiting: surprised, done: happy, idle: sleepy, ended: idle, error: sad };
-  // Minis (< 24px) render static: no idle motion, no gaze, so subagent strips add no idle CPU.
+  const FACES = { mad, wink, smug, unsure, scared, love, shy: shyFace, sick };
+  // Minis (< 24px) render static: no idle motion, no gaze, no reactions, so subagent strips add no idle CPU.
   // The driver idles between pointer moves and switches itself off under reduced motion or without a fine pointer.
+  const live = $derived(size >= 24);
   const eyes = gaze({ travel: 3 });
   // Waiting agents stare at you; ended ones park their eyes; the rest keep blobatar's idle glance.
-  $effect(() => eyes.lookAt(state === "ended" ? "rest" : follow || state === "waiting" ? "pointer" : null));
+  $effect(() => eyes.lookAt(st === "ended" ? "rest" : follow || st === "waiting" ? "pointer" : null));
+
+  // Everything below is event-driven: a face or a CSS keyframe set once, cleared by one timeout or animationend.
+  // Blobatar morphs between expressions itself (CSS transitions), and motion.css disables that under reduced motion.
+  let blip = $state<keyof typeof FACES | "">("");
+  let anim = $state("");
+  let asleep = $state(false);
+  let heart = $state(false);
+  let blipT: ReturnType<typeof setTimeout>, sleepT: ReturnType<typeof setTimeout>;
+  // Petting (click) and thanks (Allow/answer): love face, squish and a heart floating up, all one-shot.
+  function pet() {
+    blink("love");
+    anim = "squish";
+    heart = true;
+  }
+  function blink(face: keyof typeof FACES, ms = 2000) {
+    blip = face;
+    clearTimeout(blipT);
+    blipT = setTimeout(() => (blip = ""), ms);
+  }
+  const sticky = $derived(s ? mood(s) : null);
+  const face = $derived((blip || sticky ? FACES[(blip || sticky) as keyof typeof FACES] : FACE[st]));
+  const brief = $derived(s ? cue(s) : null);
+  let prev: { st: State; brief: string | null; flash: string } | undefined; // not reactive: only read by the effect below
+  $effect(() => {
+    const now = { st, brief, flash };
+    if (live && prev) {
+      if (st !== prev.st) anim = st === "done" ? "hop" : st === "error" ? "shake" : prev.st === "idle" && st === "working" ? "stretch" : "";
+      if (brief && brief !== prev.brief) blink(brief);
+      if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash && pet();
+    }
+    if (st !== prev?.st) {
+      // Long idle: sleepy deepens to Zzz after 5 min, once; any state change wakes it.
+      asleep = false;
+      clearTimeout(sleepT);
+      if (live && st === "idle") sleepT = setTimeout(() => (asleep = true), 300_000);
+    }
+    prev = now;
+  });
+  $effect(() => {
+    if (live && shy) blink("shy");
+    return () => (clearTimeout(blipT), clearTimeout(sleepT));
+  });
 </script>
 
-<span class="m" {title} class:dim={state === "ended"} style:width="{size}px" style:height="{size}px">
-  {#if size >= 24}
-    <Blobatar {@attach eyes} name={id} {size} animate="always" expression={FACE[state]} background={false} />
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<span
+  class="m {anim}"
+  {title}
+  class:dim={st === "ended"}
+  class:bye
+  class:pet={live}
+  class:asleep
+  style:width="{size}px"
+  style:height="{size}px"
+  onanimationend={(e) => e.target === e.currentTarget && (anim = "")}
+  onpointerenter={() => live && !blip && blink("wink", 700)}
+  onclick={(e) => live && (e.stopPropagation(), pet())}
+>
+  {#if live}
+    <Blobatar {@attach eyes} name={id} {size} animate="always" expression={face} background={false} />
   {:else}
-    <Blobatar name={id} {size} expression={FACE[state]} background={false} />
+    <Blobatar name={id} {size} expression={face} background={false} />
   {/if}
   {#if need}
     <svg class="bubble" viewBox="0 0 36 36" width={size} height={size}>
@@ -30,14 +90,33 @@
       <svg x="26" y="2" width="10" height="10" style="color:#111">{@html solid[need] ?? ""}</svg>
     </svg>
   {/if}
+  {#if heart}<svg class="heart" viewBox="0 0 24 24" width={size / 2} height={size / 2} onanimationend={(e) => (e.stopPropagation(), (heart = false))}>{@html solid.heart}</svg>{/if}
+  {#if asleep}<b class="z" style:font-size="{size / 3}px">z</b>{/if}
 </span>
 
 <style>
   .m { position: relative; display: inline-block; flex: none; line-height: 0; transition: opacity 150ms ease-out; }
   .dim { opacity: 0.45; }
+  .asleep { opacity: 0.7; }
+  .pet { cursor: pointer; }
   .bubble { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
   .bubble circle, .bubble svg { transform-box: fill-box; transform-origin: center; animation: pop 150ms ease-out; }
+  .z { position: absolute; top: -2px; right: -2px; line-height: 1; color: var(--muted); animation: pop 400ms ease-out; }
+  .hop { animation: hop 600ms cubic-bezier(.3, .7, .4, 1); }
+  .shake { animation: shake 500ms ease-in-out; }
+  .squish { animation: squish 450ms ease-out; }
+  .heart { position: absolute; left: 25%; top: -10%; color: #ff5c8a; pointer-events: none; animation: float 900ms ease-out forwards; }
+  .slump { animation: slump 500ms ease-out; }
+  .stretch { animation: stretch 500ms ease-out; }
+  .bye { animation: wave 400ms ease-in-out; }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
+  @keyframes hop { 15% { transform: scale(1.12, 0.88); } 45% { transform: translateY(-45%) scale(0.92, 1.1); } 75% { transform: translateY(0) scale(1.15, 0.85); } 90% { transform: scale(0.97, 1.03); } }
+  @keyframes shake { 20%, 60% { transform: translateX(-15%) rotate(-8deg); } 40%, 80% { transform: translateX(15%) rotate(8deg); } }
+  @keyframes squish { 30% { transform: scale(1.2, 0.8); } 60% { transform: scale(0.9, 1.12); } }
+  @keyframes float { from { transform: translateY(0) scale(0.4); opacity: 0; } 25% { opacity: 1; transform: translateY(-40%) scale(1); } to { transform: translateY(-160%) scale(0.9); opacity: 0; } }
+  @keyframes slump { 30% { transform: translateY(12%) scale(1.05, 0.9); } 70% { transform: translateY(10%) scale(1.04, 0.92); } }
+  @keyframes stretch { 40% { transform: scaleY(1.15) translateY(-6%); } }
+  @keyframes wave { 25% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } 75% { transform: rotate(-10deg); } }
   @media (prefers-reduced-motion: reduce) {
     .m, .m * { animation: none !important; transition: none !important; }
   }
