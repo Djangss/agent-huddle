@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Idle CPU of a throwaway dev huddled (temp XDG dirs, sound off) fed by huddle-sim (4 sessions): once with the detail closed, once with it open.
+# usage: scripts/perf-sim [SECONDS]   (default 10; needs `make build`; press Enter at each prompt)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+SECS=${1:-10}
+BIN=target/release/huddled; [[ target/debug/huddled -nt $BIN ]] && BIN=target/debug/huddled
+SIM=target/release/huddle-sim; [[ target/debug/huddle-sim -nt $SIM ]] && SIM=target/debug/huddle-sim
+T=$(mktemp -d)
+HUDDLED=; SIMPID=
+cleanup() { [[ -n $SIMPID ]] && kill "$SIMPID" 2>/dev/null || true; [[ -n $HUDDLED ]] && kill "$HUDDLED" 2>/dev/null || true; rm -rf "$T"; }
+trap cleanup EXIT
+mkdir -p "$T"/{run,state,config/agent-huddle,data,bin}
+chmod 700 "$T/run"
+ln -s "${XDG_RUNTIME_DIR:-/run/user/$UID}/${WAYLAND_DISPLAY:-wayland-0}" "$T/run/"   # the dev widget still needs the compositor
+printf 'sound = false\ngame_mode = false\n' > "$T/config/agent-huddle/config.toml"
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/notify-send"; chmod +x "$T/bin/notify-send"   # no real desktop popups
+env XDG_RUNTIME_DIR="$T/run" XDG_STATE_HOME="$T/state" XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/data" PATH="$T/bin:$PATH" "$BIN" & HUDDLED=$!
+for _ in $(seq 100); do [[ -S $T/run/huddle.sock ]] && break; sleep 0.2; done
+HUDDLE_SIM_SOCKET="$T/run/huddle.sock" "$SIM" >/dev/null & SIMPID=$!
+sleep 5   # let the sessions settle
+echo "== detail closed (press Enter to measure)"; read -r
+scripts/perf-idle --pid "$HUDDLED" "$SECS"
+echo "== open a session's detail, then press Enter to measure"; read -r
+scripts/perf-idle --pid "$HUDDLED" "$SECS"
