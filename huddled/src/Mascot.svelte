@@ -46,6 +46,7 @@
   };
   let blipT: ReturnType<typeof setTimeout>, sleepT: ReturnType<typeof setTimeout>;
   // Petting (click) and thanks (Allow/answer): love face, squish and a heart floating up, all one-shot.
+  // A click pets, except in the rail beside an open detail: there the mascot is the whole card, and a click switches agent.
   function pet() {
     blink("love");
     anim = "squish";
@@ -107,7 +108,7 @@
   style:height="{size}px"
   onanimationend={(e) => e.target === e.currentTarget && (anim = "")}
   onpointerenter={() => live && !blip && blink("wink", 700)}
-  onclick={(e) => live && (e.stopPropagation(), pet())}
+  onclick={(e) => live && !e.currentTarget.closest(".list.split") && (e.stopPropagation(), pet())}
 >
   {#if live}
     <Blobatar {@attach eyes} name={id} {size} animate="always" expression={face} background={false} />
