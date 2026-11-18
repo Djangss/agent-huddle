@@ -198,7 +198,7 @@
   .sub:hover { background: #1c1c1c; }
   .sub.on { box-shadow: inset 0 0 0 1.5px var(--lime); }
   .sub.fin:not(.on) .desc { color: var(--muted); }
-  .sub .kind { white-space: nowrap; font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; }
+  .sub .kind { white-space: nowrap; font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; width: auto; }
   .sub .desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .sub .stat { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
   .more { align-self: flex-start; font: inherit; font-size: 11px; color: var(--muted); background: #2e2e2e; border: 0; border-radius: 999px; padding: 2px 7px; cursor: pointer; }
