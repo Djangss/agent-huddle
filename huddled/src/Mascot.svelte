@@ -6,6 +6,8 @@
   import "blobatar/gaze.css";
   import { solid } from "./icons";
   import { cue, mood, motion } from "./mood";
+  import { quiet } from "./pop";
+  import { ui } from "./ui.svelte";
   import type { Session, State } from "./types";
   /** need: Heroicons name of the top needs-you tag, shown in the bubble.
    *  follow: eyes track the pointer whatever the state (otherwise only while waiting on you).
@@ -20,7 +22,11 @@
   const live = $derived(size >= 24);
   const eyes = gaze({ travel: 3 });
   // Waiting agents stare at you; ended ones park their eyes; the rest keep blobatar's idle glance.
-  $effect(() => eyes.lookAt(st === "ended" ? "rest" : follow || st === "waiting" ? "pointer" : null));
+  // While another session needs you (the oldest one, as the global shortcut picks), everyone else looks at its card.
+  $effect(() => {
+    const card = ui.attn && ui.attn !== id && st !== "ended" ? document.querySelector(`[data-sid="${CSS.escape(ui.attn)}"]`) : null;
+    eyes.lookAt(card ?? (st === "ended" ? "rest" : follow || st === "waiting" ? "pointer" : null));
+  });
 
   // Everything below is event-driven: a face or a CSS keyframe set once, cleared by one timeout or animationend.
   // Blobatar morphs between expressions itself (CSS transitions), and motion.css disables that under reduced motion.
@@ -43,12 +49,15 @@
   const sticky = $derived(s ? mood(s) : null);
   const face = $derived((blip || sticky ? FACES[(blip || sticky) as keyof typeof FACES] : FACE[st]));
   const brief = $derived(s ? cue(s) : null);
-  let prev: { st: State; brief: string | null; flash: string } | undefined; // not reactive: only read by the effect below
+  let prev: { st: State; brief: string | null; flash: string; sub?: string } | undefined; // not reactive: only read by the effect below
+  let nodAt = 0;
   $effect(() => {
-    const now = { st, brief, flash };
+    const now = { st, brief, flash, sub: s?.subtitle };
     if (live && prev) {
       if (st !== prev.st) anim = st === "done" ? "hop" : st === "error" ? "shake" : prev.st === "idle" && st === "working" ? "stretch" : "";
       if (brief && brief !== prev.brief) blink(brief);
+      // One tool call = one subtitle change: nod, at most every 2 s, so a stuck agent visibly stops.
+      if (st === "working" && prev.st === "working" && now.sub !== prev.sub && Date.now() - nodAt >= 2000 && !quiet()) (anim = "nod"), (nodAt = Date.now());
       if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash && pet();
     }
     if (st !== prev?.st) {
@@ -58,6 +67,13 @@
       if (live && st === "idle") sleepT = setTimeout(() => (asleep = true), 300_000);
     }
     prev = now;
+  });
+  // Collective rest: nothing needs you any more, everyone yawns once. Mounting mid-session does not replay it.
+  let seenRest = ui.rest;
+  $effect(() => {
+    if (ui.rest === seenRest) return;
+    seenRest = ui.rest;
+    if (live && st !== "ended" && !anim && !quiet()) anim = "yawn";
   });
   $effect(() => {
     if (live && shy) blink("shy");
@@ -113,6 +129,8 @@
   .heart { position: absolute; left: 25%; top: -10%; color: #ff5c8a; pointer-events: none; animation: float 900ms ease-out forwards; }
   .slump { animation: slump 500ms ease-out; }
   .stretch { animation: stretch 500ms ease-out; }
+  .nod { animation: nod 350ms ease-out; }
+  .yawn { animation: yawn 1100ms ease-in-out; }
   .bye { animation: wave 400ms ease-in-out; }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
   @keyframes hop { 15% { transform: scale(1.12, 0.88); } 45% { transform: translateY(-45%) scale(0.92, 1.1); } 75% { transform: translateY(0) scale(1.15, 0.85); } 90% { transform: scale(0.97, 1.03); } }
@@ -121,6 +139,8 @@
   @keyframes float { from { transform: translateY(0) scale(0.4); opacity: 0; } 25% { opacity: 1; transform: translateY(-40%) scale(1); } to { transform: translateY(-160%) scale(0.9); opacity: 0; } }
   @keyframes slump { 30% { transform: translateY(12%) scale(1.05, 0.9); } 70% { transform: translateY(10%) scale(1.04, 0.92); } }
   @keyframes stretch { 40% { transform: scaleY(1.15) translateY(-6%); } }
+  @keyframes nod { 40% { transform: translateY(8%) scale(1.03, 0.95); } }
+  @keyframes yawn { 35%, 65% { transform: scale(0.94, 1.12) translateY(-4%); } }
   @keyframes wave { 25% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } 75% { transform: rotate(-10deg); } }
   @media (prefers-reduced-motion: reduce) {
     .m, .m * { animation: none !important; transition: none !important; }

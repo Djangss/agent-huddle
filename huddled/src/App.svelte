@@ -14,6 +14,7 @@
   import Recent from "./Recent.svelte";
   import Icon from "./Icon.svelte";
   import type { Session, Usage } from "./types";
+  import { oldestNeed, settled } from "./mood";
   import { ui } from "./ui.svelte";
   import { canMic } from "./voice";
 
@@ -33,6 +34,7 @@
         ghosts = [...ghosts, { i, s }];
         setTimeout(() => (ghosts = ghosts.filter((g) => g.s.id !== s.id)), 400);
       });
+    if (settled(sessions, next)) ui.rest++;
     sessions = next;
   }
   let collapsed = $state(false);
@@ -58,6 +60,7 @@
   const terminals = $derived(shownSessions.filter((x) => !x.voice));
   const needZone = $derived(terminals.filter(isNeed));
   const restZone = $derived(needsOnly ? [] : terminals.filter((x) => !isNeed(x)));
+  $effect(() => void (ui.attn = oldestNeed(sessions)));
   const needN = $derived(sessions.filter(isNeed).length);
   const voices = $derived(sessions.filter((x) => x.voice));
   const shownVoices = $derived(shownSessions.filter((x) => x.voice));

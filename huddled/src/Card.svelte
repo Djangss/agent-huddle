@@ -10,6 +10,7 @@
   import Perm from "./Perm.svelte";
   import Reply from "./Reply.svelte";
   import StatePill from "./StatePill.svelte";
+  import { hop, pop } from "./pop";
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
   let { s, open, answer, flash, fail, selected = false, bye = false }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string; selected?: boolean; bye?: boolean } = $props();
@@ -35,18 +36,18 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="card" class:attn={!!need} class:selected class:bye data-state={s.state} data-need={need?.icon} onclick={open}>
+<div class="card" class:attn={!!need} class:selected class:bye data-sid={s.id} data-state={s.state} data-need={need?.icon} onclick={open}>
   <Mascot id={s.id} state={s.state} need={need?.icon} {s} {flash} {bye} {title} />
   <div class="body">
     <div class="head"><span class="name">{title}</span>{#if s.state !== "waiting"}<StatePill {s} />{/if}</div>
     <Chips chips={tags} {fail} />
     {#if live.length && wide}
       <div class="subrows">
-        {#each live as g (g.id)}<div title="{g.kind}: {g.desc}"><Mascot id={g.id} state="working" size={14} /> <b>{g.kind}</b> {g.desc}</div>{/each}
+        {#each live as g (g.id)}<div title="{g.kind}: {g.desc}" in:pop out:hop><Mascot id={g.id} state="working" size={14} /> <b>{g.kind}</b> {g.desc}</div>{/each}
       </div>
     {:else if live.length}
       <div class="minis">
-        {#each live.slice(0, 3) as g (g.id)}<span title="{g.kind}: {g.desc}"><Mascot id={g.id} state="working" size={18} /></span>{/each}
+        {#each live.slice(0, 3) as g (g.id)}<span title="{g.kind}: {g.desc}" in:pop out:hop><Mascot id={g.id} state="working" size={18} /></span>{/each}
         {#if live.length > 3}<span class="more">+{live.length - 3}</span>{/if}
       </div>
     {/if}

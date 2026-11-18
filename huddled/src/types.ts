@@ -94,6 +94,8 @@ export interface Session {
   /** permission mode as sent by Claude Code: default, plan, auto, acceptEdits, bypassPermissions */
   mode: string;
   model: string | null;
+  /** unix seconds of the last event */
+  updated_at: number;
   tmux_pane: string | null;
   term_program: string | null;
 }

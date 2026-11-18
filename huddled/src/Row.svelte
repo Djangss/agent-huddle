@@ -6,6 +6,7 @@
   import Mic from "./Mic.svelte";
   import Mascot from "./Mascot.svelte";
   import StatePill from "./StatePill.svelte";
+  import { hop, pop } from "./pop";
   import type { Session } from "./types";
   let { s, open, fail, selected = false, bye = false }: { s: Session; open: () => void; fail: (e: unknown) => void; selected?: boolean; bye?: boolean } = $props();
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
@@ -38,7 +39,7 @@
       <button class="go" title="Jump to terminal" onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" size={16} /></button>
       <button class="go" class:danger={confirm} title={s.voice ? "Stop agent" : "Close session"} onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" size={16} />{/if}</button>
     </div>
-    {#if live.length}<div class="subs">{#each live.slice(0, 4) as g (g.id)}<span title="{g.kind}: {g.desc}"><Mascot id={g.id} state="working" size={16} /></span>{/each}</div>{/if}
+    {#if live.length}<div class="subs">{#each live.slice(0, 4) as g (g.id)}<span title="{g.kind}: {g.desc}" in:pop out:hop><Mascot id={g.id} state="working" size={16} /></span>{/each}</div>{/if}
     <Footer {s} {fail} />
   </div>
 </div>
