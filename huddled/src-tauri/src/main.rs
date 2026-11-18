@@ -286,14 +286,20 @@ fn get_theme(app: AppHandle) -> config::Theme {
     conf(&app).theme
 }
 
-/// Play the configured file, or a freedesktop theme sound, through whichever player exists. Fire and forget.
+/// Play the configured file, else the bundled thock (`make install` puts it in the data dir), else a freedesktop theme sound,
+/// through whichever player exists. Fire and forget.
 fn play(app: &AppHandle, attention: bool) {
     let cfg = conf(app);
     if !cfg.sound {
         return;
     }
     let custom = if attention { &cfg.sound_attention } else { &cfg.sound_done };
-    let f = custom.clone().unwrap_or_else(|| format!("/usr/share/sounds/freedesktop/stereo/{}.oga", if attention { "message-new-instant" } else { "complete" }));
+    let data = env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env::var("HOME").unwrap_or_default()).join(".local/share"));
+    let thock = data.join("agent-huddle/sounds/thock.oga");
+    let f = custom.clone().unwrap_or_else(|| match thock.is_file() {
+        true => thock.to_string_lossy().into(),
+        false => format!("/usr/share/sounds/freedesktop/stereo/{}.oga", if attention { "message-new-instant" } else { "complete" }),
+    });
     for player in ["pw-play", "paplay", "canberra-gtk-play"] {
         let mut c = Command::new(player);
         match player {

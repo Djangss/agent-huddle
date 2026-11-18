@@ -20,6 +20,7 @@ install: build
 	install -Dm644 systemd/huddled.service -t $(UNIT_DIR)
 	# Wayland takes the window icon from the .desktop file matching the app id (huddled)
 	install -Dm644 desktop/huddled.desktop -t $(HOME)/.local/share/applications
+	install -Dm644 desktop/sounds/thock.oga -t "$${XDG_DATA_HOME:-$(HOME)/.local/share}/agent-huddle/sounds" # default attention and done sound
 	install -Dm644 huddled/src-tauri/icons/icon.svg $(HOME)/.local/share/icons/hicolor/scalable/apps/huddled.svg
 	scripts/install-hooks install $(SETTINGS) $(BIN)/huddle-hook $(if $(filter no,$(STATUSLINE)),--no-statusline)
 	# Game mode (KDE only): minimizes the widget while a fullscreen window is active. Skipped without KDE tools: the widget runs without it.
@@ -33,7 +34,7 @@ install: build
 	@echo "Enable the widget: systemctl --user enable --now huddled"
 
 uninstall:
-	rm -f $(HOME)/.local/share/applications/huddled.desktop $(HOME)/.local/share/icons/hicolor/scalable/apps/huddled.svg
+	rm -f "$${XDG_DATA_HOME:-$(HOME)/.local/share}/agent-huddle/sounds/thock.oga" $(HOME)/.local/share/applications/huddled.desktop $(HOME)/.local/share/icons/hicolor/scalable/apps/huddled.svg
 	scripts/install-hooks uninstall $(SETTINGS)
 	@if command -v kwriteconfig6 >/dev/null && command -v qdbus6 >/dev/null; then \
 		kwriteconfig6 --file kwinrc --group Plugins --key agent-huddle-gamemodeEnabled false; \
