@@ -5,10 +5,10 @@
   import Icon from "./Icon.svelte";
   import Mic from "./Mic.svelte";
   import Mascot from "./Mascot.svelte";
+  import StatePill from "./StatePill.svelte";
   import type { Session } from "./types";
-  let { s, open, fail, selected = false }: { s: Session; open: () => void; fail: (e: unknown) => void; selected?: boolean } = $props();
+  let { s, open, fail, selected = false, bye = false }: { s: Session; open: () => void; fail: (e: unknown) => void; selected?: boolean; bye?: boolean } = $props();
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
-  const word = $derived(s.state === "working" && s.total ? `working ${s.done}/${s.total}` : s.state);
   const tag = $derived(s.chips.find((c) => c.family === "status"));
   const live = $derived(s.subs.filter((g) => !g.ended_at));
   let confirm = $state(false);
@@ -27,12 +27,12 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="row" class:selected onclick={open}>
-  <Mascot id={s.id} state={s.state} size={28} />
+<div class="row" class:selected class:bye data-state={s.state} onclick={open}>
+  <Mascot id={s.id} state={s.state} size={28} {s} {bye} />
   <div class="body">
     <div class="line">
       <span class="name">{title}</span>
-      <span class="word">{word}</span>
+      <StatePill {s} />
       {#if tag}<Chips chips={[tag]} {fail} />{/if}
       <Mic {s} {fail} />
       <button class="go" title="Jump to terminal" onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" size={16} /></button>
@@ -44,16 +44,18 @@
 </div>
 
 <style>
-  .row { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border-radius: 10px; padding: 8px 10px; cursor: pointer; animation: slide 250ms ease-out; }
+  .row { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border-radius: 10px; padding: 8px 10px; border-left: 3px solid var(--st, transparent); cursor: pointer; animation: slide 250ms ease-out; }
+  .row.bye { animation: bye 400ms ease-in forwards; pointer-events: none; }
   .row.selected { background: #2e2e2e; }
   .body { flex: 1; min-width: 0; }
   .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .line :global(.chips) { margin: 0; flex: 0 1 auto; min-width: 0; overflow: hidden; }
   .name { font-weight: 700; min-width: 6ch; flex: 1 1 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .word { color: var(--muted); font-size: 12px; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .go { display: inline-flex; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; flex: none; }
   .go.danger { color: #fff; background: #d33; font: inherit; font-size: 12px; padding: 0 6px; }
   .go:hover { color: var(--text); background: #333; }
   .subs { display: flex; gap: 3px; margin-top: 3px; }
   @keyframes slide { from { opacity: 0; transform: translateX(24px); } }
+  @keyframes bye { to { opacity: 0; transform: scale(0.92); } }
+  @media (prefers-reduced-motion: reduce) { .row, .row.bye { animation: none; } }
 </style>

@@ -15,6 +15,23 @@
   import { ui } from "./ui.svelte";
 
   let sessions = $state<Session[]>([]);
+  // A removed session lingers 400 ms at its old slot so its mascot can say goodbye; counts use `sessions` only.
+  let ghosts = $state<{ i: number; s: Session }[]>([]);
+  const alive = $derived(new Set(sessions.map((x) => x.id)));
+  const view = $derived.by(() => {
+    const v = [...sessions];
+    for (const g of ghosts) if (!alive.has(g.s.id)) v.splice(Math.min(g.i, v.length), 0, g.s);
+    return v;
+  });
+  function setSessions(next: Session[]) {
+    if (shown && !collapsed && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      sessions.forEach((s, i) => {
+        if (next.some((x) => x.id === s.id)) return;
+        ghosts = [...ghosts, { i, s }];
+        setTimeout(() => (ghosts = ghosts.filter((g) => g.s.id !== s.id)), 400);
+      });
+    sessions = next;
+  }
   let collapsed = $state(false);
   let sel = $state<string | null>(null);
   const cur = $derived(sessions.find((x) => x.id === sel));
@@ -34,7 +51,7 @@
   let needsOnly = $state(false);
   let usage = $state<Usage | null>(null);
   const isNeed = (x: Session) => x.chips[0]?.family === "need";
-  const shownSessions = $derived(needsOnly ? sessions.filter(isNeed) : sessions);
+  const shownSessions = $derived(needsOnly ? view.filter(isNeed) : view);
   const terminals = $derived(shownSessions.filter((x) => !x.voice));
   const needZone = $derived(terminals.filter(isNeed));
   const restZone = $derived(needsOnly ? [] : terminals.filter((x) => !isNeed(x)));
@@ -55,13 +72,14 @@
   }
 
   onMount(() => {
-    invoke<Session[]>("get_sessions").then((s) => (sessions = s));
+    invoke<Session[]>("get_sessions").then(setSessions);
     invoke<Record<string, string>>("get_theme").then((t) => {
       const st = document.documentElement.style;
       st.setProperty("--bg", t.bg);
       st.setProperty("--card", t.card);
       st.setProperty("--lime", t.accent);
       st.setProperty("--muted", t.muted);
+      for (const k of ["working", "done", "idle"]) st.setProperty(`--${k}`, t[k]);
     });
     invoke<boolean>("demo_mode").then((d) => void (d && import("./demo").then((m) => m.runDemo())));
     invoke<string>("get_size").then((z) => (ui.size = z));
@@ -70,7 +88,7 @@
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<Usage>("get_usage").then((u) => (usage = u));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
-    const un = [listen<Session[]>("sessions", (e) => (sessions = e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload))];
+    const un = [listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload))];
     return () => un.forEach((p) => void p.then((f) => f()));
   });
 </script>
@@ -115,11 +133,11 @@
     <div class="main">
     <div class="list" class:split>
       {#each needZone as s (s.id)}
-        <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} selected={sel === s.id} />
+        <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id} />
       {/each}
       {#if needZone.length && restZone.length}<div class="zone-label">Others</div>{/if}
       {#each restZone as s (s.id)}
-        <Row {s} {fail} open={() => (sel = s.id)} selected={sel === s.id} />
+        <Row {s} {fail} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id} />
       {/each}
       {#if !needZone.length && !restZone.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
       {#if voices.length}
@@ -130,9 +148,9 @@
         {#if !voiceOff}
           {#each shownVoices as s (s.id)}
             {#if isNeed(s)}
-              <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} selected={sel === s.id} />
+              <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id} />
             {:else}
-              <Row {s} {fail} open={() => (sel = s.id)} selected={sel === s.id} />
+              <Row {s} {fail} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id} />
             {/if}
           {/each}
         {/if}

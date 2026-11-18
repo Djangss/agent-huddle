@@ -6,6 +6,10 @@
   --lime: #d4f53c;
   --muted: #8a8a8a;
   --text: #f2f2f2;
+  /* State colours; [theme] working/done/idle override them. Needs-you colours win on cards. */
+  --working: #e8e8e8;
+  --done: #2dd4bf;
+  --idle: #7d7d7d;
 }
 html, body { margin: 0; background: transparent; overflow: hidden; }
 body {
@@ -25,6 +29,11 @@ body {
   display: flex;
   flex-direction: column;
 }
+[data-state="working"] { --st: var(--working); }
+[data-state="done"] { --st: var(--done); }
+[data-state="idle"] { --st: var(--idle); }
+[data-state="error"] { --st: #ef5350; }
+:is(.card, .row)[data-state="idle"] { opacity: 0.85; }
 /* Need colour per kind, keyed by the chip icon (permission, risky, question, plan, reply, login/limit/error). */
 [data-need] { --need: var(--lime); }
 [data-need="lock-closed"] { --need: #f5a623; }
