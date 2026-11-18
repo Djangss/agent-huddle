@@ -32,8 +32,8 @@
     {@render slider("Scale", "scale", s.scale, 0.75, 1.5, 0.05, `${Math.round(s.scale * 100)} %`)}
     {@render toggle("Sound", "sound", s.sound)}
     {@render slider("Volume", "sound_volume", s.sound_volume, 0, 1, 0.05, `${Math.round(s.sound_volume * 100)} %`)}
-    {@render slider("Permission wait", "permission_timeout_secs", s.permission_timeout_secs, 5, 125, 5, `${Math.round(s.permission_timeout_secs)} s`)}
-    {@render slider("Question wait", "question_timeout_secs", s.question_timeout_secs, 5, 125, 5, `${Math.round(s.question_timeout_secs)} s`)}
+    {@render secs("Permission wait", "permission_timeout_secs", s.permission_timeout_secs)}
+    {@render secs("Question wait", "question_timeout_secs", s.question_timeout_secs)}
     {@render toggle("Auto summary", "auto_summary", s.auto_summary)}
     {@render toggle("Game mode", "game_mode", s.game_mode)}
     <label class="item row"><span class="name">Accent color</span><input type="color" value={s.accent} onchange={(e) => set("accent", e.currentTarget.value)} /></label>
@@ -46,6 +46,10 @@
     <span class="head"><span class="name">{name}</span><span class="val">{shown}</span></span>
     <input type="range" {min} {max} {step} value={v} style:--p="{((v - min) / (max - min)) * 100}%" onchange={(e) => set(key, e.currentTarget.value)} />
   </label>
+{/snippet}
+
+{#snippet secs(name: string, key: string, v: number)}
+  <label class="item row"><span class="name">{name}</span><span class="num"><input type="number" min="5" max="125" value={Math.round(v)} onchange={(e) => set(key, e.currentTarget.value)} /> s</span></label>
 {/snippet}
 
 {#snippet toggle(name: string, key: string, on: boolean)}
@@ -65,8 +69,9 @@
   .seg button.on { background: var(--lime); color: #111; font-weight: 600; }
   .dims { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
   .dims label { display: flex; align-items: center; gap: 4px; }
-  .dims input { width: 64px; background: var(--card); color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; appearance: textfield; }
-  .dims input::-webkit-inner-spin-button { appearance: none; }
+  .dims input, .num input { width: 64px; background: var(--card); color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; appearance: textfield; }
+  .dims input::-webkit-inner-spin-button, .num input::-webkit-inner-spin-button { appearance: none; }
+  .num { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
   /* range: thin track filled up to the value, round thumb */
   input[type="range"] { appearance: none; width: 100%; height: 16px; margin: 0; background: none; cursor: pointer; }
   input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--lime) var(--p), #333 var(--p)); }
