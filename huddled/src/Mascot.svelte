@@ -27,7 +27,14 @@
   let blip = $state<keyof typeof FACES | "">("");
   let anim = $state("");
   let asleep = $state(false);
+  let heart = $state(false);
   let blipT: ReturnType<typeof setTimeout>, sleepT: ReturnType<typeof setTimeout>;
+  // Petting (click) and thanks (Allow/answer): love face, squish and a heart floating up, all one-shot.
+  function pet() {
+    blink("love");
+    anim = "squish";
+    heart = true;
+  }
   function blink(face: keyof typeof FACES, ms = 2000) {
     blip = face;
     clearTimeout(blipT);
@@ -42,7 +49,7 @@
     if (live && prev) {
       if (st !== prev.st) anim = st === "done" ? "hop" : st === "error" ? "shake" : prev.st === "idle" && st === "working" ? "stretch" : "";
       if (brief && brief !== prev.brief) blink(brief);
-      if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash && blink("love");
+      if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash && pet();
     }
     if (st !== prev?.st) {
       // Long idle: sleepy deepens to Zzz after 5 min, once; any state change wakes it.
@@ -69,7 +76,7 @@
   style:height="{size}px"
   onanimationend={(e) => e.target === e.currentTarget && (anim = "")}
   onpointerenter={() => live && !blip && blink("wink", 700)}
-  onclick={(e) => live && (e.stopPropagation(), blink("love"))}
+  onclick={(e) => live && (e.stopPropagation(), pet())}
 >
   {#if live}
     <Blobatar {@attach eyes} name={id} {size} animate="always" expression={face} background={false} />
@@ -82,6 +89,7 @@
       <svg x="26" y="2" width="10" height="10" style="color:#111">{@html solid[need] ?? ""}</svg>
     </svg>
   {/if}
+  {#if heart}<svg class="heart" viewBox="0 0 24 24" width={size / 2} height={size / 2} onanimationend={(e) => (e.stopPropagation(), (heart = false))}>{@html solid.heart}</svg>{/if}
   {#if asleep}<b class="z" style:font-size="{size / 3}px">z</b>{/if}
 </span>
 
@@ -93,14 +101,18 @@
   .bubble { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
   .bubble circle, .bubble svg { transform-box: fill-box; transform-origin: center; animation: pop 150ms ease-out; }
   .z { position: absolute; top: -2px; right: -2px; line-height: 1; color: var(--muted); animation: pop 400ms ease-out; }
-  .hop { animation: hop 350ms ease-out; }
-  .shake { animation: shake 400ms ease-in-out; }
+  .hop { animation: hop 600ms cubic-bezier(.3, .7, .4, 1); }
+  .shake { animation: shake 500ms ease-in-out; }
+  .squish { animation: squish 450ms ease-out; }
+  .heart { position: absolute; left: 25%; top: -10%; color: #ff5c8a; pointer-events: none; animation: float 900ms ease-out forwards; }
   .slump { animation: slump 500ms ease-out; }
   .stretch { animation: stretch 500ms ease-out; }
   .bye { animation: wave 400ms ease-in-out; }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
-  @keyframes hop { 40% { transform: translateY(-20%); } 70% { transform: translateY(0) scale(1.06, 0.94); } }
-  @keyframes shake { 20%, 60% { transform: translateX(-8%) rotate(-4deg); } 40%, 80% { transform: translateX(8%) rotate(4deg); } }
+  @keyframes hop { 15% { transform: scale(1.12, 0.88); } 45% { transform: translateY(-45%) scale(0.92, 1.1); } 75% { transform: translateY(0) scale(1.15, 0.85); } 90% { transform: scale(0.97, 1.03); } }
+  @keyframes shake { 20%, 60% { transform: translateX(-15%) rotate(-8deg); } 40%, 80% { transform: translateX(15%) rotate(8deg); } }
+  @keyframes squish { 30% { transform: scale(1.2, 0.8); } 60% { transform: scale(0.9, 1.12); } }
+  @keyframes float { from { transform: translateY(0) scale(0.4); opacity: 0; } 25% { opacity: 1; transform: translateY(-40%) scale(1); } to { transform: translateY(-160%) scale(0.9); opacity: 0; } }
   @keyframes slump { 30% { transform: translateY(12%) scale(1.05, 0.9); } 70% { transform: translateY(10%) scale(1.04, 0.92); } }
   @keyframes stretch { 40% { transform: scaleY(1.15) translateY(-6%); } }
   @keyframes wave { 25% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } 75% { transform: rotate(-10deg); } }
