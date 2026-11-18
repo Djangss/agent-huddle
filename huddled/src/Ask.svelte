@@ -46,7 +46,7 @@
 <style>
   .ask { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
   .tag { align-self: flex-start; margin-top: 4px; padding: 1px 7px; border-radius: 4px; background: var(--lime); color: #111; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
-  .q { font-weight: 600; }
+  .q { font-weight: 600; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid #3a3a3a; } /* separates the question from its choices */
   label { display: flex; gap: 6px; align-items: center; font-size: 12.5px; cursor: pointer; }
   input { accent-color: var(--lime); margin: 0; }
   input.other { background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }

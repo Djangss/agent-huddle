@@ -117,7 +117,7 @@ impl Default for Config {
             height: 560.0,
             scale: 1.0,
             permission_timeout_secs: 120.0,
-            question_timeout_secs: 30.0,
+            question_timeout_secs: 120.0,
             sound: true,
             sound_volume: 0.4,
             sound_attention: None,

@@ -134,7 +134,7 @@ Optional `~/.config/agent-huddle/config.toml` (`$XDG_CONFIG_HOME` honoured), rea
 | Key | Default | Meaning |
 |---|---|---|
 | `permission_timeout_secs` | 120 | Wait for Allow/Deny before falling back to the terminal prompt. Capped at 125 (Claude Code's hook timeout is 130). |
-| `question_timeout_secs` | 30 | Same for `AskUserQuestion`. |
+| `question_timeout_secs` | 120 | Same for `AskUserQuestion`. Capped at 125 too. |
 | `permission_tools` | `[]` | Tool names that raise permission cards; others get the terminal prompt at once, nothing is sent. Empty = all. One-line array. |
 | `auto_summary` | `false` | Summarize on every `Stop` (one `claude -p --model haiku` run per turn end) and use the summary's "current state" bullet as the Done subtitle. |
 | `sound` | `true` | Attention/done sounds. The tray Mute toggle (state-dir `muted` file) still applies. |
