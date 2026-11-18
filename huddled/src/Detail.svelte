@@ -40,7 +40,11 @@
     busy = false;
   }
   let typed = $state("");
-  const send = () => invoke("say", { id: s.id, text: typed }).then(() => (typed = "")).catch((e) => fail?.(e));
+  const send = () => {
+    const text = typed;
+    typed = ""; // cleared before the call so Enter + Send cannot send it twice
+    invoke("say", { id: s.id, text }).catch((e) => ((typed = text), fail?.(e)));
+  };
   const copy = (text: string) => navigator.clipboard.writeText(text).catch((e) => fail?.(e));
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
   // Kind guessed from the todo text: terminal, edit, else file.

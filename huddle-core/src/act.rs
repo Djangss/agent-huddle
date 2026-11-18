@@ -142,7 +142,13 @@ pub fn spawn_wait(argv: &[String], wait_ms: u64) -> Result<(), String> {
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    std::thread::spawn(move || drop(c.wait()));
+    // Reaper: drain stderr so a chatty long-running tool never blocks on a full pipe, then wait (no <defunct>).
+    std::thread::spawn(move || {
+        if let Some(mut e) = c.stderr.take() {
+            let _ = std::io::copy(&mut e, &mut std::io::sink());
+        }
+        drop(c.wait())
+    });
     Ok(())
 }
 

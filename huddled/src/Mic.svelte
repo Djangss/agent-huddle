@@ -10,7 +10,7 @@
 </script>
 
 {#if canMic(ui.dictate, s)}
-  <button class="mic" class:rec title={label} aria-label={label} onclick={(e) => (e.stopPropagation(), invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail))}><Icon name="microphone" {size} /></button>
+  <button type="button" class="mic" class:rec title={label} aria-label={label} onclick={(e) => (e.stopPropagation(), invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail))}><Icon name="microphone" {size} /></button>
 {/if}
 
 <style>

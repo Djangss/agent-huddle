@@ -306,13 +306,17 @@ fn gate(app: &AppHandle) -> Result<(), String> {
 
 /// One click on a mic: stop if recording (`whisrs status` decides for whisrs, else our own toggle), else run `before` then start.
 fn toggle_rec(app: &AppHandle, id: &str, argv: &[String], before: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-    gate(app)?;
-    let status = voice::is_whisrs(&argv[0]).then(|| act::run(Command::new("whisrs").arg("status")).ok()).flatten();
-    let stop = voice::stopping(app.state::<Rec>().0.lock().unwrap().is_some(), &argv[0], status.as_deref());
-    if !stop {
+    let status = voice::is_whisrs(&argv[0]).then(|| act::run(Command::new(&argv[0]).arg("status")).ok()).flatten();
+    // Our own toggle only counts for the clicked session: a stale one elsewhere must not turn every click into a stop.
+    let stop = voice::stopping(app.state::<Rec>().0.lock().unwrap().as_deref() == Some(id), &argv[0], status.as_deref());
+    let argv: Vec<String> = if stop {
+        argv.iter().filter(|a| *a != "--new").cloned().collect() // stopping sends the turn; --new would start another
+    } else {
+        gate(app)?; // a fullscreen window blocks starting, never stopping
         before()?;
-    }
-    act::spawn_wait(argv, 3000)?;
+        argv.to_vec()
+    };
+    act::spawn_wait(&argv, 3000)?;
     set_rec(app, (!stop).then(|| id.to_string()));
     Ok(())
 }

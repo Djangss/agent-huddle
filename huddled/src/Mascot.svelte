@@ -11,6 +11,7 @@
   let { id, state, need = "", size = 36, follow = false }: { id: string; state: State; need?: string; size?: number; follow?: boolean } = $props();
 
   const FACE = { working: thinking, waiting: surprised, done: happy, idle: sleepy, ended: idle, error: sad };
+  // Minis (< 24px) render static: no idle motion, no gaze, so subagent strips add no idle CPU.
   // The driver idles between pointer moves and switches itself off under reduced motion or without a fine pointer.
   const eyes = gaze({ travel: 3 });
   // Waiting agents stare at you; ended ones park their eyes; the rest keep blobatar's idle glance.
@@ -18,7 +19,11 @@
 </script>
 
 <span class="m" class:dim={state === "ended"} style:width="{size}px" style:height="{size}px">
-  <Blobatar {@attach eyes} name={id} {size} animate="always" expression={FACE[state]} background="squircle" />
+  {#if size >= 24}
+    <Blobatar {@attach eyes} name={id} {size} animate="always" expression={FACE[state]} background="squircle" />
+  {:else}
+    <Blobatar name={id} {size} expression={FACE[state]} background="squircle" />
+  {/if}
   {#if need}
     <svg class="bubble" viewBox="0 0 36 36" width={size} height={size}>
       <circle cx="31" cy="7" r="6.5" fill="var(--lime)" />
