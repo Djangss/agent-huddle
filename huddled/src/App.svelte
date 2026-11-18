@@ -47,7 +47,7 @@
   const needy = (x: Session) => (isNeed(x) ? 0 : 1);
   const openDigest = () => ((sel = null), (picking = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
   $effect(() => void (document.documentElement.dataset.size = ui.size));
-  const split = $derived(ui.size === "xl" && !!cur); // xl: detail beside the list
+  const split = $derived((ui.size === "xl" || ui.size === "xxl") && !!cur); // xl, xxl: detail beside the list
   let toast = $state("");
   function fail(e: unknown) {
     toast = String(e);

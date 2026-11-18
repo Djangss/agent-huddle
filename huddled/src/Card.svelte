@@ -10,7 +10,7 @@
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
   let { s, open, answer, flash, fail, selected = false }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string; selected?: boolean } = $props();
-  const wide = $derived(ui.size === "large" || ui.size === "xl");
+  const wide = $derived(ui.size === "large" || ui.size === "xl" || ui.size === "xxl");
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
   const tags = $derived(s.chips.filter((c) => c.family !== "info").slice(0, 3));

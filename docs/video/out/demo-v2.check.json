@@ -1,0 +1,14 @@
+{
+  "file": "out/demo-v2.mp4",
+  "fps": 30.0,
+  "findings": [],
+  "passed": [
+    "frozen: nothing holds still for 3 s",
+    "flashing: no more than 3 flashes a second found (a screen, not a certification)",
+    "blotching: dark areas clean in 16 sampled frames",
+    "clipped: all 16 texts fit the frame",
+    "safe areas: no text in the UI zones",
+    "reading: every text holds long enough",
+    "contrast: 16 texts at 3:1 or better against their pixels"
+  ]
+}

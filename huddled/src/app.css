@@ -69,9 +69,9 @@ header button.on { color: var(--lime); }
 .main { display: flex; flex: 1; min-height: 0; }
 .list.split { flex: none; width: 290px; }
 .main > .detail { flex: 1; min-width: 0; border-left: 1px solid #2e2e2e; padding-top: 4px; }
-:root[data-size="large"] .chip, :root[data-size="xl"] .chip { overflow: visible; white-space: normal; }
-:root[data-size="xl"] body { font-size: 15px; }
-:root[data-size="xl"] .list.split .card .body { display: block; }
+:root[data-size="large"] .chip, :root:is([data-size="xl"], [data-size="xxl"]) .chip { overflow: visible; white-space: normal; }
+:root:is([data-size="xl"], [data-size="xxl"]) body { font-size: 15px; }
+:root:is([data-size="xl"], [data-size="xxl"]) .list.split .card .body { display: block; }
 :root[data-size="small"] .list { gap: 4px; }
 :root[data-size="small"] :is(.card, .row) { align-items: center; padding: 4px 8px; gap: 8px; }
 :root[data-size="small"] :is(.card, .row) > svg { width: 26px; height: 26px; }
