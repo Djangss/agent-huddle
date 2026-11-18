@@ -27,8 +27,11 @@ pub fn unique(name: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 /// tmux argv: every part separate, so the prompt may hold anything. `--` keeps a prompt that starts with `-` from reading as a flag.
-pub fn argv(name: &str, dir: &str, model: &str, prompt: &str) -> Vec<String> {
+pub fn argv(name: &str, dir: &str, model: &str, prompt: &str, resume: Option<&str>) -> Vec<String> {
     let mut a: Vec<String> = ["new-session", "-d", "-s", name, "-c", dir, "claude"].map(Into::into).to_vec();
+    if let Some(id) = resume {
+        a.extend(["--resume".into(), id.into()]);
+    }
     if !model.is_empty() {
         a.extend(["--model".into(), model.into()]);
     }
@@ -114,8 +117,13 @@ pub fn parse_remembered(list: &str) -> Vec<(String, u64)> {
     list.lines().filter_map(|l| l.split_once('\t').and_then(|(t, p)| Some((p.into(), t.parse().ok()?)))).collect()
 }
 
-/// Validate, start the tmux session, bring it to the user. Returns the session name.
-pub fn launch(dir: &str, model: &str, prompt: &str) -> Result<String, String> {
+/// A Claude Code session id: letters, digits and `-` only, so it can never read as a flag or hold a path.
+pub fn valid_session_id(id: &str) -> bool {
+    (8..=64).contains(&id.len()) && !id.starts_with('-') && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// Validate, start the tmux session (`resume`: `claude --resume <id>`), bring it to the user. Returns the session name.
+pub fn launch(dir: &str, model: &str, prompt: &str, resume: Option<&str>) -> Result<String, String> {
     let dir = expand(dir);
     let dir = dir.as_str();
     if !Path::new(dir).is_absolute() || !Path::new(dir).is_dir() {
@@ -124,9 +132,12 @@ pub fn launch(dir: &str, model: &str, prompt: &str) -> Result<String, String> {
     if model.starts_with('-') || model.contains(char::is_whitespace) {
         return Err("bad model".into());
     }
+    if resume.is_some_and(|id| !valid_session_id(id)) {
+        return Err("bad session id".into());
+    }
     let name = unique(&sanitize(dir), |n| tmux(&["has-session", "-t", &format!("={n}")]).is_ok());
     let path = format!("{}:{}/.local/bin", env::var("PATH").unwrap_or_default(), env::var("HOME").unwrap_or_default());
-    let a = argv(&name, dir, model, prompt);
+    let a = argv(&name, dir, model, prompt, resume);
     act::run(Command::new("tmux").args(&a).env("PATH", path))?;
     let clients = tmux(&["list-clients", "-F", "#{client_activity} #{client_pid} #{client_tty} #{session_id}"]).unwrap_or_default();
     match current_client(&clients) {
@@ -158,9 +169,19 @@ mod tests {
 
     #[test]
     fn argv_separate_parts() {
-        assert_eq!(argv("a", "/d", "", ""), ["new-session", "-d", "-s", "a", "-c", "/d", "claude"]);
-        let a = argv("a", "/d", "haiku", "-x; rm -rf $HOME");
+        assert_eq!(argv("a", "/d", "", "", None), ["new-session", "-d", "-s", "a", "-c", "/d", "claude"]);
+        let a = argv("a", "/d", "haiku", "-x; rm -rf $HOME", None);
         assert_eq!(a[7..], ["--model", "haiku", "--", "-x; rm -rf $HOME"]);
+        assert_eq!(argv("a", "/d", "", "", Some("0a1b2c3d-1111")), ["new-session", "-d", "-s", "a", "-c", "/d", "claude", "--resume", "0a1b2c3d-1111"]);
+    }
+
+    #[test]
+    fn session_ids() {
+        assert!(valid_session_id("6f1c2d3e-0a1b-4c5d-8e9f-001122334455"));
+        for bad in ["", "short", "-resume-me-now", "abc def ghi", "a;rm -rf /x", "../../etc/passwd", "ünïcödé-id-1"] {
+            assert!(!valid_session_id(bad), "{bad}");
+        }
+        assert!(launch("/", "", "", Some("-bad")).is_err());
     }
 
     #[test]
@@ -212,6 +233,6 @@ mod tests {
     fn launch_real() {
         let d = env::temp_dir().join("huddle-real-launch");
         fs::create_dir_all(&d).unwrap();
-        println!("{}", launch(d.to_str().unwrap(), "haiku", "reply ok").unwrap());
+        println!("{}", launch(d.to_str().unwrap(), "haiku", "reply ok", None).unwrap());
     }
 }

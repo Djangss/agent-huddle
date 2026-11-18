@@ -5,7 +5,7 @@ use huddle_core::config::{self, clamp_size, Config, Size};
 use huddle_core::launch;
 use huddle_core::summarize::{self, Cache};
 use huddle_core::voice::{self, agents_path, Voices};
-use huddle_core::{add_placeholder, apply, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_usage, tick, Session, State};
+use huddle_core::{push_recent, write_atomic, add_placeholder, apply, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_usage, tick, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
@@ -32,6 +32,24 @@ fn now() -> u64 {
 fn state_file() -> PathBuf {
     let home = env::var("XDG_STATE_HOME").unwrap_or_else(|_| format!("{}/.local/state", env::var("HOME").unwrap_or_default()));
     PathBuf::from(home).join("agent-huddle/state.json")
+}
+
+/// Ended sessions for the Recent list, newest first (persisted in the state dir as `recent.json`).
+struct Recents(Mutex<Vec<Session>>);
+
+fn recent_file() -> PathBuf {
+    state_file().with_file_name("recent.json")
+}
+
+/// Remember a session that just ended. Skips what cannot be resumed: no transcript, voice agents, launcher placeholders.
+fn record_ended(app: &AppHandle, x: Session) {
+    if x.transcript.is_none() || x.voice.is_some() || x.id.starts_with(PLACEHOLDER) {
+        return;
+    }
+    let r = app.state::<Recents>();
+    let mut l = r.0.lock().unwrap();
+    push_recent(&mut l, x, now());
+    write_atomic(&recent_file(), &serde_json::to_vec(&*l).unwrap_or_default());
 }
 
 fn mute_file() -> PathBuf {
@@ -235,14 +253,7 @@ fn mark(s: &Session) -> (Option<String>, bool) {
 }
 
 fn persist_and_emit(app: &AppHandle, sessions: &[Session]) {
-    let p = state_file();
-    if let Some(d) = p.parent() {
-        let _ = fs::create_dir_all(d);
-    }
-    let tmp = p.with_extension("tmp");
-    if fs::write(&tmp, serde_json::to_vec(sessions).unwrap_or_default()).is_ok() {
-        let _ = fs::rename(tmp, p);
-    }
+    write_atomic(&state_file(), &serde_json::to_vec(sessions).unwrap_or_default());
     let _ = app.emit("sessions", sessions);
 }
 
@@ -419,8 +430,9 @@ fn summary_of(cache: &Mutex<Cache>, x: &Session) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn summarize(s: tauri::State<'_, Shared>, c: tauri::State<'_, Summaries>, id: String) -> Result<String, String> {
-    let x = s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?;
+async fn summarize(s: tauri::State<'_, Shared>, r: tauri::State<'_, Recents>, c: tauri::State<'_, Summaries>, id: String) -> Result<String, String> {
+    let live = s.lock().unwrap().iter().find(|x| x.id == id).cloned();
+    let x = live.or_else(|| r.0.lock().unwrap().iter().find(|x| x.id == id).cloned()).ok_or("unknown session")?;
     if demo::on() {
         return Ok(demo::summary(&x.cwd).into());
     }
@@ -452,6 +464,11 @@ async fn digest(s: tauri::State<'_, Shared>, c: tauri::State<'_, Summaries>, ids
     }).await.map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn get_recent(r: tauri::State<Recents>) -> Vec<Session> {
+    r.0.lock().unwrap().clone()
+}
+
 fn launched_file() -> PathBuf {
     state_file().with_file_name("launched")
 }
@@ -480,8 +497,8 @@ fn complete_path(typed: String) -> Vec<String> {
 }
 
 #[tauri::command]
-fn new_session(app: AppHandle, sh: tauri::State<Shared>, dir: String, model: String, prompt: String) -> Result<String, String> {
-    let name = launch::launch(&dir, model.trim(), prompt.trim())?;
+fn new_session(app: AppHandle, sh: tauri::State<Shared>, dir: String, model: String, prompt: String, resume: Option<String>) -> Result<String, String> {
+    let name = launch::launch(&dir, model.trim(), prompt.trim(), resume.as_deref())?;
     if let Ok(pane) = act::tmux(&["display-message", "-p", "-t", &format!("={name}:"), "#{pane_id}"]) {
         let mut s = sh.lock().unwrap();
         add_placeholder(&mut s, &name, &launch::expand(&dir), &pane, now());
@@ -514,6 +531,7 @@ fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waitin
         act::run(Command::new("kill").args(["-TERM", &pid.to_string()]))?;
     }
     drop_waiting(&w, &id);
+    record_ended(&app, x); // SessionEnd will find no card by then
     let mut s = s.lock().unwrap();
     end_session(&mut s, &id);
     persist_and_emit(&app, &s);
@@ -569,6 +587,7 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 }
                 let mut s = shared.lock().unwrap();
                 let before = s.iter().find(|x| x.id == sid).map_or((None, false), mark);
+                let ended = (name == "SessionEnd" && main_turn).then(|| s.iter().find(|x| x.id == sid).cloned()).flatten();
                 apply(&mut s, &ev, now());
                 if let Some((m, n)) = usage {
                     set_usage(&mut s, sid, &m, n);
@@ -594,7 +613,34 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 let note = s.iter().find(|x| x.id == sid).filter(|_| after.0.is_some() && after.0 != before.0)
                     .map(|x| (x.title(), x.pending.as_ref().map_or_else(|| x.subtitle.clone(), |p| format!("{}: {}", p.tool, p.detail))));
                 persist_and_emit(&app, &s);
+                let auto = (name == "Stop" && main_turn && app.state::<Config>().auto_summary && !demo::on()).then(|| s.iter().find(|x| x.id == sid).cloned()).flatten();
                 drop(s);
+                if let Some(x) = ended {
+                    record_ended(&app, x);
+                }
+                if name == "SessionStart" {
+                    // Resumed: it is a live card again, not a Recent entry.
+                    let r = app.state::<Recents>();
+    let mut l = r.0.lock().unwrap();
+                    if l.iter().any(|x| x.id == sid) {
+                        l.retain(|x| x.id != sid);
+                        write_atomic(&recent_file(), &serde_json::to_vec(&*l).unwrap_or_default());
+                    }
+                }
+                if let Some(x) = auto {
+                    // Opt-in (`auto_summary`): one haiku run per turn end, off the event thread; its "current state" bullet replaces the Done subtitle.
+                    let (app, shared) = (app.clone(), shared.clone());
+                    thread::spawn(move || {
+                        let c = app.state::<Summaries>().inner().clone();
+                        if let Ok(t) = summary_of(&c, &x) {
+                            let mut s = shared.lock().unwrap();
+                            if let Some(y) = s.iter_mut().find(|y| y.id == x.id && y.state == State::Done) {
+                                y.subtitle = summarize::state_bullet(&t);
+                                persist_and_emit(&app, &s);
+                            }
+                        }
+                    });
+                }
                 let fires = note.is_some() || (after.1 && !before.1);
                 if !silenced(&app, &shared, fires) {
                     if let Some((t, body)) = note {
@@ -633,6 +679,7 @@ fn main() {
     let mut loaded: Vec<Session> = fs::read(state_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     prune(&mut loaded, now());
     let shared: Shared = Arc::new(Mutex::new(loaded));
+    let recents = Recents(Mutex::new(fs::read(recent_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()));
     let waiting: Waiting = Arc::default();
     let (cfg, warnings) = config::load();
     for w in warnings {
@@ -646,7 +693,8 @@ fn main() {
         .manage(shared.clone())
         .manage(UsageState::default())
         .manage(waiting.clone())
-        .manage(Summaries::default())
+        .manage(Summaries::new(Mutex::new(Cache::load(state_file().with_file_name("summaries.json")))))
+        .manage(recents)
         .manage(cfg)
         .manage(Mutex::new(Game::default()))
         .manage(Rec(Mutex::new(None)))
@@ -669,7 +717,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_size, size_step, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, summarize, digest, demo_mode])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, close_session, get_muted, toggle_mute, get_theme, get_filter, set_filter, get_size, size_step, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

@@ -67,6 +67,10 @@ export interface Usage {
 export interface Session {
   id: string;
   dir: string;
+  /** full path; resumed in it */
+  cwd: string;
+  /** set on Recent entries: when the session ended (unix s) */
+  ended_at: number | null;
   /** whisrs voice agent name */
   voice: string | null;
   task: string | null;

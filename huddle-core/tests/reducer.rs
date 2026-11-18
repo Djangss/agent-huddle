@@ -742,3 +742,25 @@ fn reply_only_when_session_is_not_busy() {
     apply(&mut v, &serde_json::json!({"session_id": id, "event": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": "ls"}}), 3001);
     assert!(!v[0].can_reply());
 }
+
+#[test]
+fn recent_is_newest_first_deduped_and_capped() {
+    let mut l = vec![];
+    for i in 0..RECENT_KEEP + 5 {
+        push_recent(&mut l, Session::new(&format!("s{i}"), 0), 100 + i as u64);
+    }
+    assert_eq!(l.len(), RECENT_KEEP);
+    assert_eq!((l[0].id.clone(), l[0].ended_at), (format!("s{}", RECENT_KEEP + 4), Some(100 + RECENT_KEEP as u64 + 4)));
+    // ended again (resumed, then closed): moves to the front, no duplicate
+    push_recent(&mut l, Session::new("s10", 0), 999);
+    assert_eq!((l.len(), l[0].id.as_str(), l.iter().filter(|x| x.id == "s10").count()), (RECENT_KEEP, "s10", 1));
+    assert!(!l.iter().any(|x| x.id == "s0"));
+}
+
+#[test]
+fn recent_roundtrips_through_json() {
+    let mut l = vec![];
+    push_recent(&mut l, Session::new("abc", 5), 50);
+    let back: Vec<Session> = serde_json::from_slice(&serde_json::to_vec(&l).unwrap()).unwrap();
+    assert_eq!((back[0].id.as_str(), back[0].ended_at), ("abc", Some(50)));
+}

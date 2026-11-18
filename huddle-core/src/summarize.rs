@@ -1,19 +1,22 @@
-//! Summarize: transcript tail -> `claude -p --model haiku` -> bullets. Cache keyed by transcript (len, mtime).
+//! Summarize: transcript head (the goal) + tail -> `claude -p --model haiku` -> bullets. Cache keyed by transcript (len, mtime), persisted.
 use crate::{act, Session};
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-use std::{collections::HashMap, fs, thread};
+use std::{collections::HashMap, fs, path::{Path, PathBuf}, thread};
 
 /// Bytes read from the end of a transcript, and cap on the excerpt handed to the model.
 pub const TAIL_BYTES: u64 = 40 * 1024;
+/// Bytes read from the start of a transcript (the first prompts), and cap on their excerpt.
+pub const HEAD_BYTES: u64 = 32 * 1024;
+const HEAD_CHARS: usize = 4000;
 const TOOL_LINES: usize = 3;
 const LINE_CHARS: usize = 300;
 const TEXT_CHARS: usize = 1500;
 pub const TIMEOUT: Duration = Duration::from_secs(30);
 
-const PROMPT: &str = "You summarise a Claude Code session for its owner. Below: the widget state, then the tail of the transcript. \
+const PROMPT: &str = "You summarise a Claude Code session for its owner. Below: the widget state, then the start of the transcript (when the session is long) and its tail. \
 Reply with 3 to 5 markdown bullets (\"- \"), nothing else: the goal, what was done, the current state, and what it needs from the user (if anything). \
 Write in the language the user writes in the transcript (French or English). Be concrete and short.";
 
@@ -41,22 +44,33 @@ fn render(content: &Value) -> Vec<String> {
     }).collect()
 }
 
-/// User/assistant text of a transcript tail, oldest first, at most `cap` bytes (oldest dropped first).
-/// Lines that are not JSON (the cut first line, junk) are skipped.
+/// "User: ..." / "Assistant: ..." per message of a transcript chunk, oldest first.
+/// Lines that are not JSON (a cut first or last line, junk) are skipped.
+fn messages(chunk: &str) -> impl DoubleEndedIterator<Item = String> + '_ {
+    chunk.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter_map(|v| {
+        let who = match v["type"].as_str() { Some("user") => "User", Some("assistant") => "Assistant", _ => return None };
+        let text = render(&v["message"]["content"]).join("\n");
+        (!text.is_empty()).then(|| format!("{who}: {text}"))
+    })
+}
+
+/// Messages of a transcript tail, oldest first, at most `cap` bytes (oldest dropped first).
 pub fn excerpt(tail: &str, cap: usize) -> String {
     let mut out: Vec<String> = vec![];
     let mut size = 0;
-    for v in tail.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
-        let who = match v["type"].as_str() { Some("user") => "User", Some("assistant") => "Assistant", _ => continue };
-        let text = render(&v["message"]["content"]).join("\n");
-        if text.is_empty() { continue }
-        let e = format!("{who}: {text}");
+    for e in messages(tail).rev() {
         if size + e.len() > cap { break }
         size += e.len() + 1;
         out.push(e);
     }
     out.reverse();
     out.join("\n")
+}
+
+/// Messages of a transcript head, at most `cap` bytes (latest dropped first): the goal stays.
+pub fn head_excerpt(head: &str, cap: usize) -> String {
+    let mut size = 0;
+    messages(head).take_while(|e| { size += e.len() + 1; size <= cap }).collect::<Vec<_>>().join("\n")
 }
 
 /// Widget-side facts the transcript lacks: tags (chips), todos, subagents.
@@ -69,10 +83,13 @@ pub fn state_text(s: &Session) -> String {
 }
 
 /// Full stdin for the model, or None when the session has no readable transcript yet.
+/// A transcript longer than head + tail also sends its head, or the original goal is lost.
 pub fn input(s: &Session, path: &str) -> Option<String> {
     let tail = act::read_tail(path, TAIL_BYTES)?;
     let ex = excerpt(&tail, TAIL_BYTES as usize);
-    (!ex.is_empty()).then(|| format!("{PROMPT}\n\n== Widget state ==\n{}\n== Transcript tail ==\n{ex}\n", state_text(s)))
+    let head = if key(path)?.0 > TAIL_BYTES + HEAD_BYTES { act::read_head(Path::new(path), HEAD_BYTES).map(|h| head_excerpt(&h, HEAD_CHARS)).unwrap_or_default() } else { String::new() };
+    let head = if head.is_empty() { head } else { format!("== Transcript start ==\n{head}\n[...]\n") };
+    (!ex.is_empty()).then(|| format!("{PROMPT}\n\n== Widget state ==\n{}\n{head}== Transcript tail ==\n{ex}\n", state_text(s)))
 }
 
 /// Cache key: transcript (len, mtime secs).
@@ -81,22 +98,42 @@ pub fn key(path: &str) -> Option<(u64, u64)> {
     Some((m.len(), m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs()))
 }
 
-/// Session id -> (transcript key, summary).
+/// Entries kept on disk; one summary is ~1 KB. shortcut: evicts arbitrary entries past the cap, upgrade to LRU if it ever bites.
+const CACHE_MAX: usize = 200;
+
+/// Session id -> (transcript key, summary). With a path, every `put` is written there (atomically);
+/// a missing or corrupt file loads as empty.
 #[derive(Default)]
-pub struct Cache(HashMap<String, ((u64, u64), String)>);
+pub struct Cache(HashMap<String, ((u64, u64), String)>, Option<PathBuf>);
 
 impl Cache {
+    pub fn load(path: PathBuf) -> Self {
+        Cache(fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(), Some(path))
+    }
     pub fn get(&self, id: &str, k: (u64, u64)) -> Option<String> {
         self.0.get(id).filter(|(c, _)| *c == k).map(|(_, t)| t.clone())
     }
     pub fn put(&mut self, id: &str, k: (u64, u64), t: String) {
         self.0.insert(id.into(), (k, t));
+        while self.0.len() > CACHE_MAX {
+            let Some(old) = self.0.keys().find(|k| *k != id).cloned() else { break };
+            self.0.remove(&old);
+        }
+        if let Some(p) = &self.1 {
+            crate::write_atomic(p, &serde_json::to_vec(&self.0).unwrap_or_default());
+        }
     }
 }
 
 /// First bullet of a summary, without its marker.
 pub fn first_bullet(t: &str) -> String {
     t.lines().map(|l| l.trim().trim_start_matches(['-', '*', ' '])).find(|l| !l.is_empty()).unwrap_or("").into()
+}
+
+/// The "current state" bullet (third of goal / done / state / needs), else the last one.
+pub fn state_bullet(t: &str) -> String {
+    let b: Vec<_> = t.lines().map(|l| l.trim().trim_start_matches(['-', '*', ' '])).filter(|l| !l.is_empty()).collect();
+    b.get(2).or(b.last()).map_or("", |s| s).into()
 }
 
 /// Run `prog args`, feed `input` on stdin, return stdout. Killed and reaped after `timeout`.
@@ -178,6 +215,53 @@ mod tests {
     }
 
     #[test]
+    fn head_excerpt_keeps_first_messages_within_cap() {
+        let head: String = (0..50).map(|n| line("user", json!(format!("msg{n:02}"))) + "\n").collect::<String>() + "cut line";
+        let e = head_excerpt(&head, 100);
+        assert!(e.len() <= 100 && e.starts_with("User: msg00") && !e.contains("msg49"), "{e}");
+        assert_eq!(head_excerpt(&head, 0), "");
+    }
+
+    #[test]
+    fn input_has_goal_beyond_the_tail_and_no_dup_on_short_transcripts() {
+        let d = std::env::temp_dir().join(format!("huddle-in-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let p = d.join("t.jsonl");
+        let filler = line("assistant", json!([{"type":"text","text":"x".repeat(1400)}])) + "\n";
+        let long = line("user", json!("THE GOAL")) + "\n" + &filler.repeat(60) + &line("user", json!("last")) + "\n";
+        fs::write(&p, &long).unwrap();
+        let s = Session::new("t", 0);
+        let i = input(&s, p.to_str().unwrap()).unwrap();
+        assert!(i.contains("== Transcript start ==\nUser: THE GOAL") && i.contains("User: last"));
+        fs::write(&p, line("user", json!("THE GOAL")) + "\n").unwrap();
+        let i = input(&s, p.to_str().unwrap()).unwrap();
+        assert!(!i.contains("Transcript start") && i.contains("THE GOAL"));
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn cache_survives_reload_and_ignores_corrupt_file() {
+        let d = std::env::temp_dir().join(format!("huddle-cache-{}", std::process::id()));
+        let p = d.join("sub/summaries.json");
+        let mut c = Cache::load(p.clone());
+        c.put("a", (10, 5), "- x".into());
+        assert_eq!(Cache::load(p.clone()).get("a", (10, 5)).as_deref(), Some("- x"));
+        assert_eq!(Cache::load(p.clone()).get("a", (11, 5)), None);
+        fs::write(&p, "{not json").unwrap();
+        assert_eq!(Cache::load(p).get("a", (10, 5)), None);
+        assert_eq!(Cache::load(d.join("missing")).get("a", (10, 5)), None);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn cache_is_capped() {
+        let mut c = Cache::default();
+        for n in 0..CACHE_MAX + 5 { c.put(&n.to_string(), (1, 1), "- x".into()) }
+        assert_eq!(c.0.len(), CACHE_MAX);
+        assert!(c.get(&(CACHE_MAX + 4).to_string(), (1, 1)).is_some());
+    }
+
+    #[test]
     fn key_follows_file_length() {
         let p = std::env::temp_dir().join(format!("huddle-key-{}", std::process::id()));
         fs::write(&p, "ab").unwrap();
@@ -196,6 +280,13 @@ mod tests {
     #[test]
     fn first_bullet_strips_marker() {
         assert_eq!(first_bullet("\n- Goal: ship it\n- more"), "Goal: ship it");
+    }
+
+    #[test]
+    fn state_bullet_is_the_third() {
+        assert_eq!(state_bullet("- goal\n- did\n- tests pass\n- needs you"), "tests pass");
+        assert_eq!(state_bullet("- a\n- b"), "b");
+        assert_eq!(state_bullet(""), "");
     }
 
     #[test]
