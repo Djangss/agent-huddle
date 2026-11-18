@@ -13,7 +13,7 @@ use std::os::unix::{fs::PermissionsExt, net::{UnixListener, UnixStream}};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::{env, fs, path::PathBuf, thread, time::Duration};
+use std::{env, fs, path::{Path, PathBuf}, thread, time::Duration};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Listener, LogicalSize, Manager, WindowEvent};
@@ -36,6 +36,10 @@ fn state_file() -> PathBuf {
 
 /// Ended sessions for the Recent list, newest first (persisted in the state dir as `recent.json`).
 struct Recents(Mutex<Vec<Session>>);
+
+fn projects_dir() -> PathBuf {
+    PathBuf::from(env::var("HOME").unwrap_or_default()).join(".claude/projects")
+}
 
 fn recent_file() -> PathBuf {
     state_file().with_file_name("recent.json")
@@ -440,6 +444,8 @@ async fn say(app: AppHandle, id: String, text: String) -> Result<(), String> {
 /// Cached summary when the transcript is unchanged, else one `claude -p` run (nothing locked while it runs).
 fn summary_of(cache: &Mutex<Cache>, x: &Session) -> Result<String, String> {
     let p = x.transcript.as_deref().ok_or("no transcript yet")?;
+    let found = (!Path::new(p).is_file()).then(|| launch::find_transcript(&projects_dir(), &x.id)).flatten();
+    let p = found.as_deref().and_then(Path::to_str).unwrap_or(p);
     let k = summarize::key(p).ok_or("transcript unreadable")?;
     if let Some(t) = cache.lock().unwrap().get(&x.id, k) {
         return Ok(t);
@@ -500,7 +506,7 @@ fn recent_dirs(s: tauri::State<Shared>) -> Vec<String> {
         return demo::DIRS.map(String::from).into();
     }
     let mut all: Vec<(String, u64)> = s.lock().unwrap().iter().map(|x| (x.cwd.clone(), x.updated_at)).collect();
-    all.extend(launch::project_dirs(&PathBuf::from(env::var("HOME").unwrap_or_default()).join(".claude/projects")));
+    all.extend(launch::project_dirs(&projects_dir()));
     all.extend(launch::parse_remembered(&fs::read_to_string(launched_file()).unwrap_or_default()));
     launch::merge_recent(all, |p| std::path::Path::new(p).is_dir())
 }
@@ -518,6 +524,9 @@ fn complete_path(typed: String) -> Vec<String> {
 
 #[tauri::command]
 fn new_session(app: AppHandle, sh: tauri::State<Shared>, dir: String, model: String, prompt: String, resume: Option<String>) -> Result<String, String> {
+    // Resume where the session started (its transcript's first cwd): a session that moved into a worktree ended there.
+    let start = resume.as_deref().and_then(|id| launch::find_transcript(&projects_dir(), id)).and_then(|t| launch::transcript_cwd(&t));
+    let dir = start.filter(|d| Path::new(d).is_dir()).unwrap_or(dir);
     let name = launch::launch(&dir, model.trim(), prompt.trim(), resume.as_deref())?;
     if let Ok(pane) = act::tmux(&["display-message", "-p", "-t", &format!("={name}:"), "#{pane_id}"]) {
         let mut s = sh.lock().unwrap();

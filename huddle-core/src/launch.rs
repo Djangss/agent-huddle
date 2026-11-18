@@ -61,8 +61,22 @@ pub fn decode_project(folder: &str, is_dir: &impl Fn(&Path) -> bool) -> Option<P
 pub fn project_cwd(folder: &Path) -> Option<String> {
     let newest = fs::read_dir(folder).ok()?.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
         .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())?;
-    let head = act::read_head(&newest.path(), 16384)?;
+    transcript_cwd(&newest.path())
+}
+
+/// First `cwd` a transcript records: the directory the session started in, which is where `claude --resume` finds it.
+pub fn transcript_cwd(path: &Path) -> Option<String> {
+    let head = act::read_head(path, 16384)?;
     head.lines().find_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()?["cwd"].as_str().map(String::from))
+}
+
+/// Where Claude Code keeps session `id`'s transcript: `<projects>/*/<id>.jsonl`. The hook's `transcript_path` is built
+/// from the current cwd, so it points nowhere once a session has moved into a worktree after it started.
+pub fn find_transcript(projects: &Path, id: &str) -> Option<PathBuf> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return None; // an id only, never a path
+    }
+    fs::read_dir(projects).ok()?.flatten().map(|d| d.path().join(format!("{id}.jsonl"))).find(|p| p.is_file())
 }
 
 /// Recent directories, most recent first, duplicates folded (latest time wins), only those that are still directories.
@@ -182,6 +196,21 @@ mod tests {
             assert!(!valid_session_id(bad), "{bad}");
         }
         assert!(launch("/", "", "", Some("-bad")).is_err());
+    }
+
+    #[test]
+    fn transcript_found_by_id_with_its_start_dir() {
+        let d = std::env::temp_dir().join(format!("huddle-tr-{}", std::process::id()));
+        fs::create_dir_all(d.join("-home-a")).unwrap();
+        fs::create_dir_all(d.join("-home-a--claude-worktrees-x")).unwrap();
+        let t = d.join("-home-a/abc-1.jsonl");
+        fs::write(&t, "{\"type\":\"x\"}\n{\"cwd\":\"/home/a\"}\n{\"cwd\":\"/home/a/.claude/worktrees/x\"}\n").unwrap();
+        assert_eq!(find_transcript(&d, "abc-1"), Some(t.clone()));
+        assert_eq!(transcript_cwd(&t).as_deref(), Some("/home/a"));
+        assert_eq!(find_transcript(&d, "nope"), None);
+        assert_eq!(find_transcript(&d, "../-home-a/abc-1"), None);
+        assert_eq!(find_transcript(&d, ""), None);
+        let _ = fs::remove_dir_all(d);
     }
 
     #[test]
