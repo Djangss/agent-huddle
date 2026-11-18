@@ -1,4 +1,6 @@
-import type { Session } from "./types";
+import type { Session, Sub } from "./types";
+
+export const SUBS_SHOWN = 6; // mini mascots under the bubble before a "+N" chip
 
 export type DetailView = {
   bubble: "request" | "step" | "reply"; // what the main area shows
@@ -17,3 +19,6 @@ export function detailView(s: Session): DetailView {
   if (s.state === "working" || !said) return { bubble: "step", context: null, text: s.subtitle, reply, voice };
   return { bubble: "reply", context: s.subtitle, text: said, reply, voice };
 }
+
+/** The subagent shown in the bubble, or null (none picked, or it is gone): the bubble then falls back to the session. */
+export const pickSub = (s: Session, id: string | null): Sub | null => (id && s.subs.find((g) => g.id === id)) || null;

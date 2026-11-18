@@ -232,5 +232,9 @@ git commit -m "feat(detail): companion staging, speech bubble, progress ring, su
 | --- | --- | --- | --- | --- |
 | Before (Task 1) | closed | 13.50 % | 11.40 % | 288 MB |
 | After (Task 2) | closed | 8.90 % | 5.40 % | 268 MB |
+| Before (Task 5, main at e073dc6) | closed | 14.60 % / 11.70 % | 12.40 % / 9.40 % | 291 MB |
+| After (Task 5) | closed | 14.20 % / 11.50 % | 12.10 % / 9.30 % | 290 MB |
 
 Task 2 missed the 4 % target (8.90 %): the sim always has working and waiting sessions, which keep full animation by design. Detail-open numbers: to be taken by hand (the script cannot open the detail). The `document.getAnimations()` check of Task 2 Step 7 was not run (no devtools in the automated run).
+
+Task 5: two piped runs per build (`yes '' | scripts/perf-sim 10`, so both blocks are detail closed), taken while other builds ran on the machine, hence higher than Task 2. Before and after match within noise: the staging adds nothing while the detail is closed. Detail-open numbers: to be taken by hand.

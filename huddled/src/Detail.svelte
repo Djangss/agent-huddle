@@ -3,11 +3,13 @@
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import Footer from "./Footer.svelte";
-  import { detailView } from "./detail";
+  import { detailView, pickSub, SUBS_SHOWN } from "./detail";
   import { md, plain } from "./md";
   import Icon from "./Icon.svelte";
   import Mic from "./Mic.svelte";
   import Mascot from "./Mascot.svelte";
+  import Ring from "./Ring.svelte";
+  import { hop, pop, quiet } from "./pop";
   import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
   import Reply from "./Reply.svelte";
@@ -18,12 +20,16 @@
   const v = $derived(detailView(s));
   // The last exchange's reply is in the main area only on the reply bubble.
   const history = $derived((v.bubble === "reply" ? s.exchanges.slice(0, -1) : s.exchanges).toReversed());
-  let openSub = $state<string | null>(null); // subagent row shown in full
+  let picked = $state<string | null>(null); // subagent mini shown in the bubble
+  let allSubs = $state(false);
+  const g = $derived(pickSub(s, picked));
+  const subs = $derived(allSubs ? s.subs : s.subs.slice(-SUBS_SHOWN));
   let historyOpen = $state(false);
-  let now = $state(Math.floor(Date.now() / 1000));
-  // Elapsed time ticks only while this view is open and a subagent runs; no timer otherwise.
+  let now = $state(0);
+  // The 1 s clock runs only while the bubble shows a running subagent's elapsed time.
   $effect(() => {
-    if (!s.subs.some((g) => !g.ended_at)) return;
+    if (!g || g.ended_at) return;
+    now = Math.floor(Date.now() / 1000);
     const t = setInterval(() => (now = Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);
   });
@@ -52,87 +58,106 @@
   const kind = (t: string) => (/\b(run|test|build|render|install|deploy|export|compile|lint|upload|start)/i.test(t) ? "command-line" : /\b(write|edit|add|fix|update|create|implement|change|rename|refactor|polish)/i.test(t) ? "pencil-square" : "document");
 </script>
 
-<div class="detail" data-need={need?.icon} in:fly={{ x: 24, duration: 150, easing: cubicOut }}>
+<div class="detail" data-need={need?.icon} in:fly={{ x: 24, duration: quiet() ? 0 : 150, easing: cubicOut }}>
   <div class="top">
-    <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} shy />
-    <div class="body">
-      <div class="name">{title}</div>
-    </div>
+    <!-- Capture phase: the mascot stops its own click (petting), and clicking it also brings its own words back. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <span class="hero" onclickcapture={() => (picked = null)}>
+      <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} shy size={96} />
+    </span>
+    <div class="name">{title}</div>
     <button class="jump" title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={() => invoke("jump", { id: s.id }).catch((e) => fail?.(e))}><Icon name="arrow-top-right-on-square" /></button>
   </div>
-  {#if flash}<div class="sub lime">{flash}</div>{/if}
-  {#if v.bubble === "request"}
-    {#if v.context}<div class="said md">{@html md(v.context)}</div>{/if}
-    <Perm {s} {answer} />
-    <Ask {s} {answer} />
-  {:else if v.bubble === "step"}
-    <div class="sub">{plain(v.text)}</div>
-    {#if s.total}<div class="prog"><span class="n">{s.done}/{s.total}</span> {s.progress_label}</div>{/if}
-  {:else}
-    {#if v.context}<div class="sub">{plain(v.context)}</div>{/if}
-    <div class="said md">{@html md(v.text)}</div>
-  {/if}
-  {#if v.reply}<Reply {s} fail={(e) => fail?.(e)} />{/if}
-  {#if v.voice}
-    <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
-      <Mic {s} fail={(e) => fail?.(e)} />
-      <button type="button" class="newbtn" title="Start a fresh session and talk" onclick={() => invoke("talk", { id: s.id, fresh: true }).catch((e) => fail?.(e))}>New</button>
-      <input bind:value={typed} placeholder="Type instead…" />
-      <button class="newbtn" disabled={!typed.trim()}>Send</button>
-    </form>
-  {/if}
-  <Footer {s} {fail} />
-  {#if s.subs.length}
-    <div class="subs">
-      {#each s.subs as g (g.id)}
-        <button class="sub-row" class:fin={!!g.ended_at} class:open={openSub === g.id} title={openSub === g.id ? "Collapse" : "Show all"} onclick={() => (openSub = openSub === g.id ? null : g.id)}>
-          <span class="line">
-            <Mascot id={g.id} state={g.ended_at ? "done" : "working"} size={20} />
-            <span class="badge">{g.kind}</span>
-            <span class="txt">{g.desc || g.kind}</span>
-          </span>
-          {#if openSub === g.id && g.result}
-            <span class="meta md">{@html md(g.result)}</span>
+  <div class="mid">
+    {#if flash}<div class="flash">{flash}</div>{/if}
+    <div class="bubble" class:ask={v.bubble === "request"} class:of-sub={!!g}>
+      <!-- Re-enters only when what is said changes kind (state or subagent), never on each new subtitle. -->
+      {#key g?.id ?? v.bubble}
+        <div class="speech" in:fly={{ y: 6, duration: quiet() ? 0 : 180, easing: cubicOut }}>
+          {#if g}
+            <div class="who-sub"><span class="badge">{g.kind}</span><b>{g.desc || g.kind}</b></div>
+            {#if !g.ended_at}
+              <div class="caption">running: {g.tool || "starting"} · {fmt(now - g.started_at)}</div>
+            {:else if g.result}
+              <div class="md">{@html md(g.result)}</div>
+            {:else}
+              <div class="caption">Done, no result.</div>
+            {/if}
+          {:else if v.bubble === "request"}
+            {#if v.context}<div class="md">{@html md(v.context)}</div>{/if}
+          {:else if v.bubble === "step"}
+            <div>{plain(v.text)}</div>
           {:else}
-            <span class="meta">{g.ended_at ? plain(g.result.split("\n").find((l) => l.trim()) ?? "") || "Done" : g.tool || "Starting"}</span>
+            {#if v.context}<div class="caption">{plain(v.context)}</div>{/if}
+            <div class="md">{@html md(v.text)}</div>
           {/if}
-        </button>
-      {/each}
-    </div>
-  {/if}
-  <details class="fold" bind:open={historyOpen}>
-    <summary>History</summary>
-    {#if historyOpen}
-      {#each history as x}
-        {@render msg("You", x.prompt, false)}
-        {#if x.reply}{@render msg("Claude", x.reply, true)}{/if}
-      {/each}
-      {#if s.todos.length}
-        <div class="label">Tasks ({s.done}/{s.total})</div>
-        <ul>
-          {#each s.todos as t}
-            <li class={t.status}>
-              <span class="st">{#if t.status === "completed"}<Icon name="check" size={11} />{/if}</span>
-              <span class="kind"><Icon name={kind(t.content)} size={14} /></span>
-              <span class="txt">{t.content}</span>
-            </li>
-          {/each}
-        </ul>
+        </div>
+      {/key}
+      {#if v.bubble === "request"}
+        <Perm {s} {answer} />
+        <Ask {s} {answer} />
       {/if}
-      <div class="summary">
-        <button class="sumbtn" disabled={busy} onclick={summarize}>
-          {#if busy}Summarizing…{:else}<Icon name="document-text" size={14} /> Summarize{/if}
-        </button>
-        {#if sumErr}<div class="err">{sumErr}</div>{/if}
-        {#if sum && !busy}
-          <div class="out">
-            <button class="copy" title="Copy" onclick={() => copy(sum)}><Icon name="clipboard-document" size={14} /></button>
-            <div class="md sumtext">{@html md(sum)}</div>
-          </div>
+    </div>
+    {#if v.reply}<Reply {s} fail={(e) => fail?.(e)} />{/if}
+    {#if v.voice}
+      <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
+        <Mic {s} fail={(e) => fail?.(e)} />
+        <button type="button" class="newbtn" title="Start a fresh session and talk" onclick={() => invoke("talk", { id: s.id, fresh: true }).catch((e) => fail?.(e))}>New</button>
+        <input bind:value={typed} placeholder="Type instead…" />
+        <button class="newbtn" disabled={!typed.trim()}>Send</button>
+      </form>
+    {/if}
+    {#if s.total || s.subs.length}
+      <div class="crew">
+        {#if s.total}
+          <Ring done={s.done} total={s.total} />
+          <span class="plabel">{s.progress_label}</span>
         {/if}
+        <span class="minis">
+          {#each subs as m (m.id)}
+            <button class="mini" class:on={picked === m.id} class:fin={!!m.ended_at} title="{m.kind}: {m.desc}" in:pop out:hop onclick={() => (picked = picked === m.id ? null : m.id)}>
+              <Mascot id={m.id} state={m.ended_at ? "done" : "working"} size={20} />
+            </button>
+          {/each}
+          {#if s.subs.length > subs.length}<button class="more" title="Show all subagents" onclick={() => (allSubs = true)}>+{s.subs.length - subs.length}</button>{/if}
+        </span>
       </div>
     {/if}
-  </details>
+    <details class="fold" bind:open={historyOpen}>
+      <summary>History</summary>
+      {#if historyOpen}
+        {#each history as x}
+          {@render msg("You", x.prompt, false)}
+          {#if x.reply}{@render msg("Claude", x.reply, true)}{/if}
+        {/each}
+        {#if s.todos.length}
+          <div class="label">Tasks ({s.done}/{s.total})</div>
+          <ul>
+            {#each s.todos as t}
+              <li class={t.status}>
+                <span class="st">{#if t.status === "completed"}<Icon name="check" size={11} />{/if}</span>
+                <span class="kind"><Icon name={kind(t.content)} size={14} /></span>
+                <span class="txt">{t.content}</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <div class="summary">
+          <button class="sumbtn" disabled={busy} onclick={summarize}>
+            {#if busy}Summarizing…{:else}<Icon name="document-text" size={14} /> Summarize{/if}
+          </button>
+          {#if sumErr}<div class="err">{sumErr}</div>{/if}
+          {#if sum && !busy}
+            <div class="out">
+              <button class="copy" title="Copy" onclick={() => copy(sum)}><Icon name="clipboard-document" size={14} /></button>
+              <div class="md sumtext">{@html md(sum)}</div>
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </details>
+  </div>
+  <Footer {s} {fail} />
 </div>
 
 {#snippet msg(who: string, text: string, rich: boolean)}
@@ -141,16 +166,35 @@
 {/snippet}
 
 <style>
-  .detail { padding: 0 12px 4px; display: flex; flex-direction: column; gap: 10px; }
-  .top { display: flex; gap: 10px; align-items: flex-start; }
-  .body { flex: 1; min-width: 0; }
-  .jump { flex: none; display: inline-flex; align-items: center; font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px; transition: color 150ms ease-out, background 150ms ease-out; }
+  /* Fixed top (mascot) and footer; only the middle scrolls, so the window never grows with content. */
+  .detail { padding: 0 12px 4px; display: flex; flex-direction: column; overflow: hidden; }
+  .top { flex: none; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 28px 10px; }
+  .hero { display: inline-flex; }
+  .jump { position: absolute; top: 2px; right: 0; display: inline-flex; align-items: center; font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px; transition: color 150ms ease-out, background 150ms ease-out; }
   .jump:hover { color: var(--text); background: #333; }
-  .name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sub, .prog { color: var(--muted); margin-top: 2px; }
-  .prog { margin-top: 8px; font-size: 12px; }
-  .sub.lime { color: var(--lime); }
-  .n { color: var(--lime); font-weight: 600; }
+  .name { max-width: 100%; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mid { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 6px; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+  .mid > * { flex: none; }
+  .flash { color: var(--lime); text-align: center; }
+  /* The speech bubble: its tail points up at the mascot. */
+  .bubble { position: relative; min-width: 0; background: var(--card); border-radius: 14px; padding: 8px 12px 10px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); }
+  .bubble::before { content: ""; position: absolute; top: -6px; left: 50%; width: 12px; height: 12px; background: inherit; border-radius: 2px; transform: translateX(-50%) rotate(45deg); }
+  .bubble.ask { background: color-mix(in srgb, var(--need, var(--lime)) 9%, var(--card)); }
+  .bubble.of-sub { background: #1f1f1f; outline: 1px dashed #3a3a3a; }
+  .speech { position: relative; max-height: 40vh; overflow-y: auto; overflow-wrap: anywhere; user-select: text; line-height: 1.45; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+  .speech:hover, .mid:hover { scrollbar-color: var(--lime) transparent; }
+  .caption { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .who-sub { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; min-width: 0; }
+  .badge { font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; }
+  .crew { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .plabel { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .minis { display: flex; align-items: center; gap: 4px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .mini { display: inline-flex; padding: 3px; border: 0; border-radius: 50%; background: none; cursor: pointer; transition: background 150ms ease-out, box-shadow 150ms ease-out; }
+  .mini:hover { background: #2e2e2e; }
+  .mini.on { background: #2e2e2e; box-shadow: 0 0 0 1.5px var(--lime); }
+  .mini.fin:not(.on) { opacity: 0.6; }
+  .more { font: inherit; font-size: 11px; color: var(--muted); background: #2e2e2e; border: 0; border-radius: 999px; padding: 2px 7px; cursor: pointer; }
+  .more:hover { color: var(--text); }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   li { display: flex; align-items: center; gap: 8px; }
   .st {
@@ -163,16 +207,7 @@
   .kind { color: var(--muted); width: 14px; text-align: center; flex: none; }
   .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .completed .txt { color: var(--muted); }
-  .subs { display: flex; flex-direction: column; gap: 6px; }
-  .sub-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; width: 100%; text-align: left; font: inherit; color: inherit; border: 0; cursor: pointer; background: #111; border-radius: 8px; padding: 6px 10px; }
-  .sub-row .line { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .badge { font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; }
-  .sub-row .txt { flex: 1; font-weight: 600; }
-  /* one line by default, so a long result never widens the detail; click the row for all of it */
-  .sub-row .meta { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sub-row.open .meta { white-space: normal; overflow-wrap: anywhere; user-select: text; }
-  .fin .txt { color: var(--muted); }
-  .talk, .fold { display: flex; flex-direction: column; gap: 4px; }
+  .fold { display: flex; flex-direction: column; gap: 4px; }
   .who { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; margin-top: 4px; }
   .who .copy { position: static; opacity: 0.6; }
   .said { user-select: text; white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
@@ -193,4 +228,7 @@
   .sumtext { line-height: 1.45; padding-right: 22px; }
   .copy { position: absolute; top: 6px; right: 6px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; }
   .copy:hover { color: var(--lime); }
+  @media (prefers-reduced-motion: reduce) {
+    .mini { transition: none; }
+  }
 </style>
