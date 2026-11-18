@@ -10,6 +10,9 @@ pub struct Theme {
     pub card: String,
     pub accent: String,
     pub muted: String,
+    pub working: String,
+    pub done: String,
+    pub idle: String,
 }
 
 /// Widget size preset. `Custom` uses an explicit width and height.
@@ -110,7 +113,7 @@ impl Default for Config {
             sound_attention: None,
             sound_done: None,
             game_mode: true,
-            theme: Theme { bg: "#1a1a1a".into(), card: "#242424".into(), accent: "#d4f53c".into(), muted: "#8a8a8a".into() },
+            theme: Theme { bg: "#1a1a1a".into(), card: "#242424".into(), accent: "#d4f53c".into(), muted: "#8a8a8a".into(), working: "#e8e8e8".into(), done: "#2dd4bf".into(), idle: "#7d7d7d".into() },
             permission_tools: vec![],
             dictate_command: None,
         }
@@ -183,6 +186,9 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
                 ("theme", "card") => color(v).map(|x| c.theme.card = x).is_some(),
                 ("theme", "accent") => color(v).map(|x| c.theme.accent = x).is_some(),
                 ("theme", "muted") => color(v).map(|x| c.theme.muted = x).is_some(),
+                ("theme", "working") => color(v).map(|x| c.theme.working = x).is_some(),
+                ("theme", "done") => color(v).map(|x| c.theme.done = x).is_some(),
+                ("theme", "idle") => color(v).map(|x| c.theme.idle = x).is_some(),
                 _ => false,
             }
         });
@@ -204,12 +210,13 @@ mod tests {
 
     #[test]
     fn full_file() {
-        let (c, w) = parse("# c\npermission_timeout_secs = 60\nquestion_timeout_secs = 5.5 # short\nsound = false\nsound_volume = 0.2\nsound_done = \"/a/b.oga\"\npermission_tools = [\"Bash\", \"Write\"]\n[theme]\nbg = \"#000\"\naccent = \"#ff00aa\"\n");
+        let (c, w) = parse("# c\npermission_timeout_secs = 60\nquestion_timeout_secs = 5.5 # short\nsound = false\nsound_volume = 0.2\nsound_done = \"/a/b.oga\"\npermission_tools = [\"Bash\", \"Write\"]\n[theme]\nbg = \"#000\"\naccent = \"#ff00aa\"\ndone = \"#0f0\"\n");
         assert!(w.is_empty(), "{w:?}");
         assert_eq!((c.permission_timeout_secs, c.question_timeout_secs, c.sound), (60.0, 5.5, false));
         assert_eq!(c.sound_volume, 0.2);
         assert_eq!((c.sound_done.as_deref(), c.permission_tools), (Some("/a/b.oga"), vec!["Bash".into(), "Write".into()]));
         assert_eq!((c.theme.bg.as_str(), c.theme.accent.as_str(), c.theme.card.as_str()), ("#000", "#ff00aa", "#242424"));
+        assert_eq!((c.theme.done.as_str(), c.theme.working.as_str()), ("#0f0", "#e8e8e8"));
     }
 
     #[test]
