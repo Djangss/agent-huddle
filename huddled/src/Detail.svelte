@@ -66,6 +66,7 @@
         <div class="bar"><div class="fill" style:width="{pct}%"></div></div>
       {/if}
     </div>
+    <button class="jump" title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={() => invoke("jump", { id: s.id }).catch((e) => fail?.(e))}><Icon name="arrow-top-right-on-square" /></button>
   </div>
   <Footer {s} {fail} />
   {#if s.voice}
@@ -154,6 +155,8 @@
   .detail { padding: 0 12px 4px; display: flex; flex-direction: column; gap: 10px; }
   .top { display: flex; gap: 10px; align-items: flex-start; }
   .body { flex: 1; min-width: 0; }
+  .jump { flex: none; display: inline-flex; align-items: center; font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px; transition: color 150ms ease-out, background 150ms ease-out; }
+  .jump:hover { color: var(--text); background: #333; }
   .name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub, .prog { color: var(--muted); margin-top: 2px; }
   .prog { margin-top: 8px; font-size: 12px; }

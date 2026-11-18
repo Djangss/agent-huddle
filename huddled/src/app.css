@@ -67,11 +67,16 @@ header button.on { color: var(--lime); }
 
 /* Size presets: window dims come from the daemon, density from data-size on the root (set by App). */
 .main { display: flex; flex: 1; min-height: 0; }
-.list.split { flex: none; width: 290px; }
+/* xl/xxl with a detail open: the list shrinks to a rail of mascots (name on hover) so the detail gets the width. */
+.list.split { flex: none; width: 56px; }
+.list.split :is(.card, .row) { justify-content: center; padding: 6px 0; }
+.list.split :is(.card, .row) > :not(.m) { display: none; }
+.list.split .zone-label { display: none; }
+.list.split .section { font-size: 0; justify-content: center; gap: 0; padding-inline: 0; }
+.list.split .section > :not(svg:first-child) { display: none; }
 .main > .detail { flex: 1; min-width: 0; border-left: 1px solid #2e2e2e; padding-top: 4px; }
-:root[data-size="large"] .chip, :root[data-size="xl"] .chip { overflow: visible; white-space: normal; }
-:root[data-size="xl"] body { font-size: 15px; }
-:root[data-size="xl"] .list.split .card .body { display: block; }
+:root[data-size="large"] .chip, :root:is([data-size="xl"], [data-size="xxl"]) .chip { overflow: visible; white-space: normal; }
+:root:is([data-size="xl"], [data-size="xxl"]) body { font-size: 15px; }
 :root[data-size="small"] .list { gap: 4px; }
 :root[data-size="small"] :is(.card, .row) { align-items: center; padding: 4px 8px; gap: 8px; }
 :root[data-size="small"] :is(.card, .row) > svg { width: 26px; height: 26px; }

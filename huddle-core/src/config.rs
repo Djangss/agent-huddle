@@ -20,11 +20,12 @@ pub enum Size {
     Medium,
     Large,
     Xl,
+    Xxl,
     Custom,
 }
 
 impl Size {
-    const PRESETS: [Size; 4] = [Size::Small, Size::Medium, Size::Large, Size::Xl];
+    const PRESETS: [Size; 5] = [Size::Small, Size::Medium, Size::Large, Size::Xl, Size::Xxl];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -32,6 +33,7 @@ impl Size {
             Size::Medium => "medium",
             Size::Large => "large",
             Size::Xl => "xl",
+            Size::Xxl => "xxl",
             Size::Custom => "custom",
         }
     }
@@ -40,21 +42,27 @@ impl Size {
         [Size::Custom].into_iter().chain(Self::PRESETS).find(|z| z.name() == s)
     }
 
-    /// Logical window size in px. `custom`: (width, height) for `Custom`; `screen_h`: logical height of the monitor (xl takes ~85 %).
+    /// Logical window size in px. `custom`: (width, height) for `Custom`; `screen_h`: logical height of the monitor (xl takes ~85 %, xxl ~90 %).
     pub fn dims(self, custom: (f64, f64), screen_h: f64) -> (f64, f64) {
         match self {
             Size::Small => (280.0, 420.0),
             Size::Medium => (340.0, 560.0),
             Size::Large => (440.0, 680.0),
             Size::Xl => (620.0, (screen_h * 0.85).round().max(560.0)),
+            Size::Xxl => (900.0, (screen_h * 0.9).round().max(600.0)),
             Size::Custom => custom,
         }
+    }
+
+    /// UI zoom of the preset, applied on top of the `scale` key: xxl also draws everything bigger, not just wider.
+    pub fn zoom(self) -> f64 {
+        if self == Size::Xxl { 1.25 } else { 1.0 }
     }
 
     /// Next preset up (`d` > 0) or down, stopping at the ends. `Custom` steps from medium.
     pub fn step(self, d: i32) -> Size {
         let i = Self::PRESETS.iter().position(|z| *z == self).unwrap_or(1) as i32;
-        Self::PRESETS[(i + d.signum()).clamp(0, 3) as usize]
+        Self::PRESETS[(i + d.signum()).clamp(0, Self::PRESETS.len() as i32 - 1) as usize]
     }
 }
 
@@ -272,8 +280,10 @@ mod tests {
         assert_eq!(Size::Medium.dims((0.0, 0.0), 1000.0), (340.0, 560.0));
         assert_eq!(Size::Xl.dims((0.0, 0.0), 1000.0), (620.0, 850.0));
         assert_eq!(Size::Xl.dims((0.0, 0.0), 400.0).1, 560.0);
+        assert_eq!(Size::Xxl.dims((0.0, 0.0), 1000.0), (900.0, 900.0));
+        assert_eq!((Size::Xxl.zoom(), Size::Xl.zoom()), (1.25, 1.0));
         assert_eq!(Size::Custom.dims((500.0, 300.0), 1000.0), (500.0, 300.0));
-        assert_eq!((Size::Medium.step(1), Size::Xl.step(1), Size::Small.step(-1), Size::Custom.step(-1)), (Size::Large, Size::Xl, Size::Small, Size::Small));
+        assert_eq!((Size::Medium.step(1), Size::Xl.step(1), Size::Xxl.step(1), Size::Small.step(-1), Size::Custom.step(-1)), (Size::Large, Size::Xxl, Size::Xxl, Size::Small, Size::Small));
         assert_eq!((Size::parse("xl"), Size::parse("custom"), Size::parse("x")), (Some(Size::Xl), Some(Size::Custom), None));
         assert_eq!(clamp_size((1.0, 9999.0)), (240.0, 3000.0));
     }

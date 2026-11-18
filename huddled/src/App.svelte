@@ -14,6 +14,7 @@
   import Icon from "./Icon.svelte";
   import type { Session, Usage } from "./types";
   import { ui } from "./ui.svelte";
+  import { canMic } from "./voice";
 
   let sessions = $state<Session[]>([]);
   let collapsed = $state(false);
@@ -49,7 +50,50 @@
   const needy = (x: Session) => (isNeed(x) ? 0 : 1);
   const openDigest = () => ((sel = null), (picking = false), (recent = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
   $effect(() => void (document.documentElement.dataset.size = ui.size));
-  const split = $derived(ui.size === "xl" && !!cur); // xl: detail beside the list
+  const split = $derived((ui.size === "xl" || ui.size === "xxl") && !!cur); // xl, xxl: detail beside the list
+  // Keyboard: `hi` is the card the arrows move over (shown as selected); the open detail, when any, is the target.
+  let hi = $state<string | null>(null);
+  const order = $derived([...needZone, ...restZone, ...(voiceOff ? [] : shownVoices)]);
+  // Risky allow and close need the key twice within 3 s, like the buttons.
+  let armed = "";
+  let armTimer: ReturnType<typeof setTimeout>;
+  function twice(tag: string, id: string, hint: string) {
+    if (armed === tag + id) return (clearTimeout(armTimer), (armed = ""), true);
+    armed = tag + id;
+    fail(hint); // toast: rows show no flash
+    clearTimeout(armTimer);
+    armTimer = setTimeout(() => (armed = ""), 3000);
+    return false;
+  }
+  function key(e: KeyboardEvent) {
+    if (e.key === "Escape") return void ((sel = null), (picking = false), (digestIds = null), (recent = false));
+    if (e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
+    const el = e.target as HTMLElement;
+    if (e.ctrlKey || e.altKey || e.metaKey || el.closest("input, textarea, select, [contenteditable]") || picking || digestIds || recent) return;
+    const ids = order.map((x) => x.id);
+    const at = ids.indexOf(sel ?? hi ?? "");
+    const move = (d: number) => {
+      const id = ids[Math.max(0, Math.min(ids.length - 1, at < 0 ? 0 : at + d))];
+      if (sel) sel = id; // a detail stays open and follows
+      hi = id;
+    };
+    const s = cur ?? order.find((x) => x.id === hi);
+    const k = e.key;
+    if (k === "ArrowDown" || k === "j") move(1);
+    else if (k === "ArrowUp" || k === "k") move(-1);
+    else if (k === "Enter" && hi && !sel) sel = hi;
+    else if (/^[1-9]$/.test(k) && ids[+k - 1]) sel = hi = ids[+k - 1];
+    else if (!s) return;
+    else if (k === "t") invoke("jump", { id: s.id }).catch(fail);
+    else if (k === "m" && canMic(ui.dictate, s)) invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail);
+    else if (k === "x") { if (twice("x", s.id, "Press x again to close")) invoke("close_session", { id: s.id }).catch(fail); }
+    else if ((k === "a" || k === "d") && s.pending && !s.pending.questions) {
+      const plan = s.pending.kind === "plan";
+      if (k === "d") answer(s.id, plan ? "keep" : "deny");
+      else if (s.pending.kind !== "risky" || twice("a", s.id, "Press a again to allow")) answer(s.id, "allow");
+    } else return;
+    e.preventDefault();
+  }
   let toast = $state("");
   function fail(e: unknown) {
     toast = String(e);
@@ -79,10 +123,7 @@
 
 <svelte:document onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window
-  onkeydown={(e) => {
-    if (e.key === "Escape") (sel = null), (picking = false), (digestIds = null), (recent = false);
-    else if (e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
-  }}
+  onkeydown={key}
 />
 
 <div class="panel">
@@ -120,11 +161,11 @@
     <div class="main">
     <div class="list" class:split>
       {#each needZone as s (s.id)}
-        <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} selected={sel === s.id} />
+        <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
       {/each}
       {#if needZone.length && restZone.length}<div class="zone-label">Others</div>{/if}
       {#each restZone as s (s.id)}
-        <Row {s} {fail} open={() => (sel = s.id)} selected={sel === s.id} />
+        <Row {s} {fail} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
       {/each}
       {#if !needZone.length && !restZone.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
       {#if voices.length}
@@ -135,9 +176,9 @@
         {#if !voiceOff}
           {#each shownVoices as s (s.id)}
             {#if isNeed(s)}
-              <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} selected={sel === s.id} />
+              <Card {s} {answer} {fail} flash={flash[s.id]} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
             {:else}
-              <Row {s} {fail} open={() => (sel = s.id)} selected={sel === s.id} />
+              <Row {s} {fail} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
             {/if}
           {/each}
         {/if}

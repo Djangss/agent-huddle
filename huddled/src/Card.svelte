@@ -10,7 +10,7 @@
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
   let { s, open, answer, flash, fail, selected = false }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string; selected?: boolean } = $props();
-  const wide = $derived(ui.size === "large" || ui.size === "xl");
+  const wide = $derived(ui.size === "large" || ui.size === "xl" || ui.size === "xxl");
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
   const tags = $derived(s.chips.filter((c) => c.family !== "info").slice(0, 3));
@@ -33,7 +33,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="card" class:attn={!!need} class:selected data-need={need?.icon} onclick={open}>
-  <Mascot id={s.id} state={s.state} need={need?.icon} />
+  <Mascot id={s.id} state={s.state} need={need?.icon} {title} />
   <div class="body">
     <div class="name">{title}</div>
     <Chips chips={tags} {fail} />
