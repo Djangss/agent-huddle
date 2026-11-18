@@ -2,7 +2,10 @@
 //! shortcut: parses only the TOML subset used here (`key = value` with string, bool, number, one-line string array,
 //! plus a `[theme]` table); a bad line is skipped with a warning. Swap for the `toml` crate if the format grows.
 use serde::Serialize;
-use std::{env, fs};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Theme {
@@ -227,6 +230,52 @@ pub fn set_value(text: &str, table: &str, key: &str, value: &str) -> String {
     lines.join("\n") + "\n"
 }
 
+/// The file text without `key` in `table` (`""` = top level); every other line is untouched.
+pub fn remove_value(text: &str, table: &str, key: &str) -> String {
+    let mut cur = String::new();
+    let kept: Vec<&str> = text
+        .lines()
+        .filter(|line| {
+            let code = line[..code_len(line)].trim();
+            if let Some(t) = code.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                cur = t.trim().into();
+                return true;
+            }
+            !(cur == table && code.split_once('=').is_some_and(|(k, _)| k.trim() == key))
+        })
+        .collect();
+    kept.join("\n") + "\n"
+}
+
+/// Where sounds may be chosen from: `sounds/` next to config.toml, and the freedesktop theme.
+pub fn sound_dirs() -> Vec<PathBuf> {
+    vec![Path::new(&path()).with_file_name("sounds"), PathBuf::from("/usr/share/sounds/freedesktop/stereo")]
+}
+
+/// `p` when it is an existing .oga/.ogg/.wav file inside one of `dirs` (symlinks resolved), else None.
+pub fn sound_in(dirs: &[PathBuf], p: &str) -> Option<PathBuf> {
+    let f = fs::canonicalize(p).ok()?;
+    let ext = f.extension()?.to_str()?.to_ascii_lowercase();
+    let inside = dirs.iter().filter_map(|d| fs::canonicalize(d).ok()).any(|d| f.starts_with(d));
+    (inside && f.is_file() && ["oga", "ogg", "wav"].contains(&ext.as_str())).then(|| PathBuf::from(p))
+}
+
+/// (name without extension, path) of every valid sound in `dirs`, sorted by name.
+pub fn list_sounds(dirs: &[PathBuf]) -> Vec<(String, String)> {
+    let mut v: Vec<_> = dirs
+        .iter()
+        .filter_map(|d| fs::read_dir(d).ok())
+        .flatten()
+        .filter_map(|e| {
+            let p = e.ok()?.path();
+            let f = sound_in(dirs, p.to_str()?)?;
+            Some((f.file_stem()?.to_string_lossy().into_owned(), f.to_string_lossy().into_owned()))
+        })
+        .collect();
+    v.sort();
+    v
+}
+
 /// A settings-panel edit, validated and clamped like the parser: (table, key, TOML value). None: unknown key or bad value.
 pub fn setting(key: &str, v: &str) -> Option<(&'static str, &'static str, String)> {
     let k = ["size", "scale", "sound", "sound_volume", "permission_timeout_secs", "question_timeout_secs", "auto_summary", "game_mode", "accent", "width", "height"].into_iter().find(|k| *k == key)?;
@@ -308,6 +357,34 @@ mod tests {
         assert_eq!(set_value(FILE, "theme", "accent", "\"#f0f\""), format!("{FILE}accent = \"#f0f\"\n"));
         assert_eq!(set_value("# c\n\n[theme]\nbg = \"#000\"\n", "", "sound", "false"), "# c\nsound = false\n\n[theme]\nbg = \"#000\"\n");
         assert_eq!(set_value("", "", "sound", "false"), "sound = false\n");
+    }
+
+    #[test]
+    fn remove_keeps_other_lines() {
+        let t = "# c\nsound_done = \"/a.oga\" # x\nsound = true\n\n[theme]\nsound_done = \"keep\"\n";
+        assert_eq!(remove_value(t, "", "sound_done"), "# c\nsound = true\n\n[theme]\nsound_done = \"keep\"\n");
+        assert_eq!(remove_value("sound = true\n", "", "sound_done"), "sound = true\n");
+    }
+
+    #[test]
+    fn sounds_listed_and_validated() {
+        let root = env::temp_dir().join(format!("huddle-sounds-{}", std::process::id()));
+        let (dir, other) = (root.join("sounds"), root.join("other"));
+        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        for f in ["b.oga", "a.WAV", "c.mp3"] {
+            fs::write(dir.join(f), "x").unwrap();
+        }
+        fs::write(other.join("evil.oga"), "x").unwrap();
+        fs::create_dir(dir.join("d.oga")).unwrap();
+        std::os::unix::fs::symlink(other.join("evil.oga"), dir.join("link.oga")).unwrap();
+        let dirs = vec![dir.clone(), root.join("missing")];
+        let ok = |p: PathBuf| sound_in(&dirs, p.to_str().unwrap()).is_some();
+        assert_eq!(list_sounds(&dirs).iter().map(|s| s.0.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        assert!(ok(dir.join("b.oga")) && ok(dir.join("a.WAV")));
+        assert!(!ok(dir.join("c.mp3")) && !ok(dir.join("nope.oga")) && !ok(dir.join("d.oga")));
+        assert!(!ok(other.join("evil.oga")) && !ok(dir.join("link.oga")) && !ok(dir.join("../other/evil.oga")));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

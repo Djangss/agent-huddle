@@ -3,7 +3,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
-  type S = { size: string; width: number; height: number; scale: number; sound: boolean; sound_volume: number; permission_timeout_secs: number; question_timeout_secs: number; auto_summary: boolean; game_mode: boolean; accent: string };
+  type S = { size: string; width: number; height: number; scale: number; sound: boolean; sound_volume: number; permission_timeout_secs: number; question_timeout_secs: number; auto_summary: boolean; game_mode: boolean; accent: string; sound_attention: string | null; sound_done: string | null };
   let { fail }: { fail: (e: unknown) => void } = $props();
   let s = $state<S | null>(null);
   // The daemon re-sends the whole config after every write, so the tray, Ctrl+= and edge drags show up here too.
@@ -13,6 +13,13 @@
     return () => void un.then((f) => f());
   });
   const set = (key: string, value: unknown) => invoke("set_setting", { key, value: String(value) }).catch(fail);
+  let sounds = $state<[string, string][]>([]);
+  let open = $state<"" | "attention" | "done">("");
+  const pick = (which: "attention" | "done", path: string | null) => { open = ""; invoke("set_sound", { attention: which === "attention", path }).catch(fail); };
+  const toggleList = (which: "attention" | "done") => {
+    open = open === which ? "" : which;
+    if (open) invoke<[string, string][]>("list_sounds").then((v) => (sounds = v)).catch(fail);
+  };
   const sizes = ["compact", "wide", "big", "huge", "custom"];
 </script>
 
@@ -32,6 +39,8 @@
     {@render slider("Scale", "scale", s.scale, 0.75, 1.5, 0.05, `${Math.round(s.scale * 100)} %`)}
     {@render toggle("Sound", "sound", s.sound)}
     {@render slider("Volume", "sound_volume", s.sound_volume, 0, 1, 0.05, `${Math.round(s.sound_volume * 100)} %`)}
+    {@render soundRow("Attention sound", "attention", s.sound_attention)}
+    {@render soundRow("Done sound", "done", s.sound_done)}
     {@render secs("Permission wait", "permission_timeout_secs", s.permission_timeout_secs)}
     {@render secs("Question wait", "question_timeout_secs", s.question_timeout_secs)}
     {@render toggle("Auto summary", "auto_summary", s.auto_summary)}
@@ -46,6 +55,25 @@
     <span class="head"><span class="name">{name}</span><span class="val">{shown}</span></span>
     <input type="range" {min} {max} {step} value={v} style:--p="{((v - min) / (max - min)) * 100}%" onchange={(e) => set(key, e.currentTarget.value)} />
   </label>
+{/snippet}
+
+{#snippet soundRow(name: string, which: "attention" | "done", cur: string | null)}
+  <div class="item">
+    <span class="head"><span class="name">{name}</span>
+      <button class="pick" onclick={() => toggleList(which)}>{cur ? (sounds.find((x) => x[1] === cur)?.[0] ?? cur.split("/").pop()?.replace(/\.[^.]+$/, "")) : "Default (thock)"} <Icon name="chevron-down" size={12} /></button>
+    </span>
+    {#if open === which}
+      <ul class="sounds">
+        <li class:on={!cur}><button class="opt" onclick={() => pick(which, null)}>Default (thock)</button></li>
+        {#each sounds as [n, p]}
+          <li class:on={p === cur}>
+            <button class="opt" onclick={() => pick(which, p)}>{n}</button>
+            <button class="play" aria-label="Play {n}" onclick={() => invoke("preview_sound", { path: p }).catch(fail)}><Icon name="play" size={12} /></button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
 {/snippet}
 
 {#snippet secs(name: string, key: string, v: number)}
@@ -72,6 +100,14 @@
   .dims input, .num input { width: 64px; background: var(--card); color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; appearance: textfield; }
   .dims input::-webkit-inner-spin-button, .num input::-webkit-inner-spin-button { appearance: none; }
   .num { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+  .pick { display: inline-flex; align-items: center; gap: 4px; max-width: 60%; background: var(--card); color: var(--text); border: 0; border-radius: 999px; padding: 3px 8px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pick:hover, .play:hover { filter: brightness(1.25); }
+  .sounds { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 2px; }
+  .sounds li { display: flex; align-items: center; border-radius: 6px; }
+  .sounds li.on { background: var(--card); color: var(--lime); }
+  .opt { flex: 1; text-align: left; background: none; color: inherit; border: 0; padding: 4px 6px; font: inherit; font-size: 12px; cursor: pointer; }
+  .opt:hover { color: var(--lime); }
+  .play { background: none; color: var(--muted); border: 0; padding: 4px 6px; cursor: pointer; }
   /* range: thin track filled up to the value, round thumb */
   input[type="range"] { appearance: none; width: 100%; height: 16px; margin: 0; background: none; cursor: pointer; }
   input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--lime) var(--p), #333 var(--p)); }

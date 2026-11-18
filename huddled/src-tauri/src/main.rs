@@ -80,7 +80,8 @@ fn set_cfg(app: &AppHandle, edits: &[(&str, &str, String)]) -> Result<(), String
     let _g = LOCK.lock().unwrap();
     let mut text = fs::read_to_string(config::path()).unwrap_or_default();
     for (t, k, v) in edits {
-        text = config::set_value(&text, t, k, v);
+        // an empty value removes the key
+        text = if v.is_empty() { config::remove_value(&text, t, k) } else { config::set_value(&text, t, k, v) };
     }
     write_config(&text).map_err(|e| format!("config.toml: {e}"))?;
     let (c, warnings) = config::load();
@@ -95,7 +96,7 @@ fn set_cfg(app: &AppHandle, edits: &[(&str, &str, String)]) -> Result<(), String
 }
 
 fn settings(c: &Config) -> serde_json::Value {
-    serde_json::json!({ "size": c.size.name(), "scale": c.scale, "sound": c.sound, "sound_volume": (c.sound_volume as f64 * 100.0).round() / 100.0, "width": c.width, "height": c.height, "permission_timeout_secs": c.permission_timeout_secs, "question_timeout_secs": c.question_timeout_secs, "auto_summary": c.auto_summary, "game_mode": c.game_mode, "accent": c.theme.accent })
+    serde_json::json!({ "size": c.size.name(), "scale": c.scale, "sound": c.sound, "sound_volume": (c.sound_volume as f64 * 100.0).round() / 100.0, "width": c.width, "height": c.height, "permission_timeout_secs": c.permission_timeout_secs, "question_timeout_secs": c.question_timeout_secs, "auto_summary": c.auto_summary, "game_mode": c.game_mode, "accent": c.theme.accent, "sound_attention": c.sound_attention, "sound_done": c.sound_done })
 }
 
 #[tauri::command]
@@ -112,6 +113,29 @@ fn set_setting(app: AppHandle, key: String, value: String) -> Result<(), String>
         let c = conf(&app);
         show_size(&app, c.size, clamp_size((c.width, c.height)));
     }
+    Ok(())
+}
+
+/// The sounds the panel offers: (name, path).
+#[tauri::command]
+fn list_sounds() -> Vec<(String, String)> {
+    config::list_sounds(&config::sound_dirs())
+}
+
+/// Choose the attention or done sound; no path = default (key removed). The path must be one `list_sounds` offers.
+#[tauri::command]
+fn set_sound(app: AppHandle, attention: bool, path: Option<String>) -> Result<(), String> {
+    let v = match path {
+        Some(p) => format!("{:?}", config::sound_in(&config::sound_dirs(), &p).ok_or("not an allowed sound")?.to_string_lossy()),
+        None => String::new(),
+    };
+    set_cfg(&app, &[("", if attention { "sound_attention" } else { "sound_done" }, v)])
+}
+
+/// Preview an allowed sound at the configured volume (plays even when sound is off: the user asked for it).
+#[tauri::command]
+fn preview_sound(app: AppHandle, path: String) -> Result<(), String> {
+    play_file(&config::sound_in(&config::sound_dirs(), &path).ok_or("not an allowed sound")?.to_string_lossy(), conf(&app).sound_volume);
     Ok(())
 }
 
@@ -300,14 +324,18 @@ fn play(app: &AppHandle, attention: bool) {
         true => thock.to_string_lossy().into(),
         false => format!("/usr/share/sounds/freedesktop/stereo/{}.oga", if attention { "message-new-instant" } else { "complete" }),
     });
+    play_file(&f, cfg.sound_volume);
+}
+
+fn play_file(f: &str, volume: f32) {
     for player in ["pw-play", "paplay", "canberra-gtk-play"] {
         let mut c = Command::new(player);
         match player {
-            "pw-play" => { c.arg(format!("--volume={}", cfg.sound_volume)); }
-            "paplay" => { c.arg(format!("--volume={}", (cfg.sound_volume * 65536.0) as u32)); }
+            "pw-play" => { c.arg(format!("--volume={}", volume)); }
+            "paplay" => { c.arg(format!("--volume={}", (volume * 65536.0) as u32)); }
             _ => { c.arg("-f"); }
         }
-        if let Ok(mut child) = c.arg(&f).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        if let Ok(mut child) = c.arg(f).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
             thread::spawn(move || drop(child.wait())); // reap: no <defunct> children
             return;
         }
@@ -836,7 +864,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
