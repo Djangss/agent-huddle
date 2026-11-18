@@ -704,3 +704,25 @@ fn statusline_window_size_drives_the_fallback_percentage() {
     set_usage(&mut v, &id, "claude-opus-4-7", 150_000); // no "1m" in the id, under 200k: window still 1M
     assert_eq!(v[0].ctx_pct, Some(15));
 }
+
+#[test]
+fn recent_is_newest_first_deduped_and_capped() {
+    let mut l = vec![];
+    for i in 0..RECENT_KEEP + 5 {
+        push_recent(&mut l, Session::new(&format!("s{i}"), 0), 100 + i as u64);
+    }
+    assert_eq!(l.len(), RECENT_KEEP);
+    assert_eq!((l[0].id.clone(), l[0].ended_at), (format!("s{}", RECENT_KEEP + 4), Some(100 + RECENT_KEEP as u64 + 4)));
+    // ended again (resumed, then closed): moves to the front, no duplicate
+    push_recent(&mut l, Session::new("s10", 0), 999);
+    assert_eq!((l.len(), l[0].id.as_str(), l.iter().filter(|x| x.id == "s10").count()), (RECENT_KEEP, "s10", 1));
+    assert!(!l.iter().any(|x| x.id == "s0"));
+}
+
+#[test]
+fn recent_roundtrips_through_json() {
+    let mut l = vec![];
+    push_recent(&mut l, Session::new("abc", 5), 50);
+    let back: Vec<Session> = serde_json::from_slice(&serde_json::to_vec(&l).unwrap()).unwrap();
+    assert_eq!((back[0].id.as_str(), back[0].ended_at), ("abc", Some(50)));
+}

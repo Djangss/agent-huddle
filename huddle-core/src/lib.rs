@@ -832,6 +832,28 @@ pub fn prune(sessions: &mut Vec<Session>, now: u64) {
     });
 }
 
+/// Keep at most this many ended sessions for the Recent list.
+pub const RECENT_KEEP: usize = 20;
+
+/// Newest first, one entry per id, capped at `RECENT_KEEP`.
+pub fn push_recent(list: &mut Vec<Session>, mut x: Session, now: u64) {
+    x.ended_at = Some(now);
+    list.retain(|r| r.id != x.id);
+    list.insert(0, x);
+    list.truncate(RECENT_KEEP);
+}
+
+/// Write a state-dir file atomically (tmp + rename), creating the directory. Errors are ignored: state is best effort.
+pub fn write_atomic(p: &std::path::Path, bytes: &[u8]) {
+    if let Some(d) = p.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let tmp = p.with_extension("tmp");
+    if std::fs::write(&tmp, bytes).is_ok() {
+        let _ = std::fs::rename(tmp, p);
+    }
+}
+
 /// Closed from the widget (SessionEnd may never arrive): drop it at once.
 pub fn end_session(sessions: &mut Vec<Session>, id: &str) {
     sessions.retain(|x| x.id != id);

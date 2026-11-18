@@ -86,6 +86,8 @@ pub struct Config {
     pub permission_tools: Vec<String>,
     /// argv of the dictation toggle (`["whisrs", "toggle"]` when unset and whisrs exists); `[]` disables the mic button.
     pub dictate_command: Option<Vec<String>>,
+    /// Summarize on every Stop (one haiku run per turn end) and show its "current state" bullet as the Done subtitle. Off by default.
+    pub auto_summary: bool,
 }
 
 impl Config {
@@ -113,6 +115,7 @@ impl Default for Config {
             theme: Theme { bg: "#1a1a1a".into(), card: "#242424".into(), accent: "#d4f53c".into(), muted: "#8a8a8a".into() },
             permission_tools: vec![],
             dictate_command: None,
+            auto_summary: false,
         }
     }
 }
@@ -173,6 +176,7 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
                 ("", "height") => v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|x| c.height = x.clamp(MIN_SIZE.1, MAX_SIZE.1)).is_some(),
                 ("", "scale") => v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|x| c.scale = x.clamp(0.75, 1.5)).is_some(),
                 ("", "sound") => v.parse().map(|x| c.sound = x).is_ok(),
+                ("", "auto_summary") => v.parse().map(|x| c.auto_summary = x).is_ok(),
                 ("", "game_mode") => v.parse().map(|x| c.game_mode = x).is_ok(),
                 ("", "sound_volume") => v.parse::<f32>().map(|x| c.sound_volume = x.clamp(0.0, 1.0)).is_ok(),
                 ("", "sound_attention") => str_val(v).map(|x| c.sound_attention = Some(x)).is_some(),
@@ -210,6 +214,13 @@ mod tests {
         assert_eq!(c.sound_volume, 0.2);
         assert_eq!((c.sound_done.as_deref(), c.permission_tools), (Some("/a/b.oga"), vec!["Bash".into(), "Write".into()]));
         assert_eq!((c.theme.bg.as_str(), c.theme.accent.as_str(), c.theme.card.as_str()), ("#000", "#ff00aa", "#242424"));
+    }
+
+    #[test]
+    fn auto_summary_key() {
+        assert!(!parse("").0.auto_summary);
+        assert_eq!(parse("auto_summary = true\n"), (Config { auto_summary: true, ..Config::default() }, vec![]));
+        assert_eq!(parse("auto_summary = \"yes\"\n").1.len(), 1);
     }
 
     #[test]
