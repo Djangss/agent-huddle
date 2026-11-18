@@ -13,16 +13,17 @@
   import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
   import Reply from "./Reply.svelte";
-  import type { Session } from "./types";
+  import type { Session, State } from "./types";
   let { s, answer, flash, fail }: { s: Session; answer: (id: string, choice: string) => void; flash?: string; fail?: (e: unknown) => void } = $props();
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
   const v = $derived(detailView(s));
   // The last exchange's reply is in the main area only on the reply bubble.
   const history = $derived((v.bubble === "reply" ? s.exchanges.slice(0, -1) : s.exchanges).toReversed());
-  let picked = $state<string | null>(null); // subagent mini shown in the bubble
+  // Subagent mini shown in the bubble; it lapses when the session changes state or another session is shown.
+  let picked = $state<{ id: string; sid: string; st: State } | null>(null);
   let allSubs = $state(false);
-  const g = $derived(pickSub(s, picked));
+  const g = $derived(picked && picked.sid === s.id && picked.st === s.state ? pickSub(s, picked.id) : null);
   const subs = $derived(allSubs ? s.subs : s.subs.slice(-SUBS_SHOWN));
   let historyOpen = $state(false);
   let now = $state(0);
@@ -115,7 +116,7 @@
         {/if}
         <span class="minis">
           {#each subs as m (m.id)}
-            <button class="mini" class:on={picked === m.id} class:fin={!!m.ended_at} title="{m.kind}: {m.desc}" in:pop out:hop onclick={() => (picked = picked === m.id ? null : m.id)}>
+            <button class="mini" class:on={g?.id === m.id} class:fin={!!m.ended_at} title="{m.kind}: {m.desc}" in:pop out:hop onclick={() => (picked = g?.id === m.id ? null : { id: m.id, sid: s.id, st: s.state })}>
               <Mascot id={m.id} state={m.ended_at ? "done" : "working"} size={20} />
             </button>
           {/each}
