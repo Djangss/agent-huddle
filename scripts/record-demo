@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Re-creates docs/demo.mp4 (when raea is installed), docs/demo.gif and docs/screenshots/*.png: a dev huddled (temp XDG dirs, HUDDLE_DEMO=1, sound off)
-# is fed by `huddle-sim --demo` and filmed with gpu-screen-recorder (KDE Plasma / Wayland).
+# Re-creates docs/demo.mp4 (when raea is installed), docs/demo.gif and docs/screenshots/*.png: a dev huddled (temp XDG dirs, HUDDLE_DEMO=1,
+# size wide at scale 1.5 so the capture is native pixels, bundled thock sound on) is fed by `huddle-sim --demo` and filmed with
+# gpu-screen-recorder (KDE Plasma / Wayland), with the audio of the widget's own sound player only.
 # usage: scripts/record-demo [--dry-run]     (--dry-run prints the commands and runs nothing)
-# Needs: make build, gpu-screen-recorder, ffmpeg, qdbus6, journalctl. Do not run it while gaming.
+# Needs: make build, gpu-screen-recorder, pw-play (PipeWire), ffmpeg, qdbus6, journalctl. Do not run it while gaming.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DRY=0; [[ ${1:-} == --dry-run ]] && DRY=1
-TRIM=${DEMO_TRIM:-2.2}   # seconds of recorder warm-up cut from the start (recorder sleep 2 + start-up)
-LEN=${DEMO_LEN:-27.5}   # GIF length in seconds (the sim storyboard length)
-# still name:seconds after the sim starts (see TIMELINE in huddle-sim.rs and the click timings in huddled/src/demo.ts)
-STILLS=(list:2.5 permission:4.3 question:7.6 detail:16.8 voice:20.2)
-CROP="crop=iw-16:ih-16:8:8"   # the panel has an 8px transparent margin (shadow): film only the panel
+TRIM=${DEMO_TRIM:-2.2}   # seconds of recorder warm-up cut from the start (recorder sleep 2 + start-up); same as TRIM in docs/video/demo.tsx
+SKIP=0.8   # sim time the video and GIF start at (before it the Recent entry is set up); same as SKIP in docs/video/demo.tsx
+IN=2.4   # video time the capture starts at, after the title; same as IN in docs/video/demo.tsx
+LEN=${DEMO_LEN:-56.2}   # seconds of capture used, SKIP to the end of the storyboard (PLAY in docs/video/demo.tsx)
+GEOM_WANT=620x918   # wide preset on a 1080p monitor; docs/video/demo.tsx lays the frame out for this size
+# still name:seconds after the sim starts (see STORY in huddle-sim.rs and the click steps in huddled/src/demo.ts)
+STILLS=(list:4.5 permission:6.5 question:17.0 detail:27.0 subagent:32.5 digest:39.5 settings:52.5)
+CROP="crop=iw-24:ih-24:12:12"   # the panel sits in an 8 CSS px margin, 12 px at scale 1.5: keep only the panel
 x() { if ((DRY)); then echo "+ $*"; else "$@"; fi; }
 
 # Run a one-shot KWin script and print the line it logged (KWin scripts cannot return values: read the journal back).
@@ -43,16 +47,23 @@ T=$(mktemp -d)
 HUDDLED=; REC=
 cleanup() { [[ -n $HUDDLED ]] && kill "$HUDDLED" 2>/dev/null || true; [[ -n $REC ]] && kill -INT "$REC" 2>/dev/null || true; rm -rf "$T"; }
 trap cleanup EXIT
-mkdir -p "$T"/{run,state,config/agent-huddle,data/whisrs,bin,out} docs/screenshots
+mkdir -p "$T"/{run,state,config/agent-huddle,data,bin,out} docs/screenshots
 chmod 700 "$T/run"
 ln -s "${XDG_RUNTIME_DIR:-/run/user/$UID}/${WAYLAND_DISPLAY:-wayland-0}" "$T/run/"   # the dev widget still needs the compositor
-printf 'sound = false\ngame_mode = false\n' > "$T/config/agent-huddle/config.toml"
-echo '{"agents":{"scout":{"session_id":"sim-3","bg_id":"demo0001"}}}' > "$T/data/whisrs/agents.json"
-printf '#!/bin/sh\nexit 0\n' > "$T/bin/notify-send"; chmod +x "$T/bin/notify-send"   # no real desktop popups
+ln -s "${XDG_RUNTIME_DIR:-/run/user/$UID}/pipewire-0" "$T/run/"   # and PipeWire, for its sounds
+printf 'size = "wide"\nscale = 1.5\nsound = true\nsound_volume = 0.6\ngame_mode = false\n' > "$T/config/agent-huddle/config.toml"
+mkdir -p "$T/data/agent-huddle/sounds"; cp desktop/sounds/thock.oga "$T/data/agent-huddle/sounds/"
+# Stubs: no real desktop popups, and Reply / jump never reach the user's real tmux server.
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/notify-send"; cp "$T/bin/notify-send" "$T/bin/tmux"
+# The widget's player under its own name, so the recorder takes its sounds and nothing else (not a live huddled's).
+PW=$(command -v pw-play || true)
+[[ -n $PW ]] || echo "record-demo: no pw-play: the capture will be silent" >&2
+printf '#!/bin/sh\nexec %s -P "{ application.name = huddle-demo }" "$@"\n' "${PW:-false}" > "$T/bin/pw-play"
+chmod +x "$T/bin/"*
 
 echo "== dev huddled"
 ENVV=(XDG_RUNTIME_DIR="$T/run" XDG_STATE_HOME="$T/state" XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/data" HUDDLE_DEMO=1 PATH="$T/bin:$PATH")
-if ((DRY)); then echo "+ env ${ENVV[*]} target/release/huddled &"; GEOM="340x560+0+0"; else
+if ((DRY)); then echo "+ env ${ENVV[*]} target/release/huddled &"; GEOM="$GEOM_WANT+0+0"; else
   env "${ENVV[@]}" target/release/huddled & HUDDLED=$!
   GEOM=
   for _ in $(seq 100); do
@@ -62,10 +73,12 @@ if ((DRY)); then echo "+ env ${ENVV[*]} target/release/huddled &"; GEOM="340x560
   [[ -n $GEOM ]] || { echo "record-demo: the dev widget never showed a window" >&2; exit 1; }
 fi
 echo "== window $GEOM"
+[[ ${GEOM%%+*} == "$GEOM_WANT" ]] || { echo "record-demo: window is ${GEOM%%+*}, docs/video/demo.tsx expects $GEOM_WANT (wide on a 1080p monitor): open it there or fix W/H" >&2; exit 1; }
 
 echo "== record"
-if ((DRY)); then echo "+ gpu-screen-recorder -w region -region $GEOM -f 30 -q high -cursor no -c mp4 -o $T/out/demo.mp4 &"; else
-  gpu-screen-recorder -w region -region "$GEOM" -f 30 -q high -cursor no -c mp4 -o "$T/out/demo.mp4" & REC=$!
+GSR=(gpu-screen-recorder -w region -region "$GEOM" -f 30 -q very_high -cursor no -a app:huddle-demo -c mp4 -o "$T/out/demo.mp4")
+if ((DRY)); then echo "+ ${GSR[*]} &"; else
+  "${GSR[@]}" & REC=$!
   sleep 2
 fi
 x env HUDDLE_SIM_SOCKET="$T/run/huddle.sock" target/release/huddle-sim --demo
@@ -74,12 +87,13 @@ if ((!DRY)); then sleep 1; kill -INT "$REC"; wait "$REC" || true; REC=; fi
 x mkdir -p docs/video/media; x cp "$T/out/demo.mp4" docs/video/media/capture.mp4
 
 gif() { # fps width
-  x ffmpeg -y -v error -ss "$TRIM" -t "$LEN" -i "$T/out/demo.mp4" -vf "$CROP,fps=$1,scale=$2:-1:flags=lanczos,palettegen" "$T/out/pal.png"
-  x ffmpeg -y -v error -ss "$TRIM" -t "$LEN" -i "$T/out/demo.mp4" -i "$T/out/pal.png" -lavfi "$CROP,fps=$1,scale=$2:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer" -loop 0 docs/demo.gif
+  x ffmpeg -y -v error -ss "$START" -t "$LEN" -i "$T/out/demo.mp4" -vf "$CROP,fps=$1,scale=$2:-1:flags=lanczos,palettegen" "$T/out/pal.png"
+  x ffmpeg -y -v error -ss "$START" -t "$LEN" -i "$T/out/demo.mp4" -i "$T/out/pal.png" -lavfi "$CROP,fps=$1,scale=$2:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer" -loop 0 docs/demo.gif
 }
+START=$(awk "BEGIN{print $TRIM + $SKIP}")
 echo "== gif"
-gif 15 400
-if ((!DRY)) && (( $(stat -c %s docs/demo.gif) > 5000000 )); then echo "gif over 5 MB, retrying smaller"; gif 12 340; fi
+gif 12 360
+if ((!DRY)) && (( $(stat -c %s docs/demo.gif) > 5000000 )); then echo "gif over 5 MB, retrying smaller"; gif 10 300; fi
 if ((!DRY)) && (( $(stat -c %s docs/demo.gif) > 5000000 )); then echo "record-demo: docs/demo.gif still over 5 MB" >&2; exit 1; fi
 
 echo "== stills"
@@ -92,6 +106,10 @@ if command -v raea >/dev/null; then
   x mkdir -p docs/video/out
   x raea render docs/video/demo.tsx -o docs/video/out/demo.mp4 --quality master --manifest docs/video/out/render.json
   x raea check docs/video/out/demo.mp4 --manifest docs/video/out/render.json --shape 16:9 -o docs/video/out/demo.check.json
-  x ffmpeg -y -v error -i docs/video/out/demo.mp4 -c:v libx264 -preset slow -crf 23 -maxrate 2600k -bufsize 5200k -pix_fmt yuv420p -an -movflags +faststart docs/demo.mp4
+  # The widget's sounds come straight from the capture: sim time 0 plays at IN - SKIP in the video.
+  x ffmpeg -y -v error -i docs/video/out/demo.mp4 -ss "$TRIM" -i docs/video/media/capture.mp4 \
+    -filter_complex "[1:a]atrim=end=$(awk "BEGIN{print $SKIP + $LEN}"),adelay=$(awk "BEGIN{printf \"%d\", ($IN - $SKIP) * 1000 + 0.5}"):all=1,apad[a]" -map 0:v -map "[a]" -shortest \
+    -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart docs/demo.mp4
+  ((DRY)) || (( $(stat -c %s docs/demo.mp4) < 10000000 )) || { echo "record-demo: docs/demo.mp4 is over 10 MB (GitHub limit)" >&2; exit 1; }
 else echo "raea not found: skipping docs/demo.mp4 (https://raea.io)"; fi
 ((DRY)) || ls -l docs/demo.mp4 docs/demo.gif docs/screenshots

@@ -1,26 +1,33 @@
-// Agent Huddle demo video: the widget capture from scripts/record-demo, enlarged, with one caption per beat.
-// Render: raea render docs/video/demo.tsx -o docs/demo.mp4 --quality master
+// Agent Huddle demo video: the widget capture from scripts/record-demo at its native pixels, with one caption per beat
+// (docs/video/scenario.md). Render: raea render docs/video/demo.tsx -o docs/video/out/demo.mp4 --quality master
+// The sound is the capture's own (the widget's thock), muxed by scripts/record-demo after the render.
 import { AbsoluteFill, Composition, Sequence, Video, interpolate, registerRoot, useCurrentFrame } from "raea";
 import capture from "./media/capture.mp4";
 
 const FPS = 30;
 const LIME = "#d4f53c";
 const BG = "#141414";
-const TRIM = 2.2; // seconds of recorder warm-up in the capture (same as record-demo's DEMO_TRIM)
-const IN = 2.4; // the widget appears once the title has been read (7 words, ~2.1 s)
-const PLAY = 27.5; // capture length used (record-demo's DEMO_LEN)
+const TRIM = 2.2; // seconds of recorder warm-up in the capture (record-demo's DEMO_TRIM)
+const SKIP = 0.8; // sim time the video starts at: before it, the Recent entry is set up (record-demo's SKIP)
+const IN = 2.4; // video time the widget appears, once the title has been read (record-demo's IN)
+const PLAY = 56.2; // sim seconds shown, SKIP to the end of the storyboard (huddle-sim STORY, ~57 s)
 const OUTRO = 3;
 const TOTAL = Math.round((IN + PLAY + OUTRO) * FPS);
-const S = 1.75; // widget scale: the 340x560 capture, minus its 8 px shadow margin, becomes 567x952
+// The capture is the wide preset at scale 1.5 on a 1080p monitor: 620x918, the panel inside a 12 px margin (8 CSS px).
+// Drawn 1:1 (never scaled), so the text stays as sharp as the screen.
+const W = 620, H = 918, M = 12;
 
-// Beats: seconds into the trimmed capture, measured on it (a caption lands as its card appears). Each holds until the next.
+// Beats, in sim seconds (measured on the capture: a caption lands as its beat starts). Each holds until the next.
 const BEATS: { at: number; title: string; sub: string }[] = [
-  { at: 0.4, title: "Every agent, one card", sub: "State, task, progress, model, PR" },
-  { at: 3.2, title: "Approve without switching", sub: "Allow, deny, or jump to its terminal" },
-  { at: 6.4, title: "Answer in place", sub: "Pick an option, send, done" },
-  { at: 9.4, title: "Risky? Confirm twice", sub: "Plans approved from the card too" },
-  { at: 15.0, title: "Open any agent", sub: "Todos, subagents, last replies" },
-  { at: 20.2, title: "Voice agents too", sub: "Talk, filter, summarize them all" },
+  { at: 0.8, title: "One companion per agent", sub: "State, task, progress, model, PR" },
+  { at: 5.0, title: "They look at what needs you", sub: "Approve without switching" },
+  { at: 8.6, title: "Risky? Confirm twice", sub: "Or allow it for good" },
+  { at: 16.0, title: "Answer in place", sub: "Pick an option or just reply" },
+  { at: 24.6, title: "Open any agent", sub: "It tells you where it is" },
+  { at: 28.8, title: "Its helpers too", sub: "Every subagent and its full report" },
+  { at: 36.0, title: "Catch up in seconds", sub: "Summaries, recent sessions, resume" },
+  { at: 45.0, title: "Nothing needs you", sub: "Go do something else" },
+  { at: 48.8, title: "Make it yours", sub: "Sizes, sounds, colors, timeouts" },
 ];
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
@@ -32,7 +39,7 @@ function Caption({ title, sub, len }: { title: string; sub: string; len: number 
   const o = Math.min(ease(f, 0, 9, 0, 1), ease(f, len - 7, len, 1, 0));
   const y = ease(f, 0, 12, 28, 0);
   return (
-    <div style={{ position: "absolute", left: 920, top: 400, width: 900, opacity: o, transform: `translateY(${y}px)` }}>
+    <div style={{ position: "absolute", left: 1000, top: 410, width: 840, opacity: o, transform: `translateY(${y}px)` }}>
       <div style={{ font: face(800, 76), color: "#fff", letterSpacing: -1.5 }}>{title}</div>
       <div style={{ font: face(500, 40), color: "#a8a8a8", marginTop: 22, lineHeight: 1.25 }}>{sub}</div>
     </div>
@@ -42,14 +49,12 @@ function Caption({ title, sub, len }: { title: string; sub: string; len: number 
 function Widget() {
   const f = useCurrentFrame();
   const o = ease(f, 0, 12, 0, 1);
-  const x = ease(f, 0, 16, 60, 0);
-  // Slow push-in over the whole capture so the frame never sits still.
-  const z = ease(f, 0, PLAY * FPS, 1, 1.04);
+  const x = Math.round(ease(f, 0, 16, 60, 0)); // whole pixels: no resampling once it has landed
   return (
-    <div style={{ position: "absolute", left: 240, top: 64, width: 324 * S, height: 544 * S, borderRadius: 20, overflow: "hidden", opacity: o,
-      transform: `translateX(${x}px) scale(${z})`, boxShadow: `0 40px 90px rgba(0,0,0,0.65), 0 0 0 1px #2c2c2c` }}>
-      <Video src={capture} muted startFrom={Math.round(TRIM * FPS)} endAt={Math.round((TRIM + PLAY) * FPS)}
-        style={{ position: "absolute", left: -8 * S, top: -8 * S, width: 340 * S, height: 560 * S }} />
+    <div style={{ position: "absolute", left: 260, top: (1080 - (H - 2 * M)) / 2, width: W - 2 * M, height: H - 2 * M, borderRadius: 18, overflow: "hidden", opacity: o,
+      transform: `translateX(${x}px)`, boxShadow: `0 40px 90px rgba(0,0,0,0.65), 0 0 0 1px #2c2c2c` }}>
+      <Video src={capture} muted startFrom={Math.round((TRIM + SKIP) * FPS)} endAt={Math.round((TRIM + SKIP + PLAY) * FPS)}
+        style={{ position: "absolute", left: -M, top: -M, width: W, height: H }} />
     </div>
   );
 }
@@ -76,7 +81,7 @@ function Demo() {
   const f = useCurrentFrame();
   const inF = Math.round(IN * FPS);
   const outF = Math.round((IN + PLAY) * FPS);
-  // The title opens, then slides up and away as the widget arrives.
+  // The title opens, then fades as the widget arrives.
   const titleOut = ease(f, inF - 8, inF + 4, 1, 0);
   return (
     <AbsoluteFill style={{ background: `radial-gradient(1200px 800px at 30% 45%, #222 0%, ${BG} 70%)` }}>
@@ -86,8 +91,8 @@ function Demo() {
       <Sequence from={inF} durationInFrames={outF - inF}>
         <Widget />
         {BEATS.map((b, i) => {
-          const from = Math.round(b.at * FPS);
-          const to = Math.round((BEATS[i + 1]?.at ?? PLAY) * FPS);
+          const from = Math.round((b.at - SKIP) * FPS);
+          const to = Math.round(((BEATS[i + 1]?.at ?? SKIP + PLAY) - SKIP) * FPS);
           return (
             <Sequence key={b.title} from={from} durationInFrames={to - from}>
               <Caption title={b.title} sub={b.sub} len={to - from} />

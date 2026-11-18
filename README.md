@@ -7,8 +7,9 @@ One always-on-top widget for every Claude Code session you run: see what each on
 - **Session cards**: mascot, task, activity and todo progress per session ([list](docs/screenshots/list.png)).
 - **Permission cards**: Allow / Deny / In terminal, a second click for risky commands, plan approval ([permission](docs/screenshots/permission.png)).
 - **Questions**: answer `AskUserQuestion` choices from the card ([question](docs/screenshots/question.png)).
-- **Detail view**: checklist, subagents, terminal tail, one-click summary ([detail](docs/screenshots/detail.png)).
-- **Voice agents**, a "Needs me" filter, a new-session button and an all-sessions digest ([voice](docs/screenshots/voice.png)).
+- **Detail view**: checklist, subagents, terminal tail, one-click summary ([detail](docs/screenshots/detail.png), [subagent report](docs/screenshots/subagent.png)).
+- **Voice agents**, a "Needs me" filter, a new-session button and an all-sessions digest ([digest](docs/screenshots/digest.png)).
+- **Settings** panel: size, scale, sound, waits, accent color ([settings](docs/screenshots/settings.png)).
 
 Always-on-top Linux widget that shows every running Claude Code session as a card: task, current activity, todo progress. Phase 3 adds Allow / Deny / In terminal for permission prompts, phase 4 answers `AskUserQuestion` (see `docs/SPEC.md`).
 
@@ -41,7 +42,7 @@ scripts/perf-idle               # 10 s idle CPU, RSS and defunct count of the ru
 
 `scripts/perf-sim [SECONDS]` measures the idle CPU of a throwaway dev `huddled` fed by `huddle-sim`, with the detail closed then open (it asks you to open one and press Enter).
 
-`scripts/record-demo` rebuilds, runs a throwaway dev `huddled` (temp XDG dirs, `HUDDLE_DEMO=1`, sound off) fed by `huddle-sim --demo`, films its window with `gpu-screen-recorder` and writes `docs/demo.gif` (≤ 5 MB) and `docs/screenshots/*.png`. With [raea](https://raea.io) installed it also renders `docs/demo.mp4`: `docs/video/demo.tsx` frames the raw capture (kept in `docs/video/media/`, not committed) with a title, one caption per beat and an end card; caption times are measured on the capture, so re-check them if the demo script changes. KDE Plasma / Wayland only; it refuses to run while a fullscreen window is active, and `--dry-run` prints the commands. Nothing real is shown: project names, summaries and the project picker are canned in demo mode, which does nothing unless `HUDDLE_DEMO=1`. Still timestamps are constants at the top of the script; tune them if the UI changes.
+`scripts/record-demo` rebuilds, runs a throwaway dev `huddled` (temp XDG dirs, `HUDDLE_DEMO=1`, size `wide` at `scale = 1.5`, bundled thock sound on) fed by `huddle-sim --demo` (the beats of `docs/video/scenario.md`), films its window at native pixels with `gpu-screen-recorder`, with the audio of the widget's own sound player only, and writes `docs/demo.gif` (≤ 5 MB) and `docs/screenshots/*.png`. With [raea](https://raea.io) installed it also renders `docs/demo.mp4` (H.264 CRF 18 with AAC sound, under 10 MB): `docs/video/demo.tsx` frames the raw capture (kept in `docs/video/media/`, not committed) 1:1 with a title, one caption per beat and an end card; caption times are measured on the capture, so re-check them if the demo script changes. The widget must open on a 1080p monitor (620x918 window); the script stops otherwise. The video at the top of this README is an upload: drag the new `docs/demo.mp4` into the README editor on GitHub to replace it. KDE Plasma / Wayland only; it refuses to run while a fullscreen window is active, and `--dry-run` prints the commands. Nothing real is shown: project names, summaries and the project picker are canned in demo mode, which does nothing unless `HUDDLE_DEMO=1`. Still timestamps are constants at the top of the script; tune them if the UI changes.
 
 ## Install from scratch
 
