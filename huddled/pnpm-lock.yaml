@@ -8,9 +8,15 @@ importers:
 
   .:
     dependencies:
+      '@blobatar/svelte':
+        specifier: 2.7.0
+        version: 2.7.0(blobatar@2.7.0)(svelte@5.57.3)
       '@tauri-apps/api':
         specifier: ^2.12.4
         version: 2.12.4
+      blobatar:
+        specifier: 2.7.0
+        version: 2.7.0
       heroicons:
         specifier: ~2.2.0
         version: 2.2.0
@@ -35,6 +41,12 @@ importers:
         version: 8.3.8
 
 packages:
+
+  '@blobatar/svelte@2.7.0':
+    resolution: {integrity: sha512-Pf/RE5ICEUatbWloaBa4vGLRx+HRsKNN/eNCCHp1Nksgs3+3VuutpZBB61Y169fa0uMgAqPl72fAr+GcmnmtHA==}
+    peerDependencies:
+      blobatar: 2.x
+      svelte: '>=5'
 
   '@emnapi/core@2.0.0-beta.2':
     resolution: {integrity: sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A==}
@@ -288,6 +300,17 @@ packages:
   axobject-query@4.1.0:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
     engines: {node: '>= 0.4'}
+
+  blobatar@2.7.0:
+    resolution: {integrity: sha512-tL1p2J3dXE/Z9U/ITwHqU7HBHmTH+Am+hif1J1hWAhvFT1VYC2HG+eXtN7081yuY+L2lrp9bs/VaF7dVH3S2jw==}
+    peerDependencies:
+      react: '>=18'
+      vue: '>=3'
+    peerDependenciesMeta:
+      react:
+        optional: true
+      vue:
+        optional: true
 
   chokidar@4.0.3:
     resolution: {integrity: sha512-Qgzu8kfBvo+cA4962jnP1KkS6Dop5NS6g7R5LFYJr4b8Ub94PPQXUksCw9PvXoeXPRRddRNC5C1JQUR2SMGtnA==}
@@ -543,6 +566,11 @@ packages:
 
 snapshots:
 
+  '@blobatar/svelte@2.7.0(blobatar@2.7.0)(svelte@5.57.3)':
+    dependencies:
+      blobatar: 2.7.0
+      svelte: 5.57.3
+
   '@emnapi/core@2.0.0-beta.2':
     dependencies:
       '@emnapi/wasi-threads': 2.2.0
@@ -717,6 +745,8 @@ snapshots:
   aria-query@5.3.1: {}
 
   axobject-query@4.1.0: {}
+
+  blobatar@2.7.0: {}
 
   chokidar@4.0.3:
     dependencies:

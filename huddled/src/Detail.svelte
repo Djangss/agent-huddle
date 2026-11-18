@@ -46,7 +46,7 @@
 
 <div class="detail" data-need={need?.icon} class:live={s.state === "working" || s.state === "waiting"} in:fly={{ x: 24, duration: 150, easing: cubicOut }}>
   <div class="top">
-    <Mascot id={s.id} state={s.state} need={need?.icon} />
+    <Mascot id={s.id} state={s.state} need={need?.icon} follow />
     <div class="body">
       <div class="name">{title}</div>
       <Refs issue={s.issue} pr={s.pr} full {fail} />
@@ -114,7 +114,7 @@
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="sub-row" class:fin={!!g.ended_at} onclick={() => (openId = openId === g.id ? null : g.id)}>
           <div class="line">
-            <Mascot id={s.id} state={g.ended_at ? "done" : "working"} size={20} />
+            <Mascot id={g.id} state={g.ended_at ? "done" : "working"} size={20} />
             <span class="badge">{g.kind}</span>
             <span class="txt">{g.desc || g.kind}</span>
             {#if g.background}<span title="Background"><Icon name="square-2-stack" size={13} /></span>{/if}

@@ -38,11 +38,11 @@
     <Chips chips={tags} {fail} />
     {#if live.length && wide}
       <div class="subrows">
-        {#each live as g (g.id)}<div title="{g.kind}: {g.desc}"><Mascot id={s.id} state="working" size={14} /> <b>{g.kind}</b> {g.desc}</div>{/each}
+        {#each live as g (g.id)}<div title="{g.kind}: {g.desc}"><Mascot id={g.id} state="working" size={14} /> <b>{g.kind}</b> {g.desc}</div>{/each}
       </div>
     {:else if live.length}
       <div class="minis">
-        {#each live.slice(0, 3) as g (g.id)}<span title="{g.kind}: {g.desc}"><Mascot id={s.id} state="working" size={18} /></span>{/each}
+        {#each live.slice(0, 3) as g (g.id)}<span title="{g.kind}: {g.desc}"><Mascot id={g.id} state="working" size={18} /></span>{/each}
         {#if live.length > 3}<span class="more">+{live.length - 3}</span>{/if}
       </div>
     {/if}

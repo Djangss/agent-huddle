@@ -72,7 +72,7 @@ Checked against the Claude Code hooks docs (installed version 2.1.326). Every ev
 - `UserPromptSubmit`: `prompt` (first one names the task; `/rename X` overrides).
 - `PreToolUse`: `tool_name`, `tool_input` (last-tool subtitle). `PostToolUse` with `tool_name == "TodoWrite"`: `tool_input.todos[]` = `{content, status, activeForm}`.
 - `Notification`: `notification_type` (`idle_prompt` -> idle, others -> waiting). `Stop` -> done. `SessionEnd` -> ended.
-- `StopFailure` (turn ended on an API error: rate limit, auth, billing...; present in 2.1.326) -> error: x-eyes mascot, subtitle "Error", plays the attention sound. The next prompt or tool event clears it. `make install` registers this hook; re-run it after upgrading.
+- `StopFailure` (turn ended on an API error: rate limit, auth, billing...; present in 2.1.326) -> error: sad mascot, subtitle "Error", plays the attention sound. The next prompt or tool event clears it. `make install` registers this hook; re-run it after upgrading.
 - `PostToolUse` `tool_response` feeds subagent output rows (the detail view no longer shows a Terminal box): text taken from `stdout`, `stderr`, `content`, `text`, `file.content`, `filenames` (Bash, Grep, Read, Glob) or a plain string / content-block array; Write/Edit carry no text. The Bash shape is not in the docs, only `tool_response` as tool-specific. Last 5 non-empty lines kept per session, 200 chars each; `huddle-hook` keeps only the last 8KB of any string in `tool_input`/`tool_response`.
 - `SessionEnd`, or closing a card from the widget, removes the session at once (header count = cards shown).
 - Background sessions (`claude --bg`) never appear, except whisrs voice agents (below). Signal, checked on 2.1.326 by logging hook payloads of a real `--bg` session against an interactive tmux one: env `CLAUDE_CODE_SESSION_ATTENDED` is `0` for background, `1` for interactive; the hook payload and `TERM`/`TMUX` env look the same (the daemon forwards the terminal env), so those do not discriminate. `huddle-hook` forwards it as `attended`; the reducer drops any event carrying `"0"`. Undocumented env var: if a Claude Code update renames it, background sessions reappear.
@@ -119,7 +119,7 @@ Optional `~/.config/agent-huddle/config.toml` (`$XDG_CONFIG_HOME` honoured), rea
 
 The parser reads only this TOML subset (strings, numbers, booleans, one-line string arrays, `[theme]`).
 
-Fonts: Inter and JetBrains Mono are bundled (`huddled/src/assets/fonts`, SIL OFL licences alongside). Mascot animations stop under `prefers-reduced-motion`.
+Fonts: Inter and JetBrains Mono are bundled (`huddled/src/assets/fonts`, SIL OFL licences alongside). Mascots are [blobatar](https://github.com/Alain00/blobatar) faces (MIT, `blobatar` + `@blobatar/svelte`): one face per session id (and per subagent id), an expression per state (working `thinking`, waiting `surprised`, done `happy`, idle `sleepy`, error `sad`, ended dimmed with eyes parked). Waiting agents, and the face in the detail header, follow the pointer with their eyes (`@blobatar/svelte/gaze`; the driver only runs while the pointer moves). Mascot animations and gaze stop under `prefers-reduced-motion`.
 
 ## Limits
 

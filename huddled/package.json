@@ -9,7 +9,9 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@blobatar/svelte": "2.7.0",
     "@tauri-apps/api": "^2.12.4",
+    "blobatar": "2.7.0",
     "heroicons": "~2.2.0"
   },
   "devDependencies": {
