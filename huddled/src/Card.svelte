@@ -3,6 +3,7 @@
   import Chips from "./Chips.svelte";
   import Footer from "./Footer.svelte";
   import Icon from "./Icon.svelte";
+  import { plain } from "./md";
   import Mic from "./Mic.svelte";
   import Mascot from "./Mascot.svelte";
   import Ask from "./Ask.svelte";
@@ -49,7 +50,7 @@
         {#if live.length > 3}<span class="more">+{live.length - 3}</span>{/if}
       </div>
     {/if}
-    <div class="sub" class:lime={!!need || (!!flash && flash !== "Denied")}>{flash ?? s.subtitle}</div>
+    <div class="sub" class:lime={!!need || (!!flash && flash !== "Denied")}>{flash ?? plain(s.subtitle)}</div>
     <Perm {s} {answer} />
     <Ask {s} {answer} />
     {#if s.question && !s.pending && (s.voice || s.tmux_pane)}<Reply {s} {fail} />{/if}

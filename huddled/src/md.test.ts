@@ -19,3 +19,29 @@ test("lists and paragraphs", () => {
   assert.equal(md("one\n\n- a\n- b"), "<p>one</p><ul><li>a</li><li>b</li></ul>");
 });
 test("quotes in text cannot break out of attributes", () => assert.ok(!md('"><svg onload=1>').includes("<svg")));
+test("italic, but not a lone star or a word*with*stars", () => {
+  assert.equal(md("*a* b"), "<p><i>a</i> b</p>");
+  assert.equal(md("2 * 3 * 4"), "<p>2 * 3 * 4</p>");
+});
+test("bold label in a list item", () => {
+  assert.equal(md("- **Objectif :** installer"), "<ul><li><b>Objectif :</b> installer</li></ul>");
+});
+test("numbered and star lists", () => {
+  assert.equal(md("1. a\n2. b"), "<ol><li>a</li><li>b</li></ol>");
+  assert.equal(md("* a\n* b"), "<ul><li>a</li><li>b</li></ul>");
+});
+test("heading", () => assert.equal(md("## Plan\ntext"), "<p><b>Plan</b></p><p>text</p>"));
+test("table with header", () => {
+  assert.equal(md("| a | b |\n|---|:-:|\n| 1 | **2** |"), "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td><b>2</b></td></tr></table>");
+});
+test("table cells stay escaped", () => assert.ok(!md("| <img src=x> |").includes("<img")));
+test("plain strips markers", async () => {
+  const { plain } = await import("./md.ts");
+  assert.equal(plain("- **Fait :** merge `abc` *ok*"), "Fait : merge abc ok");
+});
+test("bold around inline code", () => assert.equal(md("**2. Menu `⋯` coupé**"), "<p><b>2. Menu <code>⋯</code> coupé</b></p>"));
+test("stars inside code stay literal", () => assert.equal(md("`a*b*c` **x**"), "<p><code>a*b*c</code> <b>x</b></p>"));
+test("indented items are sub-items", () => {
+  assert.equal(md("- top\n  - sub\n- next"), '<ul><li>top</li><li class="sub">sub</li><li>next</li></ul>');
+});
+test("marker characters in the text are dropped", () => assert.equal(md("a\u00000\u0000b"), "<p>a0b</p>"));

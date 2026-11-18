@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
+  import { md } from "./md";
   let { ids, fail }: { ids: string[]; fail: (e: unknown) => void } = $props();
   interface Line { id: string; title: string; ok: boolean; text: string }
   let lines = $state<Line[]>([]);
@@ -24,7 +25,7 @@
   {:else}
     <button class="copy" title="Copy" onclick={copy}><Icon name="clipboard-document-list" size={14} /></button>
     {#each lines as l (l.id)}
-      <div class="row"><div class="t">{l.title}</div><div class:err={!l.ok}>{l.text}</div></div>
+      <div class="row"><div class="t">{l.title}</div><div class="md" class:err={!l.ok}>{@html md(l.text)}</div></div>
     {:else}
       <div class="empty">No sessions</div>
     {/each}

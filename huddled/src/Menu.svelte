@@ -5,9 +5,12 @@
   import { ui } from "./ui.svelte";
   let { muted, needsOnly, onNew, onRecent, onDigest, onNeeds, onMute, onSize }: { muted: boolean; needsOnly: boolean; onNew: () => void; onRecent: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void } = $props();
   let open = $state(false);
-  // The popup can hang below a short panel: widen the clickable area while it is open.
+  // Short window: a menu that would not fit under the button opens from the window's top instead (covers the header).
+  let up = $state(false);
+  const fit = (pop: HTMLElement) => void (up = pop.getBoundingClientRect().top + pop.scrollHeight > innerHeight - 8);
+  // The popup can hang below a short panel: widen the clickable area while it is open (and after it flips up).
   $effect(() => {
-    open; // re-run on toggle
+    void [open, up]; // re-run on toggle and on flip
     tick().then(hitArea);
   });
   const run = (f: () => void) => () => ((open = false), f());
@@ -19,7 +22,7 @@
   <button title="Menu" class:on={open} onclick={(e) => (e.stopPropagation(), (open = !open))}><Icon name="ellipsis-horizontal" /></button>
   {#if open}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="pop" onclick={(e) => e.stopPropagation()}>
+    <div class="pop" class:up {@attach fit} onclick={(e) => e.stopPropagation()}>
       <button title="New session" onclick={run(onNew)}><Icon name="plus" size={14} /> New session</button>
       <button title="Recent sessions" onclick={run(onRecent)}><Icon name="clock" size={14} /> Recent</button>
       <button title="Summarize all" onclick={run(onDigest)}><Icon name="queue-list" size={14} /> Summarize all</button>
@@ -39,6 +42,8 @@
 <style>
   .menu { position: relative; display: inline-flex; }
   .pop { position: absolute; right: 0; top: 100%; z-index: 20; margin-top: 4px; min-width: 170px; background: var(--card); border-radius: 10px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; max-height: calc(100vh - 64px); overflow-y: auto; overscroll-behavior: contain; }
+  .pop.up { position: fixed; top: 8px; right: 8px; margin: 0; max-height: calc(100vh - 16px); }
+  .pop { scrollbar-width: thin; scrollbar-color: var(--lime) transparent; }
   .pop > * { flex: none; } /* short window: the menu scrolls instead of squeezing its rows */
   .pop button { display: flex; align-items: center; gap: 8px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
   .pop button:hover { background: #333; }

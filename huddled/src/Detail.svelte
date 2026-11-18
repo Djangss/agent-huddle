@@ -5,7 +5,7 @@
   import Chips from "./Chips.svelte";
   import Footer from "./Footer.svelte";
   import Refs from "./Refs.svelte";
-  import { md } from "./md";
+  import { md, plain } from "./md";
   import Icon from "./Icon.svelte";
   import Mic from "./Mic.svelte";
   import Mascot from "./Mascot.svelte";
@@ -59,7 +59,7 @@
       <div class="name">{title}</div>
       <Refs issue={s.issue} pr={s.pr} full {fail} />
       <Chips chips={s.chips} {fail} />
-      <div class="sub" class:lime={!!need || (!!flash && flash !== "Denied")}>{flash ?? s.subtitle}</div>
+      <div class="sub" class:lime={!!need || (!!flash && flash !== "Denied")}>{flash ?? plain(s.subtitle)}</div>
       <Perm {s} {answer} />
       <Ask {s} {answer} />
       {#if !s.voice && s.tmux_pane && !s.pending && (s.question || s.state === "idle" || s.state === "done")}<Reply {s} fail={(e) => fail?.(e)} />{/if}
@@ -86,7 +86,7 @@
         {@render msg("Claude", last.reply, true)}
       {:else if s.state === "working"}
         <div class="who">Claude</div>
-        <div class="progress">in progress… {s.subtitle}</div>
+        <div class="progress">in progress… {plain(s.subtitle)}</div>
       {/if}
     </div>
     {#if older.length}
@@ -107,7 +107,7 @@
     {#if sum && !busy}
       <div class="out">
         <button class="copy" title="Copy" onclick={() => copy(sum)}><Icon name="clipboard-document" size={14} /></button>
-        <pre class="md">{sum}</pre>
+        <div class="md sumtext">{@html md(sum)}</div>
       </div>
     {/if}
   </div>
@@ -138,7 +138,7 @@
             {#if g.background}<span title="Background"><Icon name="square-2-stack" size={13} /></span>{/if}
             <span class="meta">{g.tools} tool{g.tools === 1 ? "" : "s"} · {fmt((g.ended_at ?? now) - g.started_at)}</span>
           </div>
-          <div class="act">{g.ended_at ? g.result || "Done" : g.tool || "Starting"}</div>
+          <div class="act">{g.ended_at ? plain(g.result) || "Done" : g.tool || "Starting"}</div>
           {#if openId === g.id}
             <pre>{#each g.output as l}<div>{l}</div>{:else}<div class="muted">no output yet</div>{/each}</pre>
           {/if}
@@ -193,10 +193,6 @@
   .who .copy { position: static; opacity: 0.6; }
   .said { user-select: text; white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
   .said.md { white-space: normal; background: #111; border-radius: 8px; padding: 6px 10px; }
-  .said.md :global(p), .said.md :global(ul) { margin: 0 0 6px; }
-  .said.md :global(ul) { padding-left: 18px; }
-  .said.md :global(pre) { margin: 0 0 6px; background: #1c1c1c; padding: 6px 8px; border-radius: 6px; overflow-x: auto; }
-  .said.md :global(code) { font: 11.5px "JetBrains Mono", ui-monospace, monospace; }
   .progress { color: var(--muted); font-style: italic; }
   summary { color: var(--muted); font-size: 11px; cursor: pointer; margin-bottom: 4px; }
   summary:hover { color: var(--text); }
@@ -214,7 +210,7 @@
   .spin { display: inline-flex; animation: spin 800ms linear infinite; }
   .err { color: #ff8a80; margin-top: 6px; }
   .out { position: relative; background: #111; border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
-  pre.md { white-space: pre-wrap; font: inherit; line-height: 1.45; padding-right: 22px; }
+  .sumtext { line-height: 1.45; padding-right: 22px; }
   .copy { position: absolute; top: 6px; right: 6px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; }
   .copy:hover { color: var(--lime); }
   @keyframes spin { to { transform: rotate(360deg); } }

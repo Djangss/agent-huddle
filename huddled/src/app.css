@@ -11,7 +11,7 @@
   --done: #2dd4bf;
   --idle: #7d7d7d;
 }
-html, body { margin: 0; background: transparent; overflow: hidden; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; } /* full height: a short panel must not clip the ⋯ menu */
 body {
   font-family: Inter, system-ui, sans-serif;
   font-size: 13px;
@@ -99,3 +99,16 @@ header button.on { color: var(--lime); }
 :root[data-size="small"] header :is([title="Collapse"]) { display: none; }
 :root[data-size="small"] header button { padding: 2px 3px; }
 :root[data-size="small"] .title { white-space: nowrap; }
+
+/* Rendered agent markdown (md.ts), wherever it is shown. */
+.md :is(p, ul, ol, pre, table) { margin: 0 0 6px; }
+.md :is(p, ul, ol, pre, table):last-child { margin-bottom: 0; }
+.md :is(ul, ol) { padding-left: 18px; }
+.md pre { background: #1c1c1c; padding: 6px 8px; border-radius: 6px; overflow-x: auto; }
+.md code { font: 11.5px "JetBrains Mono", ui-monospace, monospace; background: #2c2c2c; color: #f0f0f0; padding: 1px 5px; border-radius: 4px; }
+.md pre { border: 1px solid #333; }
+.md pre code { background: none; padding: 0; }
+.md li.sub { margin-left: 16px; list-style-type: circle; }
+.md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
+.md :is(th, td) { border: 1px solid #333; padding: 3px 6px; text-align: left; vertical-align: top; }
+.md th { background: #1c1c1c; }

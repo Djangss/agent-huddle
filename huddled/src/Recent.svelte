@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
+  import { md } from "./md";
   import type { Session } from "./types";
   let { fail, done }: { fail: (e: unknown) => void; done: () => void } = $props();
   let list = $state<Session[]>([]);
@@ -26,7 +27,7 @@
     <div class="row">
       <div class="t" title={s.cwd}>{s.task ? `${s.dir} · ${s.task}` : s.dir}</div>
       <div class="age">{age(s.ended_at)}</div>
-      {#if sums[s.id]}<div class="sum">{sums[s.id]}</div>{/if}
+      {#if sums[s.id]}<div class="sum md">{@html md(sums[s.id])}</div>{/if}
       <div class="btns">
         <button disabled={busy[s.id]} onclick={() => summarize(s.id)}><Icon name={busy[s.id] ? "arrow-path" : "sparkles"} size={14} /> Summarize</button>
         <button onclick={() => resume(s)}><Icon name="arrow-path" size={14} /> Resume</button>
@@ -42,7 +43,7 @@
   .row { background: #111; border-radius: 8px; padding: 6px 10px; }
   .t { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .age { color: var(--muted); }
-  .sum { white-space: pre-line; margin-top: 4px; }
+  .sum { margin-top: 4px; }
   .btns { display: flex; gap: 6px; margin-top: 6px; }
   .btns button { display: inline-flex; align-items: center; gap: 6px; background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 4px 10px; font: inherit; cursor: pointer; }
   .btns button:hover:not(:disabled) { color: var(--lime); }
