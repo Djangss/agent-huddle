@@ -51,7 +51,7 @@ tmux / VS Code / WM ◀── focus, send-keys, kill
    - tmux: `tmux switch-client -t <pane>` plus raising the terminal window.
    - VS Code: `code --reuse-window <cwd>`.
    - Raising windows: `hyprctl dispatch focuswindow` on Hyprland, `kdotool` on KDE, `xdotool`/`wmctrl` on X11, a no-op with a toast on GNOME Wayland.
-   - Close: `tmux kill-pane` or SIGTERM to the claude pid. Never SIGKILL without a second confirm.
+   - Close: SIGTERM to the claude pid (tmux pane stays open; `kill-pane` only as fallback when it does not end the tmux session). Never SIGKILL without a second confirm.
 6. **Daemon:** a single process that holds session state in memory, persists to `~/.local/state/agent-huddle/state.json`, and prunes sessions that have been dead for more than 10 minutes. It runs as a systemd `--user` service.
 
 ## Stack

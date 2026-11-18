@@ -30,14 +30,26 @@ pub fn proc_comm(pid: u64) -> Option<String> {
     fs::read_to_string(format!("/proc/{pid}/comm")).ok()
 }
 
-/// Pick the tmux client for a pane: one on the pane's session if any, else the first. Input: `pid tty session_id` lines.
+/// Pick the tmux client for a pane: one on the pane's session if any, else the most recently active one.
+/// Input: `activity pid tty session_id` lines.
 pub fn pick_client<'a>(clients: &'a str, session_id: &str) -> Option<(u64, &'a str)> {
-    let rows: Vec<_> = clients.lines().filter_map(|l| {
-        let mut f = l.split_whitespace();
-        Some((f.next()?.parse().ok()?, f.next()?, f.next()?))
-    }).collect();
-    let r = rows.iter().find(|r| r.2 == session_id).or(rows.first())?;
-    Some((r.0, r.1))
+    let on = clients.lines().find_map(|l| {
+        let mut f = l.split_whitespace().skip(1);
+        let (pid, tty, sid) = (f.next()?.parse().ok()?, f.next()?, f.next()?);
+        (sid == session_id).then_some((pid, tty))
+    });
+    on.or_else(|| current_client(clients).map(|(p, t, _)| (p, t)))
+}
+
+/// Which way to stop a tmux session's claude: its pid if known, else the pane, but only when that leaves the tmux session alive.
+#[derive(Debug, PartialEq)]
+pub enum CloseHow { Pid(u64), KillPane, Refuse }
+
+/// `windows_panes` is tmux `#{session_windows} #{window_panes}`.
+pub fn close_how(pid: Option<u64>, windows_panes: &str) -> CloseHow {
+    if let Some(p) = pid { return CloseHow::Pid(p); }
+    let n: Vec<u32> = windows_panes.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+    if n.len() == 2 && n[0] + n[1] > 2 { CloseHow::KillPane } else { CloseHow::Refuse }
 }
 
 /// KWin script: activate the first window owned by one of `pids` (given nearest first). Pids are numeric: no injection.
@@ -246,7 +258,7 @@ pub fn tmux(args: &[&str]) -> Result<String, String> {
 /// Switch the tmux client to the pane, then raise the terminal window holding that client.
 pub fn jump_tmux(pane: &str) -> Result<(), String> {
     let sid = tmux(&["display-message", "-p", "-t", pane, "#{session_id}"])?;
-    let clients = tmux(&["list-clients", "-F", "#{client_pid} #{client_tty} #{session_id}"])?;
+    let clients = tmux(&["list-clients", "-F", "#{client_activity} #{client_pid} #{client_tty} #{session_id}"])?;
     let (pid, tty) = pick_client(&clients, &sid).ok_or("no tmux client attached")?;
     tmux(&["switch-client", "-c", tty, "-t", pane])?;
     raise(&ancestors(pid, parent_of))
@@ -412,10 +424,19 @@ mod tests {
 
     #[test]
     fn client_pick() {
-        let c = "10 /dev/pts/0 $0\n11 /dev/pts/1 $1\n";
+        let c = "500 10 /dev/pts/0 $0\n100 11 /dev/pts/1 $1\n";
         assert_eq!(pick_client(c, "$1"), Some((11, "/dev/pts/1")));
-        assert_eq!(pick_client(c, "$9"), Some((10, "/dev/pts/0")));
+        assert_eq!(pick_client(c, "$9"), Some((10, "/dev/pts/0"))); // none on the session: most recent client
         assert_eq!(pick_client("", "$0"), None);
+    }
+
+    #[test]
+    fn close_choice() {
+        assert_eq!(close_how(Some(7), "1 1"), CloseHow::Pid(7));
+        assert_eq!(close_how(None, "1 1"), CloseHow::Refuse);
+        assert_eq!(close_how(None, "2 1"), CloseHow::KillPane);
+        assert_eq!(close_how(None, "1 2"), CloseHow::KillPane);
+        assert_eq!(close_how(None, ""), CloseHow::Refuse);
     }
 
     #[test]
