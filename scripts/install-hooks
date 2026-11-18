@@ -16,7 +16,7 @@ EVENTS = ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostT
 # WorktreeCreate is deliberately not hooked: a WorktreeCreate hook replaces Claude Code's own git worktree creation.
 # The hook blocks up to HUDDLE_PERMISSION_TIMEOUT (120s) on PermissionRequest and on PreToolUse for
 # AskUserQuestion (every other PreToolUse returns at once); Claude Code must wait longer.
-TIMEOUT = {"PermissionRequest": 130, "PreToolUse": 130}
+TIMEOUT = {"PermissionRequest": 605, "PreToolUse": 605}
 MARK = "huddle-hook"
 
 def ours(h):

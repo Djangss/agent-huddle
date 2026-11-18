@@ -1,7 +1,7 @@
 # ~/.config/agent-huddle/config.toml (or $XDG_CONFIG_HOME/agent-huddle/config.toml)
 # Every key is optional; the values below are the defaults. A bad line is ignored with a warning in huddled's log.
 
-permission_timeout_secs = 120   # how long the hook waits for Allow/Deny before the terminal prompt shows (max 125)
+permission_timeout_secs = 120   # how long the hook waits for Allow/Deny before the terminal prompt shows (max 600)
 question_timeout_secs = 120     # same, for AskUserQuestion; "Type in terminal" releases it at once
 sound = true                    # false silences attention/done sounds (tray "Mute" still works on top)
 sound_volume = 0.4             # 0.0-1.0

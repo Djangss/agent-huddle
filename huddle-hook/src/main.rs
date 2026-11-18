@@ -34,14 +34,14 @@ fn build() -> Option<(Vec<u8>, Option<Duration>, Value, Value)> {
     let ask = o.get("tool_name").and_then(Value::as_str) == Some("AskUserQuestion");
     // Claude Code also fires PermissionRequest for AskUserQuestion once we declined in PreToolUse: don't block twice.
     let blocks = matches!((ev.as_deref(), ask), (Some("PermissionRequest"), false) | (Some("PreToolUse"), true));
-    // Config is read only when this hook may block; Claude Code's hook timeout is 130s, so cap below it.
+    // Config is read only when this hook may block; the installer gives this hook a 605s timeout, so cap below it.
     let wait = blocks.then(|| {
         let (cfg, _) = config::load();
         let tool = o.get("tool_name").and_then(Value::as_str).unwrap_or("");
         let secs = if ask { cfg.question_timeout_secs } else { cfg.permission_timeout_secs };
         let secs = env::var("HUDDLE_PERMISSION_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(secs);
         let skip = !ask && !cfg.permission_tools.is_empty() && !cfg.permission_tools.iter().any(|t| t == tool);
-        (Duration::from_secs_f64(f64::min(secs, 125.0)), skip)
+        (Duration::from_secs_f64(f64::min(secs, 600.0)), skip)
     });
     if wait.is_some_and(|(_, skip)| skip) {
         return None; // tool not in permission_tools: let the terminal prompt handle it

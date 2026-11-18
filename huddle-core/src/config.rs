@@ -286,7 +286,7 @@ pub fn setting(key: &str, v: &str) -> Option<(&'static str, &'static str, String
         "sound_volume" => num(0.0, 1.0)?,
         "width" => v.parse::<f64>().ok().filter(|n| n.is_finite())?.clamp(MIN_SIZE.0, MAX_SIZE.0).round().to_string(),
         "height" => v.parse::<f64>().ok().filter(|n| n.is_finite())?.clamp(MIN_SIZE.1, MAX_SIZE.1).round().to_string(),
-        "permission_timeout_secs" | "question_timeout_secs" => num(5.0, 125.0)?,
+        "permission_timeout_secs" | "question_timeout_secs" => num(5.0, 600.0)?,
         "accent" => format!("\"{}\"", color(&format!("\"{v}\""))?),
         _ => v.parse::<bool>().ok()?.to_string(),
     };
