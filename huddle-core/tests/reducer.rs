@@ -764,3 +764,14 @@ fn recent_roundtrips_through_json() {
     let back: Vec<Session> = serde_json::from_slice(&serde_json::to_vec(&l).unwrap()).unwrap();
     assert_eq!((back[0].id.as_str(), back[0].ended_at), ("abc", Some(50)));
 }
+
+#[test]
+fn subagent_report_comes_from_its_handback_tool() {
+    // 2.1.327: SubagentStop has no last_assistant_message; the report is the SubagentHandback tool's `message`.
+    let mut v = vec![];
+    apply(&mut v, &start("a1", "general-purpose"), 100);
+    let input = serde_json::json!({"agent_type": "general-purpose", "tool_name": "SubagentHandback", "tool_input": {"message": "ligne un\nligne deux"}});
+    apply(&mut v, &sub_ev("PreToolUse", "a1", input), 105);
+    apply(&mut v, &sub_ev("SubagentStop", "a1", serde_json::json!({"agent_type": "general-purpose"})), 110);
+    assert_eq!((v[0].subs[0].result.as_str(), v[0].subs[0].ended_at), ("ligne un\nligne deux", Some(110)));
+}

@@ -665,13 +665,18 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         let g = &mut x.subs[i];
         if name == "SubagentStop" {
             g.ended_at = g.ended_at.or(Some(now));
-            g.result = s(ev, "last_assistant_message").map_or(String::new(), |m| cap(m.trim())); // whole message: the detail shows its first line, all of it on click
+            // Whole message: the detail shows its first line, all of it on click. 2.1.327 sends none here (the report came via SubagentHandback).
+            if let Some(m) = s(ev, "last_assistant_message") {
+                g.result = cap(m.trim());
+            }
             if x.running() == 0 && x.stopped {
                 (x.state, x.stopped) = (State::Done, false);
             }
         } else if g.ended_at.is_none() {
             let input = ev.get("tool_input").unwrap_or(&Value::Null);
-            if name == "PreToolUse" {
+            if name == "PreToolUse" && s(ev, "tool_name") == Some("SubagentHandback") {
+                g.result = input.get("message").and_then(Value::as_str).map_or(String::new(), |m| cap(m.trim())); // the subagent's report to its caller
+            } else if name == "PreToolUse" {
                 g.tool = tool_subtitle(s(ev, "tool_name").unwrap_or(""), input);
                 g.tools += 1;
             } else if let Some(r) = ev.get("tool_response").filter(|_| name == "PostToolUse") {
