@@ -5,7 +5,7 @@
   import "blobatar/motion.css";
   import "blobatar/gaze.css";
   import { solid } from "./icons";
-  import { cue, mood } from "./mood";
+  import { cue, mood, motion } from "./mood";
   import type { Session, State } from "./types";
   /** need: Heroicons name of the top needs-you tag, shown in the bubble.
    *  follow: eyes track the pointer whatever the state (otherwise only while waiting on you).
@@ -71,6 +71,8 @@
   {title}
   class:dim={st === "ended"}
   class:bye
+  class:calm={live && motion(st) === "blink" && !anim}
+  class:still={!face.p.shake}
   class:pet={live}
   class:asleep
   style:width="{size}px"
@@ -96,6 +98,9 @@
 
 <style>
   .m { position: relative; display: inline-block; flex: none; line-height: 0; transition: opacity 150ms ease-out; }
+  /* Idle loops cost WebKit CPU: calm states keep only the blink (.mo-eye > *). An mo-shake loop with no shake is pure waste. */
+  .m.calm:not(:hover) :global(:is(.mo-root, .mo-breathe, .mo-bob, .mo-eyes, .mo-eye)) { animation-play-state: paused; }
+  .m.still :global(.mo-root) { animation: none; }
   .dim { opacity: 0.45; }
   .asleep { opacity: 0.7; }
   .pet { cursor: pointer; }
