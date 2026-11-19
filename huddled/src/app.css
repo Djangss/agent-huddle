@@ -101,3 +101,7 @@ header button.on { color: var(--lime); }
 .md th { background: #1c1c1c; }
 
 header .family { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 1px; padding: 0 6px 2px; border-bottom: 1px solid #2a2a2a; }
+
+/* the agent's first name, before its project and task (names.ts) */
+.nick { color: var(--text); font-weight: 700; margin-right: 2px; }
+.where { color: #c4c4c4; font-weight: 500; }

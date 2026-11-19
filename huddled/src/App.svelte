@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import Card from "./Card.svelte";
   import Mascot from "./Mascot.svelte";
+  import { nick } from "./names";
   import Menu from "./Menu.svelte";
   import Row from "./Row.svelte";
   import UsageBar from "./UsageBar.svelte";
@@ -173,7 +174,7 @@
     {#if needN}<span class="need-count" data-tauri-drag-region>{needN} need{needN === 1 ? "s" : ""} you</span>{/if}
     <span class="spacer" data-tauri-drag-region></span>
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
-    {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 21 : 18} title={x.task ? `${x.dir} · ${x.task}` : x.dir} />{/each}</span>{/if}
+    {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x.id)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
     <Menu
       {muted}
       {needsOnly}

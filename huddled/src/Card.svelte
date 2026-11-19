@@ -11,11 +11,13 @@
   import ReplySlot from "./ReplySlot.svelte";
   import StatePill from "./StatePill.svelte";
   import { hop, pop } from "./pop";
+  import { nick } from "./names";
   import type { Session } from "./types";
   import { hoverCard, ui } from "./ui.svelte";
   let { s, open, answer, flash, fail, selected = false, bye = false }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string; selected?: boolean; bye?: boolean } = $props();
   const wide = $derived(ui.size !== "custom");
-  const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
+  const where = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
+  const title = $derived(`${nick(s.id)} · ${where}`);
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
   const tags = $derived(s.chips.filter((c) => c.family !== "info").slice(0, 3));
   const live = $derived(s.subs.filter((g) => !g.ended_at));
@@ -40,7 +42,7 @@
 <div class="card" class:attn={!!need} class:selected class:bye data-sid={s.id} data-state={s.state} data-need={need?.icon} onclick={open} onpointerenter={(e) => ((hover = true), hoverCard(s.id, e.currentTarget))} onpointerleave={() => ((hover = false), ui.hover === s.id && (ui.hover = null))}>
   <Mascot id={s.id} state={s.state} need={need?.icon} size={64} {s} {flash} {bye} {title} />
   <div class="body">
-    <div class="head"><span class="name">{title}</span>{#if s.state !== "waiting"}<StatePill {s} />{/if}</div>
+    <div class="head"><span class="name"><b class="nick">{nick(s.id)}</b> <span class="where">{where}</span></span>{#if s.state !== "waiting"}<StatePill {s} />{/if}</div>
     <Chips chips={tags} {fail} />
     {#if live.length && wide}
       <div class="subrows">
