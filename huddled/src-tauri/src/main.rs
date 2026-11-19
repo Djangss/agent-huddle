@@ -201,11 +201,16 @@ fn migrate_state() {
 
 /// Only this rectangle (CSS px from the page) takes clicks; the transparent rest of the window passes them through.
 #[tauri::command]
-fn set_hit_area(app: AppHandle, cur: tauri::State<Cur>, x: f64, y: f64, w: f64, h: f64) {
+fn set_hit_area(app: AppHandle, x: f64, y: f64, w: f64, h: f64, vw: f64) {
     use gtk::prelude::WidgetExt;
     let Some(win) = app.get_webview_window("main") else { return };
-    // Page px times the webview zoom gives window px (big, huge and the `scale` key zoom the page).
-    let z = conf(&app).scale * cur.0.lock().unwrap().0.zoom();
+    // Window px per page px, measured (window width / page innerWidth) rather than guessed from the zoom settings:
+    // the window can be wider than config says (window rules, XWayland), and then the guess left buttons unclickable.
+    let (Ok(size), Ok(sf)) = (win.inner_size(), win.scale_factor()) else { return };
+    if vw <= 0.0 {
+        return;
+    }
+    let z = size.width as f64 / sf / vw;
     let (x0, y0) = ((x * z).floor() as i32, (y * z).floor() as i32);
     let (x1, y1) = (((x + w) * z).ceil() as i32, ((y + h) * z).ceil() as i32);
     if x1 - x0 < 20 || y1 - y0 < 20 {

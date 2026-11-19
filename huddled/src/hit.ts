@@ -7,5 +7,5 @@ export function hitArea() {
   if (!r.length) return;
   const x = Math.min(...r.map((b) => b!.left)), y = Math.min(...r.map((b) => b!.top));
   const w = Math.max(...r.map((b) => b!.right)) - x, h = Math.max(...r.map((b) => b!.bottom)) - y;
-  invoke("set_hit_area", { x, y, w, h }).catch(() => {});
+  invoke("set_hit_area", { x, y, w, h, vw: innerWidth }).catch(() => {});
 }
