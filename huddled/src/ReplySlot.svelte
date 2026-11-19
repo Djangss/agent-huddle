@@ -21,7 +21,7 @@
 {/if}
 
 <style>
-  .slot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; background: var(--slot-bg, #292929);
+  .slot { position: absolute; left: 0; right: 0; bottom: -5px; z-index: 2; /* into the card's bottom padding */ background: var(--slot-bg, #292929);
     opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity 160ms ease-out, transform 200ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
   .slot.show { opacity: 1; transform: none; pointer-events: auto; }
   .slot.flow { position: static; background: none; padding: 0; }
