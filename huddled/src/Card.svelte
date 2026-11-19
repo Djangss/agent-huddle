@@ -78,7 +78,7 @@
     animation: slide 250ms ease-out;
   }
   .card.attn { border-color: var(--need, var(--lime)); }
-  .body { flex: 1; min-width: 0; }
+  .body { flex: 1; min-width: 0; position: relative; } /* the floating Reply field anchors to it */
   .card.bye { animation: bye 400ms ease-in forwards; pointer-events: none; }
   .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .name { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

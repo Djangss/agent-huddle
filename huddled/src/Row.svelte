@@ -53,7 +53,7 @@
   .row.bye { animation: bye 400ms ease-in forwards; pointer-events: none; }
   .row:hover { background: #292929; }
   .row.selected { background: #2e2e2e; }
-  .body { flex: 1; min-width: 0; }
+  .body { flex: 1; min-width: 0; position: relative; } /* the floating Reply field anchors to it */
   .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .line :global(.chips) { margin: 0; flex: 0 1 auto; min-width: 0; overflow: hidden; }
   .name { font-weight: 700; min-width: 6ch; flex: 1 1 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

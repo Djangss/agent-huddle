@@ -206,8 +206,8 @@
       {#each restZone as s (s.id)}
         <Row {s} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
       {/each}
-      <!-- one reserve for the whole list: it gives its height to whichever card opens its Reply, so the widget never resizes -->
-      {#if sessions.some((x) => !x.pending && x.tmux_pane)}<div class="reserve" class:given={!!ui.open}><span class="family">{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 16 : 14} title={x.task ? `${x.dir} · ${x.task}` : x.dir} />{/each}</span></div>{/if}
+      <!-- the family: one static mini per session at the foot of the list -->
+      {#if order.length}<div class="reserve"><span class="family">{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 23 : 20} title={x.task ? `${x.dir} · ${x.task}` : x.dir} />{/each}</span></div>{/if}
       {#if !needZone.length && !restZone.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
       {#if voices.length}
         <button class="section" onclick={() => invoke("set_flag", { name: "voice_collapsed", on: (voiceOff = !voiceOff) })}>
