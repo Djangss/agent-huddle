@@ -365,8 +365,12 @@ fn main() {
             done[k] += 1;
             send("PostToolUse", k, json!({"tool_name": "TodoWrite", "tool_input": {"todos": todos(k, done[k])}}));
             if done[k] == n {
-                // One session ends its turn with a plain-text question.
-                let last = if k == 3 { "Table is ready. Want me to add a column for context windows?" } else { "All done." };
+                // One session ends its turn with a plain-text question, another with a <huddle-todo> block.
+                let last = match k {
+                    3 => "Table is ready. Want me to add a column for context windows?",
+                    2 => "Deployed to staging.\n\n<huddle-todo>\n- open the login page and sign in\n- check the new banner on mobile\n</huddle-todo>",
+                    _ => "All done.",
+                };
                 send("Stop", k, json!({"last_assistant_message": last}));
             }
         } else if tick % 16 == k {

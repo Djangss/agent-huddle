@@ -787,3 +787,40 @@ fn version_compare_and_parse() {
     let sl: serde_json::Value = serde_json::from_str(r#"{"event":"StatusLine","version":"2.2.0"}"#).unwrap();
     assert!(newer_than_checked(sl["version"].as_str().unwrap()));
 }
+
+fn stop_with(msg: &str) -> Session {
+    let mut v = vec![];
+    for (i, e) in [serde_json::json!({"session_id": "t", "event": "UserPromptSubmit", "prompt": "go"}), serde_json::json!({"session_id": "t", "event": "Stop", "last_assistant_message": msg})].iter().enumerate() {
+        apply(&mut v, e, i as u64);
+    }
+    v.remove(0)
+}
+
+#[test]
+fn huddle_todo_block_tags_the_card_until_next_prompt() {
+    let s = stop_with("Done.\n<huddle-todo>\n- check the login page\n- [ ] run `make`\n- [x]  restart  \n</huddle-todo>");
+    assert_eq!(s.todo, ["check the login page", "run `make`", "restart"]);
+    assert_eq!((s.subtitle.as_str(), s.chips[0].label.as_str(), s.chips[0].family.as_str()), ("check the login page", "For you · 3", "need"));
+    assert!(s.need_key().is_some());
+    let mut v = vec![s];
+    apply(&mut v, &serde_json::json!({"session_id": "t", "event": "UserPromptSubmit", "prompt": "ok"}), 5);
+    assert!(v[0].todo.is_empty() && v[0].need().is_none());
+}
+
+#[test]
+fn huddle_todo_parser_cases() {
+    // last of several, text after the block, wins over a trailing question
+    let s = stop_with("<huddle-todo>\n- old\n</huddle-todo>\nmore\n<huddle-todo>\n- new\n</huddle-todo>\nAnything else?");
+    assert_eq!((s.todo.as_slice(), s.subtitle.as_str(), s.chips[0].label.as_str()), (&["new".to_string()][..], "new", "For you · 1"));
+    assert!(s.question.is_some());
+    // nothing changes: inside a code fence, empty, unclosed, no block, no items, inline
+    for m in ["```\n<huddle-todo>\n- x\n</huddle-todo>\n```", "<huddle-todo>\n</huddle-todo>", "<huddle-todo>\n- x\n", "plain", "<huddle-todo>\nprose\n</huddle-todo>", "<huddle-todo>- x</huddle-todo>", "<huddle-todo>\n- old\n</huddle-todo>\n<huddle-todo>\n</huddle-todo>"] {
+        let s = stop_with(m);
+        assert!(s.todo.is_empty() && s.need().is_none() && s.subtitle == "Done", "{m}");
+    }
+    // a fenced block does not hide a real one; caps on count and length
+    let long = "z".repeat(300);
+    let many: String = (0..20).map(|i| format!("- i{i}\n")).collect();
+    let s = stop_with(&format!("```\n<huddle-todo>\n- fake\n</huddle-todo>\n```\n<huddle-todo>\n- {long}\n{many}</huddle-todo>"));
+    assert_eq!((s.todo.len(), s.todo[0].chars().count()), (8, 121));
+}

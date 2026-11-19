@@ -80,6 +80,7 @@ export interface Session {
   total: number;
   state: State;
   question: string | null;
+  todo: string[];
   pending: Pending | null;
   chips: Chip[];
   todos: Todo[];

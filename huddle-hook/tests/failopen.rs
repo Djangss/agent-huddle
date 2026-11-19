@@ -439,3 +439,24 @@ fn statusline_prev_flag_beats_the_state_file() {
     assert_eq!(run(&["--prev", ""]), b"", "an empty --prev means no previous command");
     assert_eq!(run(&[]), b"FILE", "no flag: fall back to the state file");
 }
+
+fn session_start(attended: Option<&str>) -> String {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_huddle-hook"));
+    c.arg("SessionStart").env("XDG_RUNTIME_DIR", rt("start")).env_remove("CLAUDE_CODE_SESSION_ATTENDED").stdin(Stdio::piped()).stdout(Stdio::piped());
+    if let Some(a) = attended {
+        c.env("CLAUDE_CODE_SESSION_ATTENDED", a);
+    }
+    let mut c = c.spawn().unwrap();
+    let _ = c.stdin.take().unwrap().write_all(br#"{"session_id":"s"}"#);
+    String::from_utf8(c.wait_with_output().unwrap().stdout).unwrap()
+}
+
+#[test]
+fn session_start_tells_attended_sessions_about_huddle_todo() {
+    for a in [None, Some("1")] {
+        let v: serde_json::Value = serde_json::from_str(&session_start(a)).unwrap();
+        assert_eq!(v["hookSpecificOutput"]["hookEventName"], "SessionStart");
+        assert!(v["hookSpecificOutput"]["additionalContext"].as_str().unwrap().contains("<huddle-todo>"));
+    }
+    assert!(session_start(Some("0")).is_empty(), "background sessions are not told");
+}

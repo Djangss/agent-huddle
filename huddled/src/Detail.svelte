@@ -12,6 +12,7 @@
   import { hop, pop, quiet } from "./pop";
   import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
+  import Todo from "./Todo.svelte";
   import Reply from "./Reply.svelte";
   import { nick } from "./names";
   import type { Session, State } from "./types";
@@ -102,6 +103,7 @@
         <Ask {s} {answer} />
       {/if}
     </div>
+    {#if s.todo.length}{#key s.todo.join("\n")}<Todo {s} can={v.reply} fail={(e) => fail?.(e)} />{/key}{/if}
     {#if v.reply}<Reply {s} fail={(e) => fail?.(e)} focus={ui.reply === s.id} />{/if}
     {#if v.voice}
       <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>

@@ -45,6 +45,7 @@ import CheckCircleO from "heroicons/24/outline/check-circle.svg?raw";
 import LockClosedS from "heroicons/24/solid/lock-closed.svg?raw";
 import ShieldExclamationS from "heroicons/24/solid/shield-exclamation.svg?raw";
 import ClipboardDocumentListS from "heroicons/24/solid/clipboard-document-list.svg?raw";
+import CheckS from "heroicons/24/solid/check.svg?raw";
 import QuestionMarkCircleS from "heroicons/24/solid/question-mark-circle.svg?raw";
 import ChatBubbleLeftEllipsisS from "heroicons/24/solid/chat-bubble-left-ellipsis.svg?raw";
 import DocumentTextS from "heroicons/24/solid/document-text.svg?raw";
@@ -116,6 +117,7 @@ export const solid: Record<string, string> = {
   "lock-closed": LockClosedS,
   "shield-exclamation": ShieldExclamationS,
   "clipboard-document-list": ClipboardDocumentListS,
+  "check": CheckS,
   "question-mark-circle": QuestionMarkCircleS,
   "chat-bubble-left-ellipsis": ChatBubbleLeftEllipsisS,
   "document-text": DocumentTextS,

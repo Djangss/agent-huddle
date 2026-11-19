@@ -127,9 +127,17 @@ fn statusline() -> ! {
     process::exit(code)
 }
 
+/// Told to every new interactive session through SessionStart `additionalContext` (reaches the model, checked on 2.1.328).
+const TODO_HINT: &str = "Agent Huddle: when you finish a reply and the user must verify or do something themselves (a manual check, a decision, a step only they can do), end that reply with a block listing each item as a line starting with \"- \", between <huddle-todo> and </huddle-todo> tags. Only things the user must do, never your own todo list. Omit the block when there is nothing.";
+
 fn main() {
-    if env::args().nth(1).as_deref() == Some("statusline") {
+    let ev = env::args().nth(1);
+    if ev.as_deref() == Some("statusline") {
         statusline();
+    }
+    // Background sessions (attended 0, e.g. the summariser's `claude -p`) must not be told.
+    if ev.as_deref() == Some("SessionStart") && env::var("CLAUDE_CODE_SESSION_ATTENDED").as_deref() != Ok("0") {
+        println!("{}", json!({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": TODO_HINT}}));
     }
     let Some((line, wait, input, sugg)) = build() else { return };
     let perm = wait.is_some();
