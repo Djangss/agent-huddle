@@ -813,8 +813,12 @@ fn huddle_todo_parser_cases() {
     let s = stop_with("<huddle-todo>\n- old\n</huddle-todo>\nmore\n<huddle-todo>\n- new\n</huddle-todo>\nAnything else?");
     assert_eq!((s.todo.as_slice(), s.subtitle.as_str(), s.chips[0].label.as_str()), (&["new".to_string()][..], "new", "For you · 1"));
     assert!(s.question.is_some());
-    // nothing changes: inside a code fence, empty, unclosed, no block, no items, inline
-    for m in ["```\n<huddle-todo>\n- x\n</huddle-todo>\n```", "<huddle-todo>\n</huddle-todo>", "<huddle-todo>\n- x\n", "plain", "<huddle-todo>\nprose\n</huddle-todo>", "<huddle-todo>- x</huddle-todo>", "<huddle-todo>\n- old\n</huddle-todo>\n<huddle-todo>\n</huddle-todo>"] {
+    // tags anywhere: inline, mid-sentence, items without a dash
+    for (m, want) in [("<huddle-todo>- x</huddle-todo>", vec!["x"]), ("Please: <huddle-todo>- a\n- b</huddle-todo> thanks", vec!["a", "b"]), ("<huddle-todo>\nprose\n</huddle-todo>", vec!["prose"])] {
+        assert_eq!(stop_with(m).todo, want, "{m}");
+    }
+    // nothing changes: inside a code fence, `inline` mention, empty, unclosed, no block, last block empty
+    for m in ["```\n<huddle-todo>\n- x\n</huddle-todo>\n```", "end with a `<huddle-todo>- x</huddle-todo>` block", "<huddle-todo>\n</huddle-todo>", "<huddle-todo>\n- x\n", "plain", "<huddle-todo>\n- old\n</huddle-todo>\n<huddle-todo>\n</huddle-todo>"] {
         let s = stop_with(m);
         assert!(s.todo.is_empty() && s.need().is_none() && s.subtitle == "Done", "{m}");
     }

@@ -328,24 +328,35 @@ const TODO_LEN: usize = 120;
 /// Items of the LAST `<huddle-todo>` block of a reply (text may follow it; blocks inside ``` fences and unclosed blocks are ignored).
 /// Items are `- ` or `- [ ] ` lines, trimmed and capped. Empty when there is no block or the last one has no items.
 fn todo(msg: &str) -> Vec<String> {
-    let (mut fenced, mut cur, mut last) = (false, None::<Vec<String>>, vec![]);
-    for l in msg.lines().map(str::trim) {
-        if l.starts_with("```") || l.starts_with("~~~") {
+    // Tags may sit anywhere (same line as items or prose); fenced code and `inline` mentions are examples, not requests.
+    let (mut fenced, mut text) = (false, String::new());
+    for l in msg.lines() {
+        let t = l.trim_start();
+        if t.starts_with("```") || t.starts_with("~~~") {
             fenced = !fenced;
-        } else if fenced {
-        } else if l == "<huddle-todo>" {
-            cur = Some(vec![]);
-        } else if l == "</huddle-todo>" {
-            last = cur.take().unwrap_or(last);
-        } else if let (Some(items), Some(i)) = (cur.as_mut(), l.strip_prefix("- ")) {
-            let i = i.trim_start();
-            let i = ["[ ]", "[x]", "[X]"].iter().find_map(|b| i.strip_prefix(b)).unwrap_or(i).trim();
-            if !i.is_empty() && items.len() < TODO_ITEMS {
-                items.push(short(i, TODO_LEN));
-            }
+        } else if !fenced {
+            text.push_str(l);
+            text.push('\n');
         }
     }
-    last
+    let (open, close) = ("<huddle-todo>", "</huddle-todo>");
+    for (end, _) in text.rmatch_indices(close) {
+        let Some(start) = text[..end].rfind(open) else { break };
+        if text[..start].ends_with('`') {
+            continue;
+        }
+        return text[start + open.len()..end]
+            .lines()
+            .map(|l| {
+                let i = l.trim().strip_prefix("- ").unwrap_or(l.trim()).trim_start();
+                ["[ ]", "[x]", "[X]"].iter().find_map(|b| i.strip_prefix(b)).unwrap_or(i).trim()
+            })
+            .filter(|i| !i.is_empty())
+            .take(TODO_ITEMS)
+            .map(|i| short(i, TODO_LEN))
+            .collect();
+    }
+    vec![]
 }
 
 // shortcut: substring match on the lowercased command, no shell parsing; misses obfuscated forms, may flag `echo "rm -rf"`.
