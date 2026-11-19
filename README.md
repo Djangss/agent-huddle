@@ -55,6 +55,7 @@ While the widget has focus (ignored while typing in a field):
 | 1-9 | Open the Nth card's detail |
 | Esc | Back |
 | t | Jump to its terminal |
+| r | Reply to the highlighted agent in its card (also opens on hover, for an agent that can take text) |
 | a / d | Allow / Deny the pending permission (plans: Approve / Keep planning); a risky command needs `a` twice within 3 s |
 | m | Mic: dictate into the session, or talk to a voice agent |
 | x | Close the session (press twice within 3 s) |

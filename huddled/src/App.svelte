@@ -17,6 +17,7 @@
   import type { Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
   import { ui } from "./ui.svelte";
+  import { detailView } from "./detail";
   import { canMic } from "./voice";
 
   let sessions = $state<Session[]>([]);
@@ -89,7 +90,7 @@
     return false;
   }
   function key(e: KeyboardEvent) {
-    if (e.key === "Escape") return void ((sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false));
+    if (e.key === "Escape") return void ((ui.reply = null), (sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false));
     if (e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
     const el = e.target as HTMLElement;
     if (e.ctrlKey || e.altKey || e.metaKey || el.closest("input, textarea, select, [contenteditable]") || picking || digestIds || recent || settings) return;
@@ -108,6 +109,7 @@
     else if (/^[1-9]$/.test(k) && ids[+k - 1]) sel = hi = ids[+k - 1];
     else if (!s) return;
     else if (k === "t") invoke("jump", { id: s.id }).catch(fail);
+    else if (k === "r" && !cur && detailView(s).reply) ui.reply = s.id; // the card's own Reply field opens, focused
     else if (k === "m" && canMic(ui.dictate, s)) invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail);
     else if (k === "x") { if (twice("x", s.id, "Press x again to close")) invoke("close_session", { id: s.id }).catch(fail); }
     else if ((k === "a" || k === "d") && s.pending && !s.pending.questions) {

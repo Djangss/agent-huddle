@@ -13,12 +13,17 @@
   import { hop, pop } from "./pop";
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
+  import { detailView } from "./detail";
   let { s, open, answer, flash, fail, selected = false, bye = false }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string; selected?: boolean; bye?: boolean } = $props();
   const wide = $derived(ui.size !== "custom");
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
   const tags = $derived(s.chips.filter((c) => c.family !== "info").slice(0, 3));
   const live = $derived(s.subs.filter((g) => !g.ended_at));
+  // Reply in the card: at rest nothing shows; it opens on hover or `r` for an agent that can take text, and stays while in use.
+  let hover = $state(false), using = $state(false);
+  const canReply = $derived(detailView(s).reply);
+  const replying = $derived(!!s.question && !s.pending && !!(s.voice || s.tmux_pane) || (canReply && (hover || using || ui.reply === s.id)));
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
   let confirm = $state(false);
   let timer: ReturnType<typeof setTimeout>;
@@ -36,7 +41,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="card" class:attn={!!need} class:selected class:bye data-sid={s.id} data-state={s.state} data-need={need?.icon} onclick={open}>
+<div class="card" class:attn={!!need} class:selected class:bye data-sid={s.id} data-state={s.state} data-need={need?.icon} onclick={open} onpointerenter={() => (hover = true)} onpointerleave={() => (hover = false)} onfocusin={(e) => (using = (e.target as Element).tagName === "INPUT")} onfocusout={() => ((using = false), ui.reply === s.id && (ui.reply = null))}>
   <Mascot id={s.id} state={s.state} need={need?.icon} size={64} {s} {flash} {bye} {title} />
   <div class="body">
     <div class="head"><span class="name">{title}</span>{#if s.state !== "waiting"}<StatePill {s} />{/if}</div>
@@ -54,7 +59,7 @@
     <div class="sub" class:lime={!!need || (!!flash && flash !== "Denied")}>{flash ?? plain(s.subtitle)}</div>
     <Perm {s} {answer} />
     <Ask {s} {answer} />
-    {#if s.question && !s.pending && (s.voice || s.tmux_pane)}<Reply {s} {fail} />{/if}
+    {#if replying}<Reply {s} {fail} focus={ui.reply === s.id} />{/if}
     {#if s.total}
       <div class="prog"><span class="n">{s.done}/{s.total}</span> {s.progress_label}</div>
       <div class="bar"><div class="fill" style:width="{pct}%"></div></div>
