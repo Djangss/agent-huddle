@@ -21,11 +21,14 @@
 {/if}
 
 <style>
-  .slot { position: absolute; left: 0; right: 0; bottom: -2px; z-index: 2; padding-top: 2px; background: var(--slot-bg, #292929);
+  .slot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; background: var(--slot-bg, #292929);
     opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity 160ms ease-out, transform 200ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
   .slot.show { opacity: 1; transform: none; pointer-events: auto; }
   .slot.flow { position: static; background: none; padding: 0; }
-  .slot :global(.reply) { margin-top: 0; }
+  /* floating: slim enough to sit on the footer line only, clear of the mic / jump / close buttons above it */
+  .slot :global(.reply) { margin-top: 0; gap: 4px; }
+  .slot:not(.flow) :global(.reply input) { padding: 1px 7px; font-size: 11.5px; line-height: 16px; }
+  .slot:not(.flow) :global(.reply button) { padding: 1px 10px; font-size: 11px; line-height: 16px; }
   .slot.flow :global(.reply) { margin-top: 8px; }
   @media (prefers-reduced-motion: reduce) { .slot { transition: none; } }
 </style>
