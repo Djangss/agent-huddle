@@ -53,6 +53,11 @@ The daemon registers three actions with kglobalaccel over D-Bus (`gdbus`, no ext
 - Nothing is queued: the needs-you tags stay on the cards. When a later event or the 30 s tick finds no game, one "N sessions need you" notification is sent, only if something was silenced and tags are still present.
 - The daemon never shows or focuses the window on events (that would steal focus from the game).
 
+## Startup robustness
+
+- **GL probe.** GTK3 can get no GL config on Wayland (seen with mesa 26.3.1 on KWin 6.8.3: `GtkGLArea` reports "No available configurations for the given pixel format"), and the transparent window then paints only its moving parts. When `WAYLAND_DISPLAY` is set and `GDK_BACKEND` is not, `huddled` first runs itself as `huddled --gl-probe` (before any GTK init in the parent, because GDK picks its backend at init). The probe realizes a `GtkGLArea` on an RGBA window without mapping it, and exits 0 on success, 1 with the error on stderr otherwise. On exit 1 or after 3 s the parent sets `GDK_BACKEND=x11` and logs the fallback line. An explicit `GDK_BACKEND` skips the probe.
+- **Version notice.** `CHECKED_VERSION` in `huddle-core/src/lib.rs` is the newest Claude Code version the payloads were checked on; it moves together with the "checked on" lines above. The daemon reads the running version from the status-line JSON `version` field, or from the last `"version"` in the transcript tail it already reads on `Stop`. A newer one raises a toast and a desktop notification once; the version announced is kept in the state-dir file `claude_notice`, so a restart does not repeat it. Not verified: that the status-line payload carries `version` (the transcript fallback covers it).
+
 ## Limits
 
 Crashed sessions (no `SessionEnd`) are pruned after 12h of silence. Collapse state is not persisted.

@@ -775,3 +775,15 @@ fn subagent_report_comes_from_its_handback_tool() {
     apply(&mut v, &sub_ev("SubagentStop", "a1", serde_json::json!({"agent_type": "general-purpose"})), 110);
     assert_eq!((v[0].subs[0].result.as_str(), v[0].subs[0].ended_at), ("ligne un\nligne deux", Some(110)));
 }
+
+#[test]
+fn version_compare_and_parse() {
+    use huddle_core::{newer_than_checked, tail_version};
+    assert!(newer_than_checked("2.1.330") && newer_than_checked("2.2.0"));
+    assert!(!newer_than_checked("2.1.327") && !newer_than_checked("2.1.40") && !newer_than_checked("junk"));
+    let t = "cut off\n{\"type\":\"user\",\"version\":\"2.1.330\"}\n{\"type\":\"summary\"}\n";
+    assert_eq!(tail_version(t).as_deref(), Some("2.1.330"));
+    assert_eq!(tail_version("{}"), None);
+    let sl: serde_json::Value = serde_json::from_str(r#"{"event":"StatusLine","version":"2.2.0"}"#).unwrap();
+    assert!(newer_than_checked(sl["version"].as_str().unwrap()));
+}

@@ -5,7 +5,7 @@ use huddle_core::config::{self, clamp_size, Config, Size};
 use huddle_core::launch;
 use huddle_core::summarize::{self, Cache};
 use huddle_core::voice::{self, agents_path, Voices};
-use huddle_core::{push_recent, write_atomic, add_placeholder, apply, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_usage, tick, Session, State};
+use huddle_core::{push_recent, write_atomic, add_placeholder, apply, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_usage, tail_version, newer_than_checked, tick, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
@@ -251,6 +251,18 @@ fn set_filter(on: bool) {
     } else {
         let _ = fs::remove_file(filter_file());
     }
+}
+
+/// One notice per new Claude Code version: the last version announced is kept in the state dir (`claude_notice`), so a restart does not repeat it.
+fn check_version(app: &AppHandle, v: &str) {
+    let f = flag_file("claude_notice");
+    if !newer_than_checked(v) || fs::read_to_string(&f).is_ok_and(|t| t.trim() == v) {
+        return;
+    }
+    write_atomic(&f, v.as_bytes());
+    let msg = format!("Claude Code {v} is newer than the version Agent Huddle was checked on; if something looks off, run the huddle-verify-hooks check.");
+    notify("Agent Huddle", &msg); // the 3 s toast is easy to miss, and invisible while the widget is hidden
+    let _ = app.emit("toast", msg);
 }
 
 fn flag_file(name: &str) -> PathBuf {
@@ -679,6 +691,9 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 let Ok(mut ev) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
                 if ev["event"] == "StatusLine" {
                     // Not a hook event: it must never reach `apply` (it would clear a pending dialog).
+                    if let Some(v) = ev["version"].as_str() {
+                        check_version(&app, v);
+                    }
                     let usage = app.state::<UsageState>();
                     let (mut s, mut u) = (shared.lock().unwrap(), usage.lock().unwrap());
                     let key = |s: &[Session]| s.iter().map(|x| (x.ctx_pct, x.model.clone())).collect::<Vec<_>>();
@@ -711,7 +726,11 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 }
                 // Disk reads happen before taking the lock. Subagent events (agent_id) carry the parent's session_id: skip them.
                 let main_turn = ev.get("agent_id").is_none();
-                let usage = (main_turn && name == "Stop").then(|| ev["transcript_path"].as_str().and_then(|p| act::read_tail(p, 65536)).and_then(|t| tail_usage(&t))).flatten();
+                let tail = (main_turn && name == "Stop").then(|| ev["transcript_path"].as_str().and_then(|p| act::read_tail(p, 65536))).flatten();
+                let usage = tail.as_deref().and_then(tail_usage);
+                if let Some(v) = tail.as_deref().and_then(tail_version) {
+                    check_version(&app, &v);
+                }
                 let git = (main_turn && matches!(name, "Stop" | "SessionStart")).then(|| ev["cwd"].as_str().map(act::git_head)).flatten();
                 if name == "UserPromptSubmit" && app.state::<Rec>().0.lock().unwrap().as_deref() == Some(sid) {
                     set_rec(&app, None);
@@ -812,7 +831,67 @@ fn drag_size(app: &AppHandle, custom: (f64, f64), d: (f64, f64)) {
     });
 }
 
+/// Runs in a child process before the parent starts GTK: the GDK backend is fixed at GTK init, so the check cannot happen in-process.
+/// Exit 0 when a GtkGLArea realizes on an RGBA window, 1 with the reason on stderr otherwise.
+fn gl_probe() -> ! {
+    use gtk::prelude::*;
+    if gtk::init().is_err() {
+        eprintln!("gtk init failed");
+        std::process::exit(1);
+    }
+    let w = gtk::Window::new(gtk::WindowType::Toplevel);
+    if let Some(v) = gtk::prelude::WidgetExt::screen(&w).and_then(|s| s.rgba_visual()) {
+        w.set_visual(Some(&v));
+    }
+    let a = gtk::GLArea::new();
+    w.add(&a);
+    a.realize(); // realizing alone creates the GL context: the window stays unmapped
+    match a.error() {
+        Some(e) => {
+            eprintln!("{}", e.message());
+            std::process::exit(1)
+        }
+        None => std::process::exit(0),
+    }
+}
+
+/// On Wayland without an explicit GDK_BACKEND, fall back to XWayland when GTK cannot get GL (some mesa/KWin combinations).
+fn gl_fallback() {
+    if env::var_os("WAYLAND_DISPLAY").is_none() || env::var_os("GDK_BACKEND").is_some() {
+        return;
+    }
+    let Ok(exe) = env::current_exe() else { return };
+    let Ok(mut c) = Command::new(exe).arg("--gl-probe").stdout(Stdio::null()).stderr(Stdio::piped()).spawn() else { return };
+    let mut err = c.stderr.take();
+    let reader = thread::spawn(move || {
+        let mut t = String::new();
+        if let Some(e) = err.as_mut() {
+            let _ = std::io::Read::read_to_string(e, &mut t);
+        }
+        t
+    });
+    let start = std::time::Instant::now();
+    let reason = loop {
+        match c.try_wait() {
+            Ok(Some(st)) if st.success() => return,
+            Ok(Some(_)) => break reader.join().unwrap_or_default().trim().to_string(),
+            Ok(None) if start.elapsed() < Duration::from_secs(3) => thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = c.kill();
+                let _ = c.wait();
+                break "probe timed out".into();
+            }
+        }
+    };
+    eprintln!("huddled: GL unavailable on Wayland ({reason}); using XWayland");
+    env::set_var("GDK_BACKEND", "x11");
+}
+
 fn main() {
+    if env::args().nth(1).as_deref() == Some("--gl-probe") {
+        gl_probe();
+    }
+    gl_fallback();
     let dir = env::var("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR not set");
     let sock = format!("{dir}/huddle.sock");
     if UnixStream::connect(&sock).is_ok() {

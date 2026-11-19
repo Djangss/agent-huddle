@@ -362,6 +362,24 @@ pub fn tail_usage(tail: &str) -> Option<(String, u64)> {
     })
 }
 
+/// Newest Claude Code version the hook payloads were checked on. Moves together with the "checked on" lines in docs/HOW-IT-WORKS.md.
+pub const CHECKED_VERSION: &str = "2.1.327";
+
+fn parse_version(v: &str) -> Option<(u32, u32, u32)> {
+    let mut p = v.trim().split('.').map(|n| n.parse().ok());
+    Some((p.next()??, p.next()??, p.next()??))
+}
+
+/// True when `v` parses and is newer than `CHECKED_VERSION`.
+pub fn newer_than_checked(v: &str) -> bool {
+    matches!((parse_version(v), parse_version(CHECKED_VERSION)), (Some(a), Some(b)) if a > b)
+}
+
+/// `version` of the last transcript line that has one (the first line of a tail may be cut).
+pub fn tail_version(tail: &str) -> Option<String> {
+    tail.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find_map(|v| v.get("version")?.as_str().map(Into::into))
+}
+
 /// Branch name from `.git/HEAD` text; a detached HEAD gives the short hash.
 pub fn head_branch(head: &str) -> String {
     let h = head.trim();

@@ -63,6 +63,11 @@ While the widget has focus (ignored while typing in a field):
 Actions apply to the open detail, else to the highlighted card.
 
 
+## Troubleshooting
+
+- **Widget looks broken or vanishes on Wayland.** On start, `huddled` checks that GTK can get OpenGL on Wayland. If not, it logs `GL unavailable on Wayland (...); using XWayland` and runs through XWayland. Set `GDK_BACKEND` yourself to skip the check.
+- **"Claude Code x.y.z is newer than the version Agent Huddle was checked on".** Shown once per new version. If something looks off, run the `huddle-verify-hooks` check (see [How it works](docs/HOW-IT-WORKS.md)).
+
 ## Learn more
 
 - [Configuration](docs/CONFIG.md): every key of `config.toml`.
