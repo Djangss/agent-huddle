@@ -159,10 +159,7 @@ pub fn launch(dir: &str, model: &str, prompt: &str, resume: Option<&str>) -> Res
             tmux(&["switch-client", "-c", tty, "-t", &format!("={name}")])?;
             raise(&ancestors(pid, parent_of))?;
         }
-        None => {
-            let mut c = Command::new("konsole").args(["-e", "tmux", "attach", "-t", &format!("={name}")]).spawn().map_err(|e| e.to_string())?;
-            std::thread::spawn(move || drop(c.wait()));
-        }
+        None => act::open_terminal(&format!("={name}"))?,
     }
     Ok(name)
 }

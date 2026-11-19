@@ -666,7 +666,9 @@ fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waitin
     if let Some(n) = x.voice.as_deref().filter(|n| !n.starts_with('-')) {
         act::run(Command::new("whisrs").args(["agent", n, "--stop"]))?;
     } else if let Some(p) = &x.tmux_pane {
-        // Stop claude only: the pane keeps its shell, so the tmux session and terminal stay open.
+        // Stop claude only. A widget-launched pane runs claude itself (no shell), so its session dies with it: send the
+        // terminal watching that session to another one instead of letting tmux detach it (which closes the terminal).
+        let _ = act::tmux(&["set-option", "-t", p, "detach-on-destroy", "off"]);
         let pid = x.ppid.and_then(|q| act::claude_pid(q, act::parent_of, act::proc_comm));
         let wp = act::tmux(&["display-message", "-p", "-t", p, "#{session_windows} #{window_panes}"]).unwrap_or_default();
         match act::close_how(pid, &wp) {

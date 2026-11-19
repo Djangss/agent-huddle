@@ -259,9 +259,21 @@ pub fn tmux(args: &[&str]) -> Result<String, String> {
 pub fn jump_tmux(pane: &str) -> Result<(), String> {
     let sid = tmux(&["display-message", "-p", "-t", pane, "#{session_id}"])?;
     let clients = tmux(&["list-clients", "-F", "#{client_activity} #{client_pid} #{client_tty} #{session_id}"])?;
-    let (pid, tty) = pick_client(&clients, &sid).ok_or("no tmux client attached")?;
+    let Some((pid, tty)) = pick_client(&clients, &sid) else {
+        // No terminal shows tmux any more (its window was closed): open one on this pane.
+        tmux(&["select-window", "-t", pane])?;
+        tmux(&["select-pane", "-t", pane])?;
+        return open_terminal(&sid);
+    };
     tmux(&["switch-client", "-c", tty, "-t", pane])?;
     raise(&ancestors(pid, parent_of))
+}
+
+/// A new Konsole window attached to tmux session `target` (an id like `$3`, or `=name`).
+pub fn open_terminal(target: &str) -> Result<(), String> {
+    let mut c = std::process::Command::new("konsole").args(["-e", "tmux", "attach", "-t", target]).spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || drop(c.wait())); // reap: no <defunct> child
+    Ok(())
 }
 
 /// Text for `send-keys -l`: one line, no control characters (an ESC or newline typed into the pane could do more than type).
