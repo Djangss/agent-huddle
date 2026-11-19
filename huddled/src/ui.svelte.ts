@@ -3,3 +3,11 @@
 // `attn` is the oldest needs-you session (the others look at its card); `rest` ticks when nothing needs you any more (everyone yawns).
 export const ui = $state({ size: "compact", dictate: false, rec: null as string | null, attn: null as string | null, rest: 0, reply: null as string | null, open: null as string | null,
   hover: null as string | null, last: "", sent: null as { id: string; queued: boolean } | null, queued: {} as Record<string, boolean> });
+
+/** Pointer enters a card: it becomes the `r` target, and an empty Reply field still focused in another card lets go
+ *  (otherwise the `r` would be typed into that old field). A field with text keeps its focus. */
+export function hoverCard(id: string, card: HTMLElement) {
+  ui.hover = id;
+  const a = document.activeElement;
+  if (a instanceof HTMLInputElement && !a.value && !card.contains(a)) a.blur();
+}
