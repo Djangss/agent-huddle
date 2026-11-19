@@ -44,7 +44,7 @@ body {
 .chip.need[data-icon="shield-exclamation"], .chip.need[data-icon="key"], .chip.need[data-icon="credit-card"], .chip.need[data-icon="exclamation-triangle"] { --need: #ef5350; color: #fff; }
 .chip.need[data-icon="question-mark-circle"], .chip.need[data-icon="document-text"], .chip.need[data-icon="user-group"] { --need: #5b9cf5; }
 .chip.need[data-icon="clipboard-document-list"] { --need: #a97cf5; }
-header {
+header { position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -100,4 +100,4 @@ header button.on { color: var(--lime); }
 .md :is(th, td) { border: 1px solid #333; padding: 3px 6px; text-align: left; vertical-align: top; }
 .md th { background: #1c1c1c; }
 
-header .family { display: flex; align-items: flex-end; gap: 1px; padding: 0 6px 2px; border-bottom: 1px solid #2a2a2a; }
+header .family { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 1px; padding: 0 6px 2px; border-bottom: 1px solid #2a2a2a; }
