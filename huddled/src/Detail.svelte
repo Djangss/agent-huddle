@@ -14,6 +14,7 @@
   import Perm from "./Perm.svelte";
   import Reply from "./Reply.svelte";
   import type { Session, State } from "./types";
+  import { ui } from "./ui.svelte";
   let { s, answer, flash, fail }: { s: Session; answer: (id: string, choice: string) => void; flash?: string; fail?: (e: unknown) => void } = $props();
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
@@ -99,7 +100,7 @@
         <Ask {s} {answer} />
       {/if}
     </div>
-    {#if v.reply}<Reply {s} fail={(e) => fail?.(e)} />{/if}
+    {#if v.reply}<Reply {s} fail={(e) => fail?.(e)} focus={ui.reply === s.id} />{/if}
     {#if v.voice}
       <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
         <Mic {s} fail={(e) => fail?.(e)} />

@@ -15,7 +15,8 @@
     ui.open = s.id;
     return () => void (ui.open === s.id && (ui.open = null));
   });
-  const hint = $derived(s.state === "working" ? "Working: your message waits its turn, nothing is interrupted" : "Reply…");
+  $effect(() => void (s.state !== "working" && ui.queued[s.id] && delete ui.queued[s.id]));
+  const hint = $derived(ui.queued[s.id] ? "Queued: your message waits its turn (↑ recalls it)" : s.state === "working" ? "Working: your message waits its turn, nothing is interrupted" : "Reply… (↑ recalls your last message)");
 </script>
 
 {#if can}

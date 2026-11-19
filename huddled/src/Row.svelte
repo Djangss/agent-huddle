@@ -8,8 +8,9 @@
   import StatePill from "./StatePill.svelte";
   import { hop, pop } from "./pop";
   import ReplySlot from "./ReplySlot.svelte";
+  import { ui } from "./ui.svelte";
   import type { Session } from "./types";
-  let { s, open, fail, selected = false, bye = false }: { s: Session; open: () => void; fail: (e: unknown) => void; selected?: boolean; bye?: boolean } = $props();
+  let { s, open, fail, flash, selected = false, bye = false }: { s: Session; open: () => void; fail: (e: unknown) => void; flash?: string; selected?: boolean; bye?: boolean } = $props();
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
   const tag = $derived(s.chips.find((c) => c.family === "status"));
   const live = $derived(s.subs.filter((g) => !g.ended_at));
@@ -30,8 +31,8 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="row" class:selected class:bye data-state={s.state} onclick={open} onpointerenter={() => (hover = true)} onpointerleave={() => (hover = false)}>
-  <Mascot id={s.id} state={s.state} size={44} {s} {bye} {title} />
+<div class="row" class:selected class:bye data-state={s.state} onclick={open} onpointerenter={() => ((hover = true), (ui.hover = s.id))} onpointerleave={() => ((hover = false), ui.hover === s.id && (ui.hover = null))}>
+  <Mascot id={s.id} state={s.state} size={44} {s} {flash} {bye} {title} />
   <div class="body">
     <div class="line">
       <span class="name">{title}</span>

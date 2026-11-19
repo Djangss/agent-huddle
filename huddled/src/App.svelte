@@ -42,6 +42,14 @@
   let sel = $state<string | null>(null);
   const cur = $derived(sessions.find((x) => x.id === sel));
   let flash = $state<Record<string, string>>({});
+  // A sent reply: the mascot thanks you (any flash but "Denied" is a pet) and the card says what happened.
+  $effect(() => {
+    const m = ui.sent;
+    if (!m) return;
+    flash[m.id] = m.queued ? "Queued" : "Sent";
+    setTimeout(() => delete flash[m.id], 2000);
+    ui.sent = null;
+  });
   function answer(id: string, choice: string) {
     if (choice !== "terminal") {
       flash[id] = choice === "allow" ? "Allowed" : choice === "always" ? "Always allowed" : choice === "deny" ? "Denied" : choice === "keep" ? "Still planning" : "Answered";
@@ -100,7 +108,7 @@
       if (sel) sel = id; // a detail stays open and follows
       hi = id;
     };
-    const s = cur ?? order.find((x) => x.id === hi);
+    const s = cur ?? order.find((x) => x.id === (ui.hover ?? hi));
     const k = e.key;
     if (k === "ArrowDown" || k === "j") move(1);
     else if (k === "ArrowUp" || k === "k") move(-1);
@@ -108,7 +116,7 @@
     else if (/^[1-9]$/.test(k) && ids[+k - 1]) sel = hi = ids[+k - 1];
     else if (!s) return;
     else if (k === "t") invoke("jump", { id: s.id }).catch(fail);
-    else if (k === "r" && !cur && !s.pending && s.tmux_pane) ui.reply = s.id; // the card's own Reply field opens, focused
+    else if (k === "r" && !s.pending && s.tmux_pane) ui.reply = s.id; // its Reply field (card or open detail) opens, focused
     else if (k === "m" && canMic(ui.dictate, s)) invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail);
     else if (k === "x") { if (twice("x", s.id, "Press x again to close")) invoke("close_session", { id: s.id }).catch(fail); }
     else if ((k === "a" || k === "d") && s.pending && !s.pending.questions) {
@@ -195,7 +203,7 @@
       {/each}
       {#if needZone.length && restZone.length}<div class="zone-label">Others</div>{/if}
       {#each restZone as s (s.id)}
-        <Row {s} {fail} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+        <Row {s} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
       {/each}
       <!-- one reserve for the whole list: it gives its height to whichever card opens its Reply, so the widget never resizes -->
       {#if sessions.some((x) => !x.pending && x.tmux_pane)}<div class="reserve" class:given={!!ui.open}></div>{/if}
