@@ -102,6 +102,8 @@ header button.on { color: var(--lime); }
 
 /* Reply field height: the card slot (ReplySlot) and the list reserve (App) trade it, so the widget keeps its size. */
 :root { --reply-h: 36px; }
-.reserve { height: var(--reply-h); flex: none; transition: height 200ms ease-out; }
+.reserve { height: var(--reply-h); flex: none; overflow: hidden; display: flex; align-items: flex-end; justify-content: center; transition: height 200ms ease-out; }
+/* the family: one static mini per session, huddled on a faint ground line (minis never animate: no CPU) */
+.reserve .family { display: flex; align-items: flex-end; gap: 1px; padding: 0 10px 3px; border-bottom: 1px solid #2a2a2a; }
 .reserve.given { height: 0; }
 @media (prefers-reduced-motion: reduce) { .reserve { transition: none; } }
