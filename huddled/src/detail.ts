@@ -22,3 +22,21 @@ export function detailView(s: Session): DetailView {
 
 /** The subagent shown in the bubble, or null (none picked, or it is gone): the bubble then falls back to the session. */
 export const pickSub = (s: Session, id: string | null): Sub | null => (id && s.subs.find((g) => g.id === id)) || null;
+
+/** The reply around its last real `<huddle-todo>` block (same rules as the daemon's parser: not in a fence, not `inline code`), so the checklist renders in its place; null when there is none. */
+export function splitTodo(text: string): [string, string] | null {
+  const [open, close] = ["<huddle-todo>", "</huddle-todo>"];
+  let fenced = false;
+  const masked = text.split("\n").map((l) => {
+    const fence = /^\s*(```|~~~)/.test(l);
+    const hide = fenced || fence;
+    if (fence) fenced = !fenced;
+    return hide ? " ".repeat(l.length) : l; // same length: offsets stay valid in `text`
+  }).join("\n");
+  for (let end = masked.lastIndexOf(close); end >= 0; end = masked.lastIndexOf(close, end - 1)) {
+    const start = masked.lastIndexOf(open, end);
+    if (start < 0) return null;
+    if (masked[start - 1] !== "`") return [text.slice(0, start), text.slice(end + close.length)];
+  }
+  return null;
+}

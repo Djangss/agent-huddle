@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detailView, pickSub } from "./detail.ts";
+import { detailView, pickSub, splitTodo } from "./detail.ts";
 import type { Session, Sub } from "./types.ts";
 
 const mk = (over: Partial<Session>): Session =>
@@ -40,4 +40,12 @@ test("pickSub falls back when the subagent is gone", () => {
   assert.equal(pickSub(s, "a")?.id, "a");
   assert.equal(pickSub(s, "b"), null);
   assert.equal(pickSub(s, null), null);
+});
+
+test("splitTodo: last real block, fences and inline code skipped", () => {
+  assert.deepEqual(splitTodo("a\n<huddle-todo>\n- x\n</huddle-todo>\nb"), ["a\n", "\nb"]);
+  assert.deepEqual(splitTodo("<huddle-todo>- 1</huddle-todo> mid <huddle-todo>- 2</huddle-todo>!"), ["<huddle-todo>- 1</huddle-todo> mid ", "!"]);
+  assert.deepEqual(splitTodo("x<huddle-todo>- r</huddle-todo>\n```\n<huddle-todo>- f</huddle-todo>\n```"), ["x", "\n```\n<huddle-todo>- f</huddle-todo>\n```"]);
+  assert.equal(splitTodo("use `<huddle-todo>- x</huddle-todo>`"), null);
+  assert.equal(splitTodo("plain"), null);
 });

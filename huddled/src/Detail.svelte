@@ -3,7 +3,7 @@
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import Footer from "./Footer.svelte";
-  import { detailView, pickSub, SUBS_SHOWN } from "./detail";
+  import { detailView, pickSub, splitTodo, SUBS_SHOWN } from "./detail";
   import { md, plain } from "./md";
   import Icon from "./Icon.svelte";
   import Mic from "./Mic.svelte";
@@ -28,6 +28,9 @@
   let picked = $state<{ id: string; sid: string; st: State } | null>(null);
   let allSubs = $state(false);
   const g = $derived(picked && picked.sid === s.id && picked.st === s.state ? pickSub(s, picked.id) : null);
+  // The checklist takes the place of its `<huddle-todo>` block in the reply; below the bubble when the block is not shown there.
+  const said = $derived(g ? null : v.bubble === "reply" ? v.text : v.bubble === "request" ? v.context : null);
+  const parts = $derived(s.todo.length && said ? splitTodo(said) : null);
   const subs = $derived(allSubs ? s.subs : s.subs.slice(-SUBS_SHOWN));
   let historyOpen = $state(false);
   let now = $state(0);
@@ -89,12 +92,12 @@
               <div class="caption">Done, no result.</div>
             {/if}
           {:else if v.bubble === "request"}
-            {#if v.context}<div class="md">{@html md(v.context)}</div>{/if}
+            {#if parts}{@render inline(parts)}{:else if v.context}<div class="md">{@html md(v.context)}</div>{/if}
           {:else if v.bubble === "step"}
             <div>{plain(v.text)}</div>
           {:else}
             {#if v.context}<div class="caption">{plain(v.context)}</div>{/if}
-            <div class="md">{@html md(v.text)}</div>
+            {#if parts}{@render inline(parts)}{:else}<div class="md">{@html md(v.text)}</div>{/if}
           {/if}
         </div>
       {/key}
@@ -103,7 +106,7 @@
         <Ask {s} {answer} />
       {/if}
     </div>
-    {#if s.todo.length}{#key s.todo.join("\n")}<Todo {s} can={v.reply} fail={(e) => fail?.(e)} />{/key}{/if}
+    {#if s.todo.length && !parts}{@render todo()}{/if}
     {#if v.reply}<Reply {s} fail={(e) => fail?.(e)} focus={ui.reply === s.id} />{/if}
     {#if v.voice}
       <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
@@ -168,6 +171,16 @@
   </div>
   <Footer {s} {fail} />
 </div>
+
+{#snippet todo()}
+  {#key s.todo.join("\n")}<Todo {s} can={v.reply} fail={(e) => fail?.(e)} />{/key}
+{/snippet}
+
+{#snippet inline([before, after]: [string, string])}
+  {#if before.trim()}<div class="md">{@html md(before)}</div>{/if}
+  {@render todo()}
+  {#if after.trim()}<div class="md">{@html md(after)}</div>{/if}
+{/snippet}
 
 {#snippet msg(who: string, text: string, rich: boolean)}
   <div class="who">{who}<button class="copy" title="Copy" onclick={() => copy(text)}><Icon name="clipboard-document" size={13} /></button></div>
