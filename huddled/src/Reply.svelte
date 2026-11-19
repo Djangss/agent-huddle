@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import type { Session } from "./types";
-  let { s, fail, focus = false }: { s: Session; fail: (e: unknown) => void; focus?: boolean } = $props();
+  let { s, fail, focus = false, hint = "Reply…" }: { s: Session; fail: (e: unknown) => void; focus?: boolean; hint?: string } = $props();
   let typed = $state("");
   const send = () => {
     const text = typed;
@@ -12,7 +12,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
 <form class="reply" onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
-  <input bind:value={typed} placeholder="Reply…" {@attach (el) => { if (focus) el.focus(); }} />
+  <input bind:value={typed} placeholder={hint} title={hint} {@attach (el) => { if (focus) el.focus(); }} />
   <button disabled={!typed.trim()}>Send</button>
 </form>
 

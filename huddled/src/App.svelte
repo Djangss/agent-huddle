@@ -197,6 +197,8 @@
       {#each restZone as s (s.id)}
         <Row {s} {fail} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
       {/each}
+      <!-- one reserve for the whole list: it gives its height to whichever card opens its Reply, so the widget never resizes -->
+      {#if sessions.some((x) => !x.pending && x.tmux_pane)}<div class="reserve" class:given={!!ui.open}></div>{/if}
       {#if !needZone.length && !restZone.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
       {#if voices.length}
         <button class="section" onclick={() => invoke("set_flag", { name: "voice_collapsed", on: (voiceOff = !voiceOff) })}>

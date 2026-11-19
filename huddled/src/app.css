@@ -99,3 +99,9 @@ header button.on { color: var(--lime); }
 .md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
 .md :is(th, td) { border: 1px solid #333; padding: 3px 6px; text-align: left; vertical-align: top; }
 .md th { background: #1c1c1c; }
+
+/* Reply field height: the card slot (ReplySlot) and the list reserve (App) trade it, so the widget keeps its size. */
+:root { --reply-h: 36px; }
+.reserve { height: var(--reply-h); flex: none; transition: height 200ms ease-out; }
+.reserve.given { height: 0; }
+@media (prefers-reduced-motion: reduce) { .reserve { transition: none; } }
