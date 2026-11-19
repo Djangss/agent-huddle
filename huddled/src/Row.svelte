@@ -7,17 +7,13 @@
   import Mascot from "./Mascot.svelte";
   import StatePill from "./StatePill.svelte";
   import { hop, pop } from "./pop";
-  import Reply from "./Reply.svelte";
-  import { detailView } from "./detail";
-  import { ui } from "./ui.svelte";
+  import ReplySlot from "./ReplySlot.svelte";
   import type { Session } from "./types";
   let { s, open, fail, selected = false, bye = false }: { s: Session; open: () => void; fail: (e: unknown) => void; selected?: boolean; bye?: boolean } = $props();
   const title = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
   const tag = $derived(s.chips.find((c) => c.family === "status"));
   const live = $derived(s.subs.filter((g) => !g.ended_at));
-  // Same as Card: Reply opens on hover or `r` for an agent that can take text, and stays while in use.
-  let hover = $state(false), using = $state(false);
-  const replying = $derived(detailView(s).reply && (hover || using || ui.reply === s.id));
+  let hover = $state(false);
   let confirm = $state(false);
   let timer: ReturnType<typeof setTimeout>;
   function close(e: MouseEvent) {
@@ -34,7 +30,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="row" class:selected class:bye data-state={s.state} onclick={open} onpointerenter={() => (hover = true)} onpointerleave={() => (hover = false)} onfocusin={(e) => (using = (e.target as Element).tagName === "INPUT")} onfocusout={() => ((using = false), ui.reply === s.id && (ui.reply = null))}>
+<div class="row" class:selected class:bye data-state={s.state} onclick={open} onpointerenter={() => (hover = true)} onpointerleave={() => (hover = false)}>
   <Mascot id={s.id} state={s.state} size={44} {s} {bye} {title} />
   <div class="body">
     <div class="line">
@@ -47,7 +43,7 @@
     </div>
     {#if live.length}<div class="subs">{#each live.slice(0, 4) as g (g.id)}<span title="{g.kind}: {g.desc}" in:pop out:hop><Mascot id={g.id} state="working" size={16} /></span>{/each}</div>{/if}
     <Footer {s} {fail} />
-    {#if replying}<Reply {s} {fail} focus={ui.reply === s.id} />{/if}
+    <ReplySlot {s} {fail} {hover} />
   </div>
 </div>
 

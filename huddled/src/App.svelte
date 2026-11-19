@@ -17,7 +17,6 @@
   import type { Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
   import { ui } from "./ui.svelte";
-  import { detailView } from "./detail";
   import { canMic } from "./voice";
 
   let sessions = $state<Session[]>([]);
@@ -109,7 +108,7 @@
     else if (/^[1-9]$/.test(k) && ids[+k - 1]) sel = hi = ids[+k - 1];
     else if (!s) return;
     else if (k === "t") invoke("jump", { id: s.id }).catch(fail);
-    else if (k === "r" && !cur && detailView(s).reply) ui.reply = s.id; // the card's own Reply field opens, focused
+    else if (k === "r" && !cur && !s.pending && s.tmux_pane) ui.reply = s.id; // the card's own Reply field opens, focused
     else if (k === "m" && canMic(ui.dictate, s)) invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail);
     else if (k === "x") { if (twice("x", s.id, "Press x again to close")) invoke("close_session", { id: s.id }).catch(fail); }
     else if ((k === "a" || k === "d") && s.pending && !s.pending.questions) {
