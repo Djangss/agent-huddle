@@ -4,6 +4,7 @@
   import { happy, idle, love, mad, scared, shy as shyFace, sad, sick, sleepy, smug, surprised, thinking, unsure, wink } from "blobatar/expression";
   import "blobatar/motion.css";
   import "blobatar/gaze.css";
+  import { idleSeeds } from "blobatar/idle";
   import { solid } from "./icons";
   import { cue, mood, motion } from "./mood";
   import "./tick";
@@ -22,6 +23,8 @@
   // The driver idles between pointer moves and switches itself off under reduced motion or without a fine pointer.
   const live = $derived(size >= 24);
   const eyes = gaze({ travel: 3 });
+  // Breathe and bob run on .w, outside the <svg>, as a GPU transform; Blobatar's seeded offsets keep the crowd out of step.
+  const seed = $derived(idleSeeds(id));
   // Waiting agents stare at you; ended ones park their eyes; the rest keep blobatar's idle glance.
   // While another session needs you (the oldest one, as the global shortcut picks), everyone else looks at its card.
   $effect(() => {
@@ -111,7 +114,7 @@
   onclick={(e) => live && !e.currentTarget.closest(".list.split") && (e.stopPropagation(), pet())}
 >
   {#if live}
-    <Blobatar {@attach eyes} name={id} {size} animate="always" expression={face} background={false} />
+    <span class="w" style:animation-delay="-{seed.phase}ms, -{seed.bob}ms"><Blobatar {@attach eyes} name={id} {size} animate="always" expression={face} background={false} /></span>
   {:else}
     <Blobatar name={id} {size} expression={face} background={false} />
   {/if}
@@ -129,8 +132,13 @@
   .m { position: relative; display: inline-block; flex: none; line-height: 0; transition: opacity 150ms ease-out; }
   /* Idle loops cost WebKit CPU: calm states keep only the blink (tick.ts). An mo-shake loop with no shake is pure waste. */
   .m.still :global(.mo-root) { animation: none; }
-  /* idle loops are driven by tick.ts at 15 fps, not by the browser at the display rate */
-  .m.loop :global(:is(.mo-root, .mo-breathe, .mo-bob, .mo-eyes, .mo-eye, .mo-eye > *)) { animation-play-state: paused; }
+  /* in-SVG idle loops are driven by tick.ts at 15 fps, not by the browser at the display rate */
+  .m.loop :global(:is(.mo-root, .mo-eyes, .mo-eye, .mo-eye > *)) { animation-play-state: paused; }
+  /* Blobatar's breathe and bob animate inside the <svg>: CPU restyle and repaint every step. .w redoes them as a composited
+     transform the browser runs off the main thread (never paused here, or tick.ts would step it). Calm: none, hover: on. */
+  .m :global(:is(.mo-breathe, .mo-bob)) { animation: none; }
+  .w { display: block; width: 100%; height: 100%; }
+  .m.loop:not(.calm) > .w, .m.loop:hover > .w { animation: breathe 2.8s ease-in-out infinite alternate, bob 3.4s ease-in-out infinite alternate; will-change: transform, scale, translate; }
   .dim { opacity: 0.45; }
   .asleep { opacity: 0.7; }
   .pet { cursor: pointer; }
@@ -146,6 +154,9 @@
   .nod { animation: nod 350ms ease-out; }
   .yawn { animation: yawn 1100ms ease-in-out; }
   .bye { animation: wave 400ms ease-in-out; }
+  /* Blobatar's amplitudes: the bob is 1.1 units of its 100-unit viewBox */
+  @keyframes breathe { to { scale: 1.022 0.982; } }
+  @keyframes bob { to { translate: 0 -1.1%; } }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
   @keyframes hop { 15% { transform: scale(1.12, 0.88); } 45% { transform: translateY(-45%) scale(0.92, 1.1); } 75% { transform: translateY(0) scale(1.15, 0.85); } 90% { transform: scale(0.97, 1.03); } }
   @keyframes shake { 20%, 60% { transform: translateX(-15%) rotate(-8deg); } 40%, 80% { transform: translateX(15%) rotate(8deg); } }
