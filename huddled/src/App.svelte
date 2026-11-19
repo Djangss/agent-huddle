@@ -172,6 +172,8 @@
     <span class="title" data-tauri-drag-region>Agent Huddle</span>
     {#if needN}<span class="need-count" data-tauri-drag-region>{needN} need{needN === 1 ? "s" : ""} you</span>{/if}
     <span class="spacer" data-tauri-drag-region></span>
+    <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
+    {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 21 : 18} title={x.task ? `${x.dir} · ${x.task}` : x.dir} />{/each}</span>{/if}
     <Menu
       {muted}
       {needsOnly}
@@ -206,8 +208,6 @@
       {#each restZone as s (s.id)}
         <Row {s} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
       {/each}
-      <!-- the family: one static mini per session at the foot of the list -->
-      {#if order.length}<div class="reserve"><span class="family">{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 23 : 20} title={x.task ? `${x.dir} · ${x.task}` : x.dir} />{/each}</span></div>{/if}
       {#if !needZone.length && !restZone.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
       {#if voices.length}
         <button class="section" onclick={() => invoke("set_flag", { name: "voice_collapsed", on: (voiceOff = !voiceOff) })}>

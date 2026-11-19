@@ -100,6 +100,4 @@ header button.on { color: var(--lime); }
 .md :is(th, td) { border: 1px solid #333; padding: 3px 6px; text-align: left; vertical-align: top; }
 .md th { background: #1c1c1c; }
 
-.reserve { height: 30px; flex: none; display: flex; align-items: flex-end; justify-content: center; }
-/* the family: one static mini per session (under 24 px, so never animated: no CPU), huddled on a faint ground line */
-.reserve .family { display: flex; align-items: flex-end; gap: 1px; padding: 0 10px 3px; border-bottom: 1px solid #2a2a2a; }
+header .family { display: flex; align-items: flex-end; gap: 1px; padding: 0 6px 2px; border-bottom: 1px solid #2a2a2a; }
