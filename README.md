@@ -41,6 +41,7 @@ New Claude Code sessions show up in the widget on their own. To remove everythin
 
 - **Click a card** to open the agent; **Esc** goes back.
 - **Lime means it needs you.** Answer on the card, or press **Meta+Alt+A** / **Meta+Alt+D** (KDE) to allow or deny the oldest request from anywhere.
+- **Several need you at once?** Click the lime **N need you** pill, press **f**, or press **Meta+Alt+T** (KDE): triage shows one request at a time, oldest first, and the next arrives after each answer (**a** / **d**, **1-9** then **Enter**, **s** to skip, **Esc** to leave).
 - **Pet a mascot** by clicking it.
 - **⋯ menu**: New session, Recent, Summarize all, Settings, size.
 
@@ -57,6 +58,7 @@ While the widget has focus (ignored while typing in a field):
 | t | Jump to its terminal |
 | r | Reply to the agent under the pointer, else the highlighted one, else the open detail (also opens on hover; any agent in tmux with no pending dialog). In the field, ↑ recalls your last message |
 | a / d | Allow / Deny the pending permission (plans: Approve / Keep planning); a risky command needs `a` twice within 3 s |
+| f | Triage: answer every waiting agent one by one. In triage: a / d / A (Allow always), 1-9 pick, Enter send, r reply, s or Space skip, t terminal, Esc leave |
 | m | Mic: dictate into the session, or talk to a voice agent |
 | x | Close the session (press twice within 3 s) |
 | Ctrl+= / Ctrl+- | Next / previous size preset (Compact, Wide, Big, Huge) |

@@ -54,6 +54,8 @@ header { position: relative;
 .title { font-weight: 600; }
 .count, .muted { color: var(--muted); }
 .need-count { color: var(--lime); font-size: 12px; font-weight: 600; }
+header button.need-count { color: var(--lime); font-size: 12px; font-weight: 600; padding: 0; cursor: pointer; }
+header button.need-count.pill { padding: 1px 8px; background: color-mix(in srgb, var(--lime) 18%, transparent); border-radius: 999px; cursor: pointer; }
 .zone-label { color: var(--muted); font-size: 11px; padding: 4px 2px 0; text-transform: uppercase; letter-spacing: 0.05em; }
 .spacer { flex: 1; }
 header button {

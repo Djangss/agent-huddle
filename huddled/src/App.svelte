@@ -2,7 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Card from "./Card.svelte";
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
@@ -18,6 +18,7 @@
   import Icon from "./Icon.svelte";
   import type { Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
+  import { skip, syncQueue } from "./triage";
   import { ui } from "./ui.svelte";
   import { canMic } from "./voice";
 
@@ -42,7 +43,11 @@
   }
   let collapsed = $state(false);
   let sel = $state<string | null>(null);
-  const cur = $derived(sessions.find((x) => x.id === sel));
+  // Triage: the queue of needs-you ids (current first), `handled` answered so far, `held` the answered one kept 0.7 s so its mascot can say thanks.
+  let triage = $state<string[] | null>(null);
+  let handled = $state(0);
+  let held = $state<string | null>(null);
+  const cur = $derived(sessions.find((x) => x.id === (triage ? (held ?? triage[0]) : sel)));
   let flash = $state<Record<string, string>>({});
   // A sent reply: the mascot thanks you (any flash but "Denied" is a pet) and the card says what happened.
   $effect(() => {
@@ -53,6 +58,10 @@
     ui.sent = null;
   });
   function answer(id: string, choice: string) {
+    if (triage && choice !== "terminal" && id === triage[0]) {
+      held = id;
+      setTimeout(() => (held = null), 700);
+    }
     if (choice !== "terminal") {
       flash[id] = choice === "allow" ? "Allowed" : choice === "always" ? "Always allowed" : choice === "deny" ? "Denied" : choice === "keep" ? "Still planning" : "Answered";
       setTimeout(() => delete flash[id], 2000);
@@ -71,8 +80,29 @@
   const terminals = $derived(shownSessions.filter((x) => !x.voice));
   const needZone = $derived(terminals.filter(isNeed));
   const restZone = $derived(needsOnly ? [] : terminals.filter((x) => !isNeed(x)));
-  $effect(() => void (ui.attn = oldestNeed(sessions)));
+  $effect(() => void (ui.attn = triage?.[0] ?? oldestNeed(sessions)));
   const needN = $derived(sessions.filter(isNeed).length);
+  function openTriage() {
+    const q = syncQueue([], sessions);
+    if (!q.length) return;
+    (sel = null), (picking = false), (recent = false), (settings = false), (digestIds = null), (handled = 0), (triage = q);
+  }
+  // Answered elsewhere or new requests: the queue follows the sessions.
+  $effect(() => {
+    if (!triage) return;
+    if (picking || recent || settings || digestIds) return void (triage = null);
+    const next = syncQueue(triage, sessions);
+    if (next === triage) return;
+    handled += triage.filter((id) => !next.includes(id)).length;
+    triage = next;
+  });
+  // Queue empty: everyone yawns once, then back to the list, unless a new request lands first (cleanup cancels the timer).
+  $effect(() => {
+    if (!triage || triage.length || held) return;
+    untrack(() => ui.rest++);
+    const t = setTimeout(() => (triage = null), 1500);
+    return () => clearTimeout(t);
+  });
   const voices = $derived(sessions.filter((x) => x.voice));
   const shownVoices = $derived(shownSessions.filter((x) => x.voice));
   let voiceOff = $state(false);
@@ -98,11 +128,31 @@
     armTimer = setTimeout(() => (armed = ""), 3000);
     return false;
   }
+  function decide(k: string, s: Session) {
+    const plan = s.pending?.kind === "plan";
+    if (k === "d") answer(s.id, plan ? "keep" : "deny");
+    else if (s.pending?.kind !== "risky" || twice("a", s.id, "Press a again to allow")) answer(s.id, "allow");
+  }
   function key(e: KeyboardEvent) {
-    if (e.key === "Escape") return void ((ui.reply = null), (sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false));
+    if (e.key === "Escape") return void ((ui.reply = null), (triage = null), (sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false));
     if (e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
     const el = e.target as HTMLElement;
     if (e.ctrlKey || e.altKey || e.metaKey || el.closest("input, textarea, select, [contenteditable]") || picking || digestIds || recent || settings) return;
+    if (triage) {
+      const s = held ? null : cur;
+      const k = e.key;
+      const q = !!s?.pending?.questions;
+      if (!s) return;
+      if (k === "s" || k === " ") triage = skip(triage);
+      else if (k === "t") (invoke("jump", { id: s.id }).catch(fail), (triage = null));
+      else if (k === "A" && s.pending?.rule) answer(s.id, "always");
+      else if (q && /^[1-9]$/.test(k)) ui.ask = { seq: ui.ask.seq + 1, n: +k };
+      else if (q && k === "Enter") ui.ask = { seq: ui.ask.seq + 1, n: 0 };
+      else if (k === "r" && !s.pending && s.tmux_pane) ui.reply = s.id;
+      else if ((k === "a" || k === "d") && s.pending && !q) decide(k, s);
+      else return;
+      return void e.preventDefault();
+    }
     const ids = order.map((x) => x.id);
     const at = ids.indexOf(sel ?? hi ?? "");
     const move = (d: number) => {
@@ -116,16 +166,14 @@
     else if (k === "ArrowUp" || k === "k") move(-1);
     else if (k === "Enter" && hi && !sel) sel = hi;
     else if (/^[1-9]$/.test(k) && ids[+k - 1]) sel = hi = ids[+k - 1];
+    else if (k === "f") openTriage();
     else if (!s) return;
     else if (k === "t") invoke("jump", { id: s.id }).catch(fail);
     else if (k === "r" && !s.pending && s.tmux_pane) ui.reply = s.id; // its Reply field (card or open detail) opens, focused
     else if (k === "m" && canMic(ui.dictate, s)) invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail);
     else if (k === "x") { if (twice("x", s.id, "Press x again to close")) invoke("close_session", { id: s.id }).catch(fail); }
-    else if ((k === "a" || k === "d") && s.pending && !s.pending.questions) {
-      const plan = s.pending.kind === "plan";
-      if (k === "d") answer(s.id, plan ? "keep" : "deny");
-      else if (s.pending.kind !== "risky" || twice("a", s.id, "Press a again to allow")) answer(s.id, "allow");
-    } else return;
+    else if ((k === "a" || k === "d") && s.pending && !s.pending.questions) decide(k, s);
+    else return;
     e.preventDefault();
   }
   let toast = $state("");
@@ -152,7 +200,7 @@
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<Usage>("get_usage").then((u) => (usage = u));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
-    const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload)), listen<string>("toast", (e) => fail(e.payload))];
+    const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload)), listen<string>("toast", (e) => fail(e.payload)), listen("triage", openTriage)];
     return () => un.forEach((p) => void p.then((f) => f()));
   });
 </script>
@@ -165,13 +213,13 @@
 
 <div class="panel" {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
   <header data-tauri-drag-region>
-    {#if cur || picking || digestIds || recent || settings}
-      <button title="Back" onclick={() => ((picking = false), (sel = null), (digestIds = null), (recent = false), (settings = false))}><Icon name="arrow-left" /></button>
+    {#if cur || triage || picking || digestIds || recent || settings}
+      <button title="Back" onclick={() => ((picking = false), (triage = null), (sel = null), (digestIds = null), (recent = false), (settings = false))}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
     <span class="title" data-tauri-drag-region>Agent Huddle</span>
-    {#if needN}<span class="need-count" data-tauri-drag-region>{needN} need{needN === 1 ? "s" : ""} you</span>{/if}
+    {#if needN}<button class="need-count" class:pill={needN > 1} title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}>{needN} need{needN === 1 ? "s" : ""} you</button>{/if}
     <span class="spacer" data-tauri-drag-region></span>
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
     {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x.id)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
@@ -197,9 +245,13 @@
     <Digest ids={digestIds} {fail} />
   {:else if !collapsed && picking}
     <NewSession {fail} done={() => (picking = false)} />
+  {:else if !collapsed && triage && !cur}
+    <div class="clear"><Icon name="check-circle" size={40} />All clear</div>
   {:else if !collapsed && cur && !split}
-    <Detail s={cur} {answer} {fail} flash={flash[cur.id]} />
+    {#if triage}{@render strip(triage)}{/if}
+    {#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}
   {:else if !collapsed}
+    {#if triage && cur}{@render strip(triage)}{/if}
     <div class="main">
     <div class="list" class:split>
       {#each needZone as s (s.id)}
@@ -226,9 +278,25 @@
         {/if}
       {/if}
     </div>
-    {#if split && cur}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/if}
+    {#if split && cur}{#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}{/if}
     </div>
   {/if}
   {#if !collapsed && !picking && !digestIds && !recent && !settings && !(cur && !split)}<UsageBar {usage} active={shown && docVisible} />{/if}
   {#if toast}<div class="toast">{toast}</div>{/if}
 </div>
+
+{#snippet strip(q: string[])}
+  <div class="triage" data-sid={q[0]}>
+    <b>{handled + 1} / {handled + q.length}</b>
+    <span class="next">{#each q.slice(1, 6) as id (id)}<Mascot {id} state={sessions.find((x) => x.id === id)?.state ?? "waiting"} size={22} title={nick(id)} />{/each}</span>
+    <span class="keys">a allow · d deny · 1-9 pick · Enter send · s skip · t terminal · Esc leave</span>
+  </div>
+{/snippet}
+
+<style>
+  .triage { display: flex; align-items: center; gap: 8px; padding: 0 14px 4px; font-size: 11px; color: var(--muted); }
+  .triage b { color: var(--lime); }
+  .next { display: flex; gap: 2px; }
+  .keys { margin-left: auto; text-align: right; }
+  .clear { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--lime); font-weight: 600; }
+</style>

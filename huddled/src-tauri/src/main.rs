@@ -441,6 +441,14 @@ struct Armed(Mutex<Option<(String, u64)>>);
 /// Global shortcut (see `huddle_core::keys`): act on the oldest needs-you card, then toast which session was answered.
 fn shortcut(app: &AppHandle, action: &str) {
     let Some(x) = keys::oldest_need(&app.state::<Shared>().lock().unwrap()).cloned() else { return };
+    if action == "triage" {
+        // The widget needs focus to read the keys; an explicit press is the one time the daemon asks for it.
+        if let Some(w) = app.get_webview_window("main").filter(|w| w.is_visible().unwrap_or(false)) {
+            let _ = w.set_focus();
+        }
+        let _ = app.emit("triage", ());
+        return;
+    }
     let t = x.title();
     let msg = if action == "jump" {
         jump_to(&x).map(|_| format!("Jumped to {t}"))

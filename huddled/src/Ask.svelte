@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Question, Session } from "./types";
+  import { ui } from "./ui.svelte";
   let { s, answer }: { s: Session; answer: (id: string, choice: string) => void } = $props();
   const qs = $derived<Question[]>(s.pending?.questions ?? []);
   let picked = $state<Record<string, string[]>>({}); // question text -> chosen labels
@@ -11,8 +12,8 @@
   }
   // Multi-select answers are comma-joined labels (Claude Code's `answers` shape), in option order. Typed text is the answer
   // as is (single choice: instead of the radio; multi: after the labels).
-  const send = (e: Event) => {
-    e.stopPropagation();
+  const send = (e?: Event) => {
+    e?.stopPropagation();
     const text = (q: Question) => other[q.question]?.trim();
     const labels = (q: Question) => q.options.map((o) => o.label).filter((l) => picked[q.question]?.includes(l));
     const answers = Object.fromEntries(qs.map((q) => [q.question, (text(q) && !q.multiSelect ? [text(q)] : [...labels(q), ...(text(q) ? [text(q)] : [])]).join(",")]));
@@ -20,6 +21,16 @@
     picked = {};
     other = {};
   };
+  // Triage keys (App): a digit picks that option of the first unanswered question (else toggles in the first multi-select), Enter sends.
+  let seen = ui.ask.seq;
+  $effect(() => {
+    if (ui.ask.seq === seen) return;
+    seen = ui.ask.seq;
+    if (!ui.ask.n) return void (ready && send());
+    const q = qs.find((x) => !picked[x.question]?.length && !other[x.question]?.trim()) ?? qs.find((x) => x.multiSelect);
+    const o = q?.options[ui.ask.n - 1];
+    if (q && o) pick(q, o.label);
+  });
 </script>
 
 {#if s.pending?.questions}
