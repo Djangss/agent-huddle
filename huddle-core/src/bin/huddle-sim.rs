@@ -23,6 +23,8 @@ const DEMO_SESSIONS: [(&str, &str, Todos); 5] = [
     ("site", "Docs pages", &[("Write pages", "Writing pages"), ("Check links", "Checking links"), ("Build site", "Building site")]),
     ("api-gateway", "Rate limiter", &[]),
 ];
+// The demo's folders: site works in atlas's repo, so the list groups two agents under one project.
+const DEMO_DIRS: [&str; 5] = ["atlas", "pixel-forge", "notes", "atlas", "api-gateway"];
 static DEMO: AtomicBool = AtomicBool::new(false);
 fn table() -> &'static [(&'static str, &'static str, Todos)] {
     if DEMO.load(Relaxed) { &DEMO_SESSIONS } else { &SESSIONS }
@@ -32,7 +34,7 @@ const TOOLS: [(&str, &str, &str); 3] = [("Bash", "command", "python render.py"),
 fn msg(ev: &str, k: usize, extra: Value) -> Value {
     let mut m = json!({
         "session_id": format!("sim-{k}"), "event": ev, "hook_event_name": ev,
-        "cwd": format!("/home/{}/{}", if DEMO.load(Relaxed) { "demo" } else { "sim" }, table()[k].0), "tmux_pane": format!("%{k}"), "ppid": 1,
+        "cwd": format!("/home/{}/{}", if DEMO.load(Relaxed) { "demo" } else { "sim" }, if DEMO.load(Relaxed) { DEMO_DIRS[k] } else { table()[k].0 }), "tmux_pane": format!("%{k}"), "ppid": 1,
     });
     m.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
     m
@@ -105,29 +107,28 @@ enum Step {
 }
 use Step::*;
 
-const PIXEL_REPLY: &str = "Blur and bloom are in, the frame got faster:\n\n- `blur`: **2.1 ms** (was 4.8)\n- `bloom`: 0.4 ms\n- tone-mapping is next\n\n```\nframe  11.8 ms -> 9.3 ms\n```";
+const PIXEL_REPLY: &str = "Blur and bloom are in, the frame got faster:\n\n- `blur`: **2.1 ms** (was 4.8)\n- `bloom`: 0.4 ms\n- tone-mapping is next\n\nBenchmark it yourself:\n\n```bash\ncargo bench frame\n```";
+const SITE_TODO: &str = "Docs are built and the links check out. Only you can check these:\n\n<huddle-todo>\n- Read the new setup page\n- Open the preview on a phone\n- Approve the screenshots\n</huddle-todo>";
 const SUB_REPORT: &str = "Tone curves benchmarked:\n\n| curve | ms |\n|---|---|\n| ACES | 0.31 |\n| Reinhard | 0.18 |\n| AgX | 0.42 |\n\n**ACES** keeps the highlights: use it.";
 const SUBS: [(&str, &str, &str); 2] = [("Benchmark tone curves", "Explore", "cargo bench tonemap"), ("Write the ACES shader", "general-purpose", "shaders/aces.wgsl")];
 
-/// (ms after the previous step, step). ~51 s; the beats are listed in docs/video/scenario.md.
-const STORY: [(u64, Step); 20] = [
+/// (ms after the previous step, step). ~44 s; the beats are the launch film's (docs/video/agent-huddle-launch.script.ts).
+const STORY: [(u64, Step); 18] = [
     (0, Recent),
     (800, Start(0)), (600, Start(1)), (600, Start(2)), (600, Start(3)),
-    (2400, Perm(0)), // Allow
-    (1600, Perm(1)), // risky: arm, confirm (after the demo pets atlas)
-    (1300, Perm(2)), // Always
-    (1200, Question),
-    (1200, Stop(1, PIXEL_REPLY)),
-    (900, Stop(2, "Digest drafted. Want me to add the Friday standup notes?")),
-    (3800, Prompt(2, "Yes, add them")),
-    (3300, Prompt(1, "Tone-map with ACES")), // the detail of pixel-forge is open
+    (2400, Perm(0)), // Allow, then a pet: a heart
+    (1500, Question), // pick, Send
+    (1000, Stop(3, SITE_TODO)), // For you: the demo ticks the checklist off, then Verified
+    (5200, Stop(1, PIXEL_REPLY)), // the detail of pixel-forge: copy the command
+    (4200, Prompt(1, "Tone-map with ACES")),
     (0, Subs),
     (2000, SubDone(0)),
     (4500, Stop(0, "PR #16 is open: login now goes through the token service.")),
+    (0, Stop(3, "Docs are live: thanks for checking.")), // after Verified: its checklist goes, nothing of it needs you
     (1000, SubDone(1)),
-    (1000, Stop(2, "Added the standup notes to the digest.")),
-    (9000, Stop(1, "Tone-mapping done: the frame now takes **9.3 ms**.")), // back on the list; all calm: everyone yawns
-    (12500, End), // the settings beat plays out
+    (1000, Stop(2, "Digest drafted: this week's notes, grouped by topic.")),
+    (6000, Stop(1, "Tone-mapping done: the frame now takes **9.3 ms**.")), // back on the list; all calm: everyone yawns
+    (9000, End),
 ];
 const DEMO_REQS: [(&str, Option<&str>); 3] = [("npm test -- auth", None), ("rm -rf dist", None), ("npm run lint", Some("npm run lint:*"))];
 const DEMO_TOOLS: [[(&str, &str, &str); 3]; 3] = [
@@ -187,7 +188,9 @@ fn step(s: Step) {
             BUSY[k].store(true, Relaxed);
         }
         Stop(k, msg) => {
-            BUSY[k].store(false, Relaxed);
+            if let Some(b) = BUSY.get(k) {
+                b.store(false, Relaxed); // only the first three ever work; site (3) just ends its turn
+            }
             if k == 0 {
                 send("PostToolUse", 0, json!({"tool_name": "Bash", "tool_input": {"command": "gh pr create"}, "tool_response": {"stdout": "https://github.com/demo/atlas/pull/16\n"}}));
             }

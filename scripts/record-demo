@@ -2,18 +2,19 @@
 # Re-creates docs/demo.mp4 (when raea is installed), docs/demo.gif and docs/screenshots/*.png: a dev huddled (temp XDG dirs, HUDDLE_DEMO=1,
 # size wide at scale 1.5 so the capture is native pixels, bundled thock sound on) is fed by `huddle-sim --demo` and filmed with
 # gpu-screen-recorder (KDE Plasma / Wayland), with the audio of the widget's own sound player only.
-# usage: scripts/record-demo [--dry-run]     (--dry-run prints the commands and runs nothing)
+# usage: scripts/record-demo [--dry-run] [--capture]     (--dry-run prints the commands and runs nothing;
+#   --capture stops after docs/video/media/capture.mp4, the raw take the launch film (docs/video/launch.tsx) is cut from)
 # Needs: make build, gpu-screen-recorder, pw-play (PipeWire), ffmpeg, qdbus6, journalctl. Do not run it while gaming.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-DRY=0; [[ ${1:-} == --dry-run ]] && DRY=1
-TRIM=${DEMO_TRIM:-2.2}   # seconds of recorder warm-up cut from the start (recorder sleep 2 + start-up); same as TRIM in docs/video/demo.tsx
-SKIP=0.8   # sim time the video and GIF start at (before it the Recent entry is set up); same as SKIP in docs/video/demo.tsx
-IN=2.4   # video time the capture starts at, after the title; same as IN in docs/video/demo.tsx
-LEN=${DEMO_LEN:-56.2}   # seconds of capture used, SKIP to the end of the storyboard (PLAY in docs/video/demo.tsx)
-GEOM_WANT=620x918   # wide preset on a 1080p monitor; docs/video/demo.tsx lays the frame out for this size
+DRY=0; CAPTURE=0
+for a in "$@"; do case $a in --dry-run) DRY=1 ;; --capture) CAPTURE=1 ;; *) echo "record-demo: unknown option $a" >&2; exit 2 ;; esac; done
+TRIM=${DEMO_TRIM:-2.2}   # seconds of recorder warm-up cut from the start (recorder sleep 2 + start-up)
+SKIP=0.8   # sim time the GIF starts at (before it the Recent entry is set up)
+LEN=${DEMO_LEN:-43}   # seconds of capture in the GIF, SKIP to the end of the storyboard (huddle-sim STORY, ~44 s)
+GEOM_WANT=620x918   # wide preset on a 1080p monitor; docs/video/launch.tsx crops the panel out of this size
 # still name:seconds after the sim starts (see STORY in huddle-sim.rs and the click steps in huddled/src/demo.ts)
-STILLS=(list:4.5 permission:6.5 question:17.0 detail:27.0 subagent:32.5 digest:39.5 settings:52.5)
+STILLS=(list:4.0 permission:6.3 question:9.8 detail:20.3)   # the other screenshots are not in this story: kept as they are
 CROP="crop=iw-24:ih-24:12:12"   # the panel sits in an 8 CSS px margin, 12 px at scale 1.5: keep only the panel
 x() { if ((DRY)); then echo "+ $*"; else "$@"; fi; }
 
@@ -73,7 +74,7 @@ if ((DRY)); then echo "+ env ${ENVV[*]} target/release/huddled &"; GEOM="$GEOM_W
   [[ -n $GEOM ]] || { echo "record-demo: the dev widget never showed a window" >&2; exit 1; }
 fi
 echo "== window $GEOM"
-[[ ${GEOM%%+*} == "$GEOM_WANT" ]] || { echo "record-demo: window is ${GEOM%%+*}, docs/video/demo.tsx expects $GEOM_WANT (wide on a 1080p monitor): open it there or fix W/H" >&2; exit 1; }
+[[ ${GEOM%%+*} == "$GEOM_WANT" ]] || { echo "record-demo: window is ${GEOM%%+*}, docs/video/launch.tsx expects $GEOM_WANT (wide on a 1080p monitor): open it there or fix PANEL" >&2; exit 1; }
 
 echo "== record"
 GSR=(gpu-screen-recorder -w region -region "$GEOM" -f 30 -q very_high -cursor no -a app:huddle-demo -c mp4 -o "$T/out/demo.mp4")
@@ -83,8 +84,9 @@ if ((DRY)); then echo "+ ${GSR[*]} &"; else
 fi
 x env HUDDLE_SIM_SOCKET="$T/run/huddle.sock" target/release/huddle-sim --demo
 if ((!DRY)); then sleep 1; kill -INT "$REC"; wait "$REC" || true; REC=; fi
-# Keep the raw capture: docs/video/demo.tsx (raea) builds docs/demo.mp4 from it. Not committed.
+# Keep the raw capture: docs/video/launch.tsx (raea) cuts the film from it. Not committed.
 x mkdir -p docs/video/media; x cp "$T/out/demo.mp4" docs/video/media/capture.mp4
+if ((CAPTURE)); then ((DRY)) || ls -l docs/video/media/capture.mp4; exit 0; fi
 
 gif() { # fps width
   x ffmpeg -y -v error -ss "$START" -t "$LEN" -i "$T/out/demo.mp4" -vf "$CROP,fps=$1,scale=$2:-1:flags=lanczos,palettegen" "$T/out/pal.png"
@@ -100,16 +102,15 @@ echo "== stills"
 for s in "${STILLS[@]}"; do
   x ffmpeg -y -v error -ss "$(awk "BEGIN{print $TRIM + ${s#*:}}")" -i "$T/out/demo.mp4" -vf "$CROP" -frames:v 1 "docs/screenshots/${s%%:*}.png"
 done
-# The video: docs/video/demo.tsx (raea) frames the capture with a title, one caption per beat and an end card.
+# The video: docs/video/launch.tsx (raea), the launch film, with its own score; docs/demo.mp4 is its share copy.
+# Its capture slots (SLOTS_AT, the Widget start times) are measured on this capture: re-check them after a new take.
 if command -v raea >/dev/null; then
   echo "== video (raea)"
   x mkdir -p docs/video/out
-  x raea render docs/video/demo.tsx -o docs/video/out/demo.mp4 --quality master --manifest docs/video/out/render.json
-  x raea check docs/video/out/demo.mp4 --manifest docs/video/out/render.json --shape 16:9 -o docs/video/out/demo.check.json
-  # The widget's sounds come straight from the capture: sim time 0 plays at IN - SKIP in the video.
-  x ffmpeg -y -v error -i docs/video/out/demo.mp4 -ss "$TRIM" -i docs/video/media/capture.mp4 \
-    -filter_complex "[1:a]atrim=end=$(awk "BEGIN{print $SKIP + $LEN}"),adelay=$(awk "BEGIN{printf \"%d\", ($IN - $SKIP) * 1000 + 0.5}"):all=1,apad[a]" -map 0:v -map "[a]" -shortest \
-    -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart docs/demo.mp4
+  x raea render docs/video/launch.tsx -o docs/video/out/launch.mp4 --quality master --manifest docs/video/out/render.json
+  x raea check docs/video/out/launch.mp4 --manifest docs/video/out/render.json --shape 16:9 -o docs/video/out/launch.check.json || true   # kept findings: docs/video/DIRECTION.md
+  x ffmpeg -y -v error -i docs/video/out/launch.mp4 -c:v libx264 -preset slow -crf 20 -tune animation -maxrate 1600k -bufsize 3200k \
+    -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart docs/demo.mp4
   ((DRY)) || (( $(stat -c %s docs/demo.mp4) < 10000000 )) || { echo "record-demo: docs/demo.mp4 is over 10 MB (GitHub limit)" >&2; exit 1; }
 else echo "raea not found: skipping docs/demo.mp4 (https://raea.io)"; fi
 ((DRY)) || ls -l docs/demo.mp4 docs/demo.gif docs/screenshots

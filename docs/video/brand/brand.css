@@ -1,0 +1,16 @@
+/* Agent Huddle's own look, by hand from huddled/src/app.css (no website to read). */
+@font-face { font-family: "Inter"; src: url("media/fonts/InterVariable.woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono"; src: url("media/fonts/JetBrainsMono-Regular.woff2"); }
+:root {
+  --brand-accent: #d4f53c;
+  --brand-background: #0e0e0e;
+  --brand-surface: #1a1a1a;
+  --brand-text: #f2f2f2;
+  --brand-muted: #9a9a9a;
+  --brand-color-1: #d4f53c;
+  --brand-color-2: #1a1a1a;
+  --brand-font-heading: "Inter", sans-serif;
+  --brand-font: "Inter", sans-serif;
+  --brand-font-mono: "JetBrains Mono", monospace;
+  --brand-radius: 18px;
+}

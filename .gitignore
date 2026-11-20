@@ -6,3 +6,5 @@ huddled/src-tauri/gen/
 docs/video/media/
 docs/video/out/
 docs/video/frames/
+docs/video/assets/
+docs/video/styles.gen.ts

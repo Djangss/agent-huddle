@@ -1,0 +1,4 @@
+{ "palette": { "primary": "#d4f53c", "accent": "#d4f53c", "surface": "#0e0e0e", "text_on_surface": "#f2f2f2", "text_on_accent": "#111111" },
+  "fonts": { "heading": "Inter", "body": "Inter", "mono": "JetBrains Mono" },
+  "logos": [{ "file": "brand/logo.svg", "type": "mark", "on": "dark" }],
+  "source": { "by_hand": { "palette": "huddled/src/app.css --lime and the widget's dark ground", "fonts": "huddled/src/assets/fonts", "logos": "huddled/src-tauri/icons/icon.svg (scripts/logo.mjs)" } } }
