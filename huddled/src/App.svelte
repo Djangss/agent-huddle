@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { onMount, untrack } from "svelte";
   import Card from "./Card.svelte";
   import Mascot from "./Mascot.svelte";
@@ -182,6 +183,17 @@
     setTimeout(() => (toast = ""), 3000);
   }
 
+  // Files dropped on a card, row or detail open that session's Reply with their paths in it.
+  function dropped(paths: string[], at: { x: number; y: number }) {
+    const box = (k: number) => document.elementFromPoint(at.x / k, at.y / k)?.closest<HTMLElement>("[data-drop]");
+    const el = box(window.devicePixelRatio) ?? box(1); // physical px, but some GTK builds report logical
+    const s = sessions.find((x) => x.id === el?.dataset.drop);
+    if (!s || !paths.length) return;
+    if (s.pending || !(s.tmux_pane || (s.question && s.voice))) return fail("This session can't take a reply now: drop the file in its terminal");
+    ui.drop = { id: s.id, paths };
+    ui.reply = s.id;
+  }
+
   onMount(() => {
     invoke<Session[]>("get_sessions").then(setSessions);
     const theme = (t: Record<string, string>) => {
@@ -200,7 +212,7 @@
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<Usage>("get_usage").then((u) => (usage = u));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
-    const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload)), listen<string>("toast", (e) => fail(e.payload)), listen("triage", openTriage)];
+    const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload)), listen<string>("toast", (e) => fail(e.payload)), listen("triage", openTriage), getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && dropped(e.payload.paths, e.payload.position))];
     return () => un.forEach((p) => void p.then((f) => f()));
   });
 </script>

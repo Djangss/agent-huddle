@@ -39,7 +39,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="card" class:attn={!!need} class:selected class:bye data-sid={s.id} data-state={s.state} data-need={need?.icon} onclick={open} onpointerenter={(e) => ((hover = true), hoverCard(s.id, e.currentTarget))} onpointerleave={() => ((hover = false), ui.hover === s.id && (ui.hover = null))}>
+<div class="card" class:attn={!!need} class:selected class:bye data-sid={s.id} data-drop={s.id} data-state={s.state} data-need={need?.icon} onclick={open} onpointerenter={(e) => ((hover = true), hoverCard(s.id, e.currentTarget))} onpointerleave={() => ((hover = false), ui.hover === s.id && (ui.hover = null))}>
   <Mascot id={s.id} state={s.state} need={need?.icon} size={64} {s} {flash} {bye} {title} />
   <div class="body">
     <div class="head"><span class="name"><b class="nick">{nick(s.id)}</b> <span class="where">{where}</span></span>{#if s.state !== "waiting"}<StatePill {s} />{/if}</div>

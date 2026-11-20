@@ -552,6 +552,15 @@ async fn talk(app: AppHandle, id: String, fresh: bool) -> Result<(), String> {
 }
 
 /// Typed message: a voice agent gets it through whisrs, a tmux session as its next prompt (only when it is not busy).
+/// A pasted image (raw body, `x-mime` header) saved to the cache; returns its path for the Reply text.
+#[tauri::command]
+fn save_paste(req: tauri::ipc::Request) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = req.body() else { return Err("expected image bytes".into()) };
+    let mime = req.headers().get("x-mime").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let base = env::var("XDG_CACHE_HOME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/.cache", env::var("HOME").unwrap_or_default()));
+    act::save_paste(&Path::new(&base).join("agent-huddle/paste"), bytes, mime).map(|p| p.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 async fn say(app: AppHandle, id: String, text: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -958,7 +967,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, save_paste, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

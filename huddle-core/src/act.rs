@@ -297,6 +297,31 @@ pub fn send_text(pane: &str, text: &str) -> Result<(), String> {
     tmux(&["send-keys", "-t", pane, "Enter"]).map(drop)
 }
 
+/// Biggest pasted image we keep: a 4K screenshot PNG is ~10 MB.
+pub const PASTE_MAX: usize = 25 << 20;
+
+/// Save pasted image bytes in `dir` (made 0700) under a name we pick; returns the path to type into the reply.
+/// shortcut: files are never deleted, add a prune by age if the dir grows.
+pub fn save_paste(dir: &std::path::Path, bytes: &[u8], mime: &str) -> Result<std::path::PathBuf, String> {
+    let ext = match mime {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        _ => return Err(format!("can't attach {mime}: only PNG, JPEG, GIF or WebP images")),
+    };
+    if bytes.is_empty() || bytes.len() > PASTE_MAX {
+        return Err(format!("image is empty or over {} MB", PASTE_MAX >> 20));
+    }
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(|e| e.to_string())?;
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let path = dir.join(format!("paste-{}-{:09}.{ext}", t.as_secs(), t.subsec_nanos()));
+    let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path).map_err(|e| e.to_string())?;
+    std::io::Write::write_all(&mut f, bytes).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
 /// Most recently active tmux client (the one the user is looking at). Input: `activity pid tty session_id` lines.
 pub fn current_client(clients: &str) -> Option<(u64, &str, &str)> {
     clients.lines().filter_map(|l| {
@@ -393,6 +418,18 @@ mod tests {
         fs::create_dir_all(&d).unwrap();
         assert_eq!(lookup(&d.to_string_lossy(), "/tmp", "13-x"), (None, None));
         assert_eq!(lookup("", "/tmp", "13-x"), (None, None));
+    }
+
+    #[test]
+    fn paste_saves_images_only_with_our_name() {
+        let d = std::env::temp_dir().join(format!("huddle-paste-{}", std::process::id()));
+        let p = save_paste(&d, b"\x89PNG", "image/png").unwrap();
+        assert!(p.starts_with(&d) && p.extension().unwrap() == "png");
+        assert_eq!(fs::read(&p).unwrap(), b"\x89PNG");
+        assert!(save_paste(&d, b"x", "text/html").is_err());
+        assert!(save_paste(&d, b"", "image/png").is_err());
+        assert!(save_paste(&d, &vec![0; PASTE_MAX + 1], "image/png").is_err());
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
