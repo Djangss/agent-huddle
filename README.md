@@ -1,3 +1,5 @@
+<p align="center"><img src="huddled/src-tauri/icons/icon.svg" alt="Agent Huddle logo: three Blobatar mascots in a huddle" width="128"></p>
+
 # Agent Huddle
 
 https://github.com/user-attachments/assets/8fa3ec3a-412c-46ae-b2d8-1d37d5f01b55
