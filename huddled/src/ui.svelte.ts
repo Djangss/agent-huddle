@@ -2,10 +2,11 @@
 // `dictate` (a dictation tool exists: terminal mics shown) and `rec` (id of the session being recorded).
 // `ask` is a triage key for the open question card: n is the option 1-9, 0 sends (seq changes on each press).
 // `drop`: files dropped on a session's card, for its Reply field to insert.
+// `checks`: ticked For-you items per session and list, shared by its card and its detail view.
 // `attn` is the oldest needs-you session (the others look at its card); `rest` ticks when nothing needs you any more (everyone yawns).
 export const ui = $state({ size: "compact", dictate: false, rec: null as string | null, attn: null as string | null, rest: 0, reply: null as string | null,
   hover: null as string | null, ask: { seq: 0, n: 0 }, last: "", sent: null as { id: string; queued: boolean } | null, queued: {} as Record<string, boolean>,
-  drop: null as { id: string; paths: string[] } | null });
+  drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]> });
 
 /** Pointer enters a card: it becomes the `r` target, and an empty Reply field still focused in another card lets go
  *  (otherwise the `r` would be typed into that old field). A field with text keeps its focus. */

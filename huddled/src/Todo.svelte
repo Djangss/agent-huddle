@@ -2,9 +2,13 @@
   import { invoke } from "@tauri-apps/api/core";
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
+  import { untrack } from "svelte";
   // `can`: the session takes text now (same condition as the Reply field).
   let { s, can, fail }: { s: Session; can: boolean; fail: (e: unknown) => void } = $props();
-  let done = $state<boolean[]>([]); // local to the widget; the block changes with the next Stop, which remounts this
+  // Shared by the card and the detail; keyed by the list, which changes with the next Stop (that remounts this).
+  const key = untrack(() => `${s.id}\n${s.todo.join("\n")}`);
+  ui.checks[key] ??= [];
+  const done = ui.checks[key]; // read back: the store's reactive proxy, not the plain [] just assigned
   const verified = () => {
     const pick = (on: boolean) => s.todo.filter((_, i) => !!done[i] === on).join(", ") || "none";
     invoke("say", { id: s.id, text: `verified: ${pick(true)}; not done: ${pick(false)}` })
@@ -13,7 +17,8 @@
   };
 </script>
 
-<div class="todo">
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="todo" onclick={(e) => e.stopPropagation()}>
   <div class="head">For you</div>
   {#each s.todo as item, i}
     <label><input type="checkbox" bind:checked={done[i]} /> {item}</label>

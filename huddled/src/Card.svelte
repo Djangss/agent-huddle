@@ -7,6 +7,7 @@
   import Mic from "./Mic.svelte";
   import Mascot from "./Mascot.svelte";
   import Ask from "./Ask.svelte";
+  import Todo from "./Todo.svelte";
   import Perm from "./Perm.svelte";
   import ReplySlot from "./ReplySlot.svelte";
   import StatePill from "./StatePill.svelte";
@@ -54,9 +55,10 @@
         {#if live.length > 3}<span class="more">+{live.length - 3}</span>{/if}
       </div>
     {/if}
-    <div class="sub" class:lime={!!need || (!!flash && flash !== "Denied")}>{flash ?? plain(s.subtitle)}</div>
+    {#if flash || !s.todo.length}<div class="sub" class:lime={!!need || (!!flash && flash !== "Denied")}>{flash ?? plain(s.subtitle)}</div>{/if}
     <Perm {s} {answer} />
     <Ask {s} {answer} />
+    {#if s.todo.length}{#key s.todo.join("\n")}<Todo {s} can={!s.pending && !!s.tmux_pane} {fail} />{/key}{/if}
     <ReplySlot {s} {fail} {hover} />
     {#if s.total}
       <div class="prog"><span class="n">{s.done}/{s.total}</span> {s.progress_label}</div>
