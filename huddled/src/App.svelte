@@ -19,6 +19,7 @@
   import { hitArea } from "./hit";
   import Recent from "./Recent.svelte";
   import Settings from "./Settings.svelte";
+  import Broadcast from "./Broadcast.svelte";
   import Icon from "./Icon.svelte";
   import type { Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
@@ -96,12 +97,12 @@
   function openTriage() {
     const q = syncQueue([], sessions);
     if (!q.length) return;
-    (sel = null), (picking = false), (recent = false), (settings = false), (digestIds = null), (handled = 0), (triage = q);
+    (sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (handled = 0), (triage = q);
   }
   // Answered elsewhere or new requests: the queue follows the sessions.
   $effect(() => {
     if (!triage) return;
-    if (picking || recent || settings || digestIds) return void (triage = null);
+    if (picking || recent || settings || telling || digestIds) return void (triage = null);
     const next = syncQueue(triage, sessions);
     if (next === triage) return;
     handled += triage.filter((id) => !next.includes(id)).length;
@@ -120,9 +121,10 @@
   let picking = $state(false);
   let recent = $state(false);
   let settings = $state(false);
+  let telling = $state(false); // the "Tell all agents" panel
   let digestIds = $state<string[] | null>(null);
   const needy = (x: Session) => (isNeed(x) ? 0 : 1);
-  const openDigest = () => ((sel = null), (picking = false), (recent = false), (settings = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
+  const openDigest = () => ((sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
   $effect(() => void (document.documentElement.dataset.size = ui.size));
   const split = $derived((ui.size === "wide" || ui.size === "big" || ui.size === "huge") && !!cur); // wide, big, huge: detail beside the list
   // Keyboard: `hi` is the card the arrows move over (shown as selected); the open detail, when any, is the target.
@@ -145,10 +147,10 @@
     else if (s.pending?.kind !== "risky" || twice("a", s.id, "Press a again to allow")) answer(s.id, "allow");
   }
   function key(e: KeyboardEvent) {
-    if (e.key === "Escape") return void ((ui.reply = null), (triage = null), (sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false));
+    if (e.key === "Escape") return void ((ui.reply = null), (triage = null), (sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false), (telling = false));
     if (e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
     const el = e.target as HTMLElement;
-    if (e.ctrlKey || e.altKey || e.metaKey || el.closest("input, textarea, select, [contenteditable]") || picking || digestIds || recent || settings) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || el.closest("input, textarea, select, [contenteditable]") || picking || digestIds || recent || settings || telling) return;
     if (triage) {
       const s = held ? null : cur;
       const k = e.key;
@@ -246,8 +248,8 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="panel" oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
   <header data-tauri-drag-region>
-    {#if cur || triage || picking || digestIds || recent || settings}
-      <button title="Back" onclick={() => ((picking = false), (triage = null), (sel = null), (digestIds = null), (recent = false), (settings = false))}><Icon name="arrow-left" /></button>
+    {#if cur || triage || picking || digestIds || recent || settings || telling}
+      <button title="Back" onclick={() => ((picking = false), (triage = null), (sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false))}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
@@ -259,9 +261,10 @@
     <Menu
       {muted}
       {needsOnly}
-      onNew={() => ((sel = null), (digestIds = null), (recent = false), (settings = false), (picking = !picking))}
-      onRecent={() => ((sel = null), (digestIds = null), (picking = false), (settings = false), (recent = !recent))}
-      onSettings={() => ((sel = null), (digestIds = null), (picking = false), (recent = false), (settings = !settings))}
+      onNew={() => ((sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false), (picking = !picking))}
+      onRecent={() => ((sel = null), (digestIds = null), (picking = false), (settings = false), (telling = false), (recent = !recent))}
+      onTell={() => ((sel = null), (digestIds = null), (picking = false), (recent = false), (settings = false), (telling = !telling))}
+      onSettings={() => ((sel = null), (digestIds = null), (picking = false), (recent = false), (telling = false), (settings = !settings))}
       onDigest={openDigest}
       onNeeds={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}
       onMute={() => invoke("toggle_mute")}
@@ -272,6 +275,8 @@
   </header>
   {#if !collapsed && settings}
     <Settings {fail} />
+  {:else if !collapsed && telling}
+    <Broadcast {sessions} {fail} />
   {:else if !collapsed && recent}
     <Recent {fail} done={() => (recent = false)} />
   {:else if !collapsed && digestIds}
@@ -324,7 +329,7 @@
     {#if split && cur}{#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}{/if}
     </div>
   {/if}
-  {#if !collapsed && !picking && !digestIds && !recent && !settings && !(cur && !split)}<UsageBar {usage} active={shown && docVisible} />{/if}
+  {#if !collapsed && !picking && !digestIds && !recent && !settings && !telling && !(cur && !split)}<UsageBar {usage} active={shown && docVisible} />{/if}
   {#if toast}<div class="toast">{toast}</div>{/if}
   {#if ctx && ctxS}<CardMenu s={ctxS} x={ctx.x} y={ctx.y} done={() => (ctx = null)} {fail} />{/if}
 </div>

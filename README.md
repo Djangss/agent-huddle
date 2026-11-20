@@ -45,7 +45,7 @@ New Claude Code sessions show up in the widget on their own. To remove everythin
 - **Lime means it needs you.** Answer on the card, or press **Meta+Alt+A** / **Meta+Alt+D** (KDE) to allow or deny the oldest request from anywhere.
 - **Several need you at once?** Click the lime **N need you** pill, press **f**, or press **Meta+Alt+T** (KDE): triage shows one request at a time, oldest first, and the next arrives after each answer (**a** / **d**, **1-9** then **Enter**, **s** to skip, **Esc** to leave).
 - **Pet a mascot** by clicking it.
-- **⋯ menu**: New session, Recent, Summarize all, Settings, size.
+- **⋯ menu**: New session, Recent, Summarize all, Tell all agents (one message to every agent, or a standing instruction added to every prompt), Settings, size.
 
 ### Keyboard
 

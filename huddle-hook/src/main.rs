@@ -130,14 +130,27 @@ fn statusline() -> ! {
 /// Told to every new interactive session through SessionStart `additionalContext` (reaches the model, checked on 2.1.328).
 const TODO_HINT: &str = "Agent Huddle: when you finish a reply and the user must verify or do something themselves (a manual check, a decision, a step only they can do), end that reply with a block listing each item as a line starting with \"- \", between <huddle-todo> and </huddle-todo> tags. Only things the user must do, never your own todo list. Omit the block when there is nothing. When the user must run a shell command, give each one alone in its own one-line ```bash block, with no prompt sign: Agent Huddle shows copy and run buttons on it.";
 
+/// The user's standing instruction (set in the widget), told with every prompt they submit.
+fn standing(text: &str) -> Value {
+    let c = format!("Standing instruction from the user, set in Agent Huddle for all their sessions (follow it unless this prompt says otherwise):\n{text}");
+    json!({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": c}})
+}
+
 fn main() {
     let ev = env::args().nth(1);
     if ev.as_deref() == Some("statusline") {
         statusline();
     }
     // Background sessions (attended 0, e.g. the summariser's `claude -p`) must not be told.
-    if ev.as_deref() == Some("SessionStart") && env::var("CLAUDE_CODE_SESSION_ATTENDED").as_deref() != Ok("0") {
+    let attended = env::var("CLAUDE_CODE_SESSION_ATTENDED").as_deref() != Ok("0");
+    if ev.as_deref() == Some("SessionStart") && attended {
         println!("{}", json!({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": TODO_HINT}}));
+    }
+    // Before build(): it reads stdin, and an excluded or bad event returns early without sending.
+    if ev.as_deref() == Some("UserPromptSubmit") && attended {
+        if let Some(t) = config::instruction() {
+            println!("{}", standing(&t));
+        }
     }
     let Some((line, wait, input, sugg)) = build() else { return };
     let perm = wait.is_some();
@@ -165,4 +178,16 @@ fn main() {
         println!("{d}");
     }
     process::exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn standing_instruction_is_prompt_context() {
+        let v = standing("Keep going on your own.");
+        assert_eq!(v["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit");
+        assert!(v["hookSpecificOutput"]["additionalContext"].as_str().unwrap().ends_with("\nKeep going on your own."));
+    }
 }

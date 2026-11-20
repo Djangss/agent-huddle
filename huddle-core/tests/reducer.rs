@@ -735,6 +735,21 @@ fn always_is_offered_for_plain_permissions_never_for_risky() {
 }
 
 #[test]
+fn broadcast_reaches_tmux_sessions_working_or_at_their_prompt_never_a_dialog() {
+    let mut v = run(3); // mid-turn
+    v[0].tmux_pane = Some("%1".into());
+    assert!(v[0].takes_broadcast(), "working: Claude Code queues the text");
+    v[0].tmux_pane = None;
+    assert!(!v[0].takes_broadcast(), "not in tmux");
+    v[0].tmux_pane = Some("%1".into());
+    let id = v[0].id.clone();
+    apply(&mut v, &serde_json::json!({"session_id": id, "event": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": "ls"}}), 4);
+    assert!(!v[0].takes_broadcast(), "a dialog would get the keys");
+    apply(&mut v, &serde_json::json!({"session_id": id, "event": "Stop", "last_assistant_message": "Done."}), 3000);
+    assert!(v[0].pending.is_none() && v[0].takes_broadcast(), "at its prompt");
+}
+
+#[test]
 fn reply_only_when_session_is_not_busy() {
     let mut v = run(3); // mid-turn
     assert!(!v[0].can_reply());

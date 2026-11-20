@@ -142,9 +142,32 @@ impl Default for Config {
     }
 }
 
-pub fn path() -> String {
+fn dir() -> String {
     let base = env::var("XDG_CONFIG_HOME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/.config", env::var("HOME").unwrap_or_default()));
-    format!("{base}/agent-huddle/config.toml")
+    format!("{base}/agent-huddle")
+}
+
+pub fn path() -> String {
+    format!("{}/config.toml", dir())
+}
+
+/// Longest standing instruction, in characters: it rides along with every prompt of every session.
+pub const INSTRUCTION_MAX: usize = 2000;
+
+/// The standing instruction the hook adds to every prompt; plain text, next to config.toml.
+pub fn instruction_path() -> String {
+    format!("{}/instruction.md", dir())
+}
+
+/// Trimmed, None when blank, cut at INSTRUCTION_MAX characters (a hand-edited file can be longer).
+pub fn clean_instruction(t: &str) -> Option<String> {
+    let t = t.trim();
+    (!t.is_empty()).then(|| t.chars().take(INSTRUCTION_MAX).collect())
+}
+
+/// The standing instruction now; a missing or unreadable file means none.
+pub fn instruction() -> Option<String> {
+    fs::read_to_string(instruction_path()).ok().and_then(|t| clean_instruction(&t))
 }
 
 /// Missing file: defaults, no warning. Unreadable or bad lines: defaults for those keys plus a warning each.
@@ -341,6 +364,13 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn instruction_is_trimmed_capped_and_blank_is_none() {
+        assert_eq!(clean_instruction("  \n "), None);
+        assert_eq!(clean_instruction("\n Keep going on your own.\n").as_deref(), Some("Keep going on your own."));
+        assert_eq!(clean_instruction(&"é".repeat(INSTRUCTION_MAX + 5)).unwrap().chars().count(), INSTRUCTION_MAX);
+    }
 
     const FILE: &str = "# my config\nsize = \"wide\"  # preset\nsound = true\n\n[theme]\n# colours\nbg = \"#000\" # dark # really\n";
 

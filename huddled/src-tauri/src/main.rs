@@ -586,6 +586,61 @@ async fn say(app: AppHandle, id: String, text: String) -> Result<(), String> {
     }).await.map_err(|e| e.to_string())?
 }
 
+/// Sessions a "send to all" would reach now (the panel shows the count).
+#[tauri::command]
+fn broadcast_targets(s: tauri::State<Shared>) -> Vec<String> {
+    s.lock().unwrap().iter().filter(|x| x.takes_broadcast()).map(|x| x.id.clone()).collect()
+}
+
+/// Type `text` into every session that takes it now; returns the ids it reached. Mid-turn ones get it queued by Claude Code.
+#[tauri::command]
+async fn say_all(app: AppHandle, text: String) -> Result<Vec<String>, String> {
+    act::clean_reply(&text)?; // a bad message fails once, not once per session
+    tauri::async_runtime::spawn_blocking(move || {
+        gate(&app)?;
+        let to: Vec<(String, String)> = app.state::<Shared>().lock().unwrap().iter().filter(|x| x.takes_broadcast()).filter_map(|x| Some((x.id.clone(), x.tmux_pane.clone()?))).collect();
+        if to.is_empty() {
+            return Err("no session can take a message now".into());
+        }
+        let (mut sent, mut err) = (vec![], None);
+        for (id, pane) in to {
+            match act::send_text(&pane, &text) {
+                Ok(()) => sent.push(id),
+                Err(e) => err = Some(e),
+            }
+        }
+        match err {
+            Some(e) if sent.is_empty() => Err(e),
+            _ => Ok(sent),
+        }
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn get_instruction() -> String {
+    config::instruction().unwrap_or_default()
+}
+
+/// Save the standing instruction; blank removes the file, so the hook adds nothing.
+#[tauri::command]
+fn set_instruction(text: String) -> Result<(), String> {
+    let p = PathBuf::from(config::instruction_path());
+    let Some(t) = config::clean_instruction(&text) else {
+        return match fs::remove_file(&p) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        };
+    };
+    if text.trim().chars().count() > config::INSTRUCTION_MAX {
+        return Err(format!("instruction too long: {} characters at most", config::INSTRUCTION_MAX));
+    }
+    if let Some(d) = p.parent() {
+        fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    let tmp = p.with_extension("tmp");
+    fs::write(&tmp, format!("{t}\n")).and_then(|()| fs::rename(&tmp, &p)).map_err(|e| e.to_string())
+}
+
 /// Cached summary when the transcript is unchanged, else one `claude -p` run (nothing locked while it runs).
 fn summary_of(cache: &Mutex<Cache>, x: &Session) -> Result<String, String> {
     let p = x.transcript.as_deref().ok_or("no transcript yet")?;
@@ -976,7 +1031,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
