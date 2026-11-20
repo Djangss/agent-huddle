@@ -5,6 +5,7 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { onMount, untrack } from "svelte";
   import Card from "./Card.svelte";
+  import CardMenu from "./CardMenu.svelte";
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
   import Menu from "./Menu.svelte";
@@ -194,6 +195,16 @@
     ui.reply = s.id;
   }
 
+  // Right-click on a card or row: its action menu at the pointer.
+  let ctx = $state<{ id: string; x: number; y: number } | null>(null);
+  const ctxS = $derived(ctx && sessions.find((x) => x.id === ctx!.id));
+  function menu(e: MouseEvent) {
+    const id = (e.target as HTMLElement).closest<HTMLElement>("[data-menu]")?.dataset.menu;
+    if (!id || (e.target as HTMLElement).closest("input, textarea")) return; // text fields keep the native menu (paste)
+    e.preventDefault();
+    ctx = { id, x: e.clientX, y: e.clientY };
+  }
+
   onMount(() => {
     invoke<Session[]>("get_sessions").then(setSessions);
     const theme = (t: Record<string, string>) => {
@@ -223,7 +234,8 @@
   onresize={hitArea}
 />
 
-<div class="panel" {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="panel" oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
   <header data-tauri-drag-region>
     {#if cur || triage || picking || digestIds || recent || settings}
       <button title="Back" onclick={() => ((picking = false), (triage = null), (sel = null), (digestIds = null), (recent = false), (settings = false))}><Icon name="arrow-left" /></button>
@@ -295,6 +307,7 @@
   {/if}
   {#if !collapsed && !picking && !digestIds && !recent && !settings && !(cur && !split)}<UsageBar {usage} active={shown && docVisible} />{/if}
   {#if toast}<div class="toast">{toast}</div>{/if}
+  {#if ctx && ctxS}<CardMenu s={ctxS} x={ctx.x} y={ctx.y} done={() => (ctx = null)} {fail} />{/if}
 </div>
 
 {#snippet strip(q: string[])}

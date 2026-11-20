@@ -39,6 +39,7 @@ import CodeBracketSquareO from "heroicons/24/outline/code-bracket-square.svg?raw
 import ArrowUpTrayO from "heroicons/24/outline/arrow-up-tray.svg?raw";
 import LinkO from "heroicons/24/outline/link.svg?raw";
 import FolderOpenO from "heroicons/24/outline/folder-open.svg?raw";
+import DocumentDuplicateO from "heroicons/24/outline/document-duplicate.svg?raw";
 import SparklesO from "heroicons/24/outline/sparkles.svg?raw";
 import MicrophoneO from "heroicons/24/outline/microphone.svg?raw";
 import CheckCircleO from "heroicons/24/outline/check-circle.svg?raw";
@@ -103,6 +104,7 @@ export const outline: Record<string, string> = {
   "arrow-up-tray": ArrowUpTrayO,
   "link": LinkO,
   "folder-open": FolderOpenO,
+  "document-duplicate": DocumentDuplicateO,
   "sparkles": SparklesO,
   microphone: MicrophoneO,
   "check-circle": CheckCircleO,
