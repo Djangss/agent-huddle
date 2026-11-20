@@ -561,6 +561,15 @@ fn save_paste(req: tauri::ipc::Request) -> Result<String, String> {
     act::save_paste(&Path::new(&base).join("agent-huddle/paste"), bytes, mime).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// A terminal in the session's folder (home when the session is unknown), `cmd` typed; `go` runs it.
+#[tauri::command]
+async fn open_shell(app: AppHandle, id: Option<String>, cmd: Option<String>, go: Option<bool>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let cwd = id.and_then(|id| find(&app, &id).ok()).map(|x| x.cwd).filter(|d| Path::new(d).is_dir()).unwrap_or_else(|| env::var("HOME").unwrap_or_default());
+        act::open_shell(&cwd, cmd.as_deref(), go.unwrap_or(false))
+    }).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn say(app: AppHandle, id: String, text: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -967,7 +976,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, save_paste, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

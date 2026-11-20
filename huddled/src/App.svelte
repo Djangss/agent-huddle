@@ -237,7 +237,7 @@
   });
 </script>
 
-<svelte:document onclickcapture={copyCode} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
+<svelte:document onclickcapture={(e) => copyCode(e, (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window
   onkeydown={key}
   onresize={hitArea}

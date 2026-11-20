@@ -66,7 +66,7 @@
   const kind = (t: string) => (/\b(run|test|build|render|install|deploy|export|compile|lint|upload|start)/i.test(t) ? "command-line" : /\b(write|edit|add|fix|update|create|implement|change|rename|refactor|polish)/i.test(t) ? "pencil-square" : "document");
 </script>
 
-<div class="detail" data-drop={s.id} data-need={need?.icon} in:fly={{ x: 24, duration: quiet() ? 0 : 150, easing: cubicOut }}>
+<div class="detail" data-drop={s.id} data-session={s.id} data-need={need?.icon} in:fly={{ x: 24, duration: quiet() ? 0 : 150, easing: cubicOut }}>
   <div class="top">
     <div class="name"><b class="nick">{nick(s.id)}</b> <span class="where">{where}</span></div>
     <!-- Capture phase: the mascot stops its own click (petting), and clicking it also brings its own words back. -->

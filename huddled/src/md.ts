@@ -16,15 +16,24 @@ const inline = (t: string) => {
 
 // Code blocks get a copy button (Heroicons square-2-stack); App routes its click to copyCode.
 const COPY = `<button class="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 8.25V6a2.25 2.25 0 0 0-2.25-2.25H6A2.25 2.25 0 0 0 3.75 6v8.25A2.25 2.25 0 0 0 6 16.5h2.25m8.25-8.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-7.5A2.25 2.25 0 0 1 8.25 18v-1.5m8.25-8.25h-6a2.25 2.25 0 0 0-2.25 2.25v6"/></svg></button>`;
-const pre = (code: string[]) => `<div class="code">${COPY}<pre><code>${code.join("\n")}</code></pre></div>`;
+// One-line blocks also get Run (Heroicons command-line: typed, not run) and Play (runs it): a newline typed into a shell would execute, so never for more.
+const RUN = `<button class="run" title="Open in a terminal, typed but not run" aria-label="Open in a terminal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6.75 7.5 3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0 0 21 18V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v12a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></button>`;
+const PLAY = `<button class="run go" title="Run it in a terminal" aria-label="Run in a terminal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z"/></svg></button>`;
+const pre = (code: string[]) => `<div class="code">${code.length === 1 && code[0].trim() ? PLAY + RUN : ""}${COPY}<pre><code>${code.join("\n")}</code></pre></div>`;
 
-/** Document click (capture): a code block's copy button copies its text, and the click goes no further (no card opens). */
-export function copyCode(e: MouseEvent) {
-  const b = (e.target as Element | null)?.closest?.(".code > button.copy");
+/** A command as typed in a shell: without the `! ` (Claude Code's shell escape) or `$ ` prompt sign in front. */
+export const shellCmd = (t: string) => t.trim().replace(/^[!$]\s+/, "");
+
+/** Document click (capture): a code block's copy button copies its text, Run hands the command to `run`;
+ *  Play (`go`) also runs it; either way the click goes no further (no card opens). */
+export function copyCode(e: MouseEvent, run?: (cmd: string, block: Element, go: boolean) => void) {
+  const b = (e.target as Element | null)?.closest?.(".code > button");
   if (!b) return;
   e.stopPropagation();
   e.preventDefault();
-  navigator.clipboard.writeText(b.nextElementSibling?.textContent ?? "").then(
+  const text = b.parentElement?.querySelector("pre")?.textContent ?? "";
+  if (b.classList.contains("run")) return run?.(shellCmd(text), b, b.classList.contains("go"));
+  navigator.clipboard.writeText(text).then(
     () => (b.classList.add("done"), setTimeout(() => b.classList.remove("done"), 1200)),
     () => b.setAttribute("title", "Copy failed"),
   );

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { md, mdCacheSize, MD_CACHE_MAX } from "./md.ts";
+import { md, mdCacheSize, MD_CACHE_MAX, shellCmd } from "./md.ts";
 
 test("script tags are shown as text", () => {
   const h = md("<script>alert(1)</script>");
@@ -13,7 +13,7 @@ test("img onerror is not an element", () => {
 test("bold and inline code", () => assert.equal(md("**a** `b`"), "<p><b>a</b> <code>b</code></p>"));
 test("fenced code is escaped and not formatted", () => {
   const h = md("```\n<b>**x**</b>\n```");
-  assert.equal(h.replace(/<div class="code"><button.*?<\/button>(.*)<\/div>/, "$1"), "<pre><code>&lt;b&gt;**x**&lt;/b&gt;</code></pre>");
+  assert.equal(h.replace(/<div class="code">(?:<button.*?<\/button>)+(.*)<\/div>/, "$1"), "<pre><code>&lt;b&gt;**x**&lt;/b&gt;</code></pre>");
 });
 test("lists and paragraphs", () => {
   assert.equal(md("one\n\n- a\n- b"), "<p>one</p><ul><li>a</li><li>b</li></ul>");
@@ -51,4 +51,12 @@ test("md caches by text and stays bounded", () => {
   for (let i = 0; i < 200; i++) md(`line ${i}`);
   assert.ok(mdCacheSize() <= MD_CACHE_MAX);
   assert.equal(md("**hi**"), a);
+});
+
+test("one-line blocks get Run, longer ones only Copy; shellCmd drops the prompt sign", () => {
+  assert.match(md("```\nls -la\n```"), /class="run go".*class="run"/);
+  assert.doesNotMatch(md("```\na\nb\n```"), /class="run"/);
+  assert.equal(shellCmd("! sudo dmidecode -t memory"), "sudo dmidecode -t memory");
+  assert.equal(shellCmd("$ ls"), "ls");
+  assert.equal(shellCmd("echo $HOME"), "echo $HOME");
 });

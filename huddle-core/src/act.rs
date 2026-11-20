@@ -278,6 +278,35 @@ pub fn open_terminal(target: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A new Konsole on a fresh tmux session in `cwd`, with `cmd` typed at the prompt; `go` also presses Enter, else the user reads it first.
+/// The session dies with its window: `destroy-unattached` is set only once Konsole's client is attached (before, it would kill it at once).
+/// Every tmux call names its target: an untargeted one would hit the session tmux thinks is current.
+pub fn open_shell(cwd: &str, cmd: Option<&str>, go: bool) -> Result<(), String> {
+    let cmd = cmd.map(clean_reply).transpose()?;
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let name = format!("huddle-sh-{}{:09}", t.as_secs(), t.subsec_nanos());
+    let mut c = Command::new("konsole").args(["--workdir", cwd, "-e", "tmux", "new-session", "-s", &name, "-c", cwd]).spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || drop(c.wait())); // reap: no <defunct> child
+    let target = format!("={name}");
+    let mut tries = 0;
+    while tmux(&["has-session", "-t", &target]).is_err() {
+        tries += 1;
+        if tries == 50 {
+            return Err("the terminal did not open".into()); // 5 s
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let pane = format!("{target}:"); // set-option wants a pane target: a bare `=name` is "no such session"
+    tmux(&["set-option", "-t", &pane, "destroy-unattached", "on"])?;
+    if let Some(c) = cmd {
+        tmux(&["send-keys", "-t", &pane, "-l", "--", &c])?;
+        if go {
+            tmux(&["send-keys", "-t", &pane, "Enter"])?;
+        }
+    }
+    Ok(())
+}
+
 /// Text for `send-keys -l`: one line, no control characters (an ESC or newline typed into the pane could do more than type).
 pub fn clean_reply(text: &str) -> Result<String, String> {
     let t = text.trim();
