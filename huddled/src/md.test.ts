@@ -13,7 +13,7 @@ test("img onerror is not an element", () => {
 test("bold and inline code", () => assert.equal(md("**a** `b`"), "<p><b>a</b> <code>b</code></p>"));
 test("fenced code is escaped and not formatted", () => {
   const h = md("```\n<b>**x**</b>\n```");
-  assert.equal(h, "<pre><code>&lt;b&gt;**x**&lt;/b&gt;</code></pre>");
+  assert.equal(h.replace(/<div class="code"><button.*?<\/button>(.*)<\/div>/, "$1"), "<pre><code>&lt;b&gt;**x**&lt;/b&gt;</code></pre>");
 });
 test("lists and paragraphs", () => {
   assert.equal(md("one\n\n- a\n- b"), "<p>one</p><ul><li>a</li><li>b</li></ul>");

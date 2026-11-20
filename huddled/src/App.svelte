@@ -6,6 +6,7 @@
   import { onMount, untrack } from "svelte";
   import Card from "./Card.svelte";
   import CardMenu from "./CardMenu.svelte";
+  import { copyCode } from "./md";
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
   import Menu from "./Menu.svelte";
@@ -228,7 +229,7 @@
   });
 </script>
 
-<svelte:document onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
+<svelte:document onclickcapture={copyCode} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window
   onkeydown={key}
   onresize={hitArea}
