@@ -72,6 +72,7 @@ header button.on { color: var(--lime); }
 .list > * { flex: none; }
 .section { display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 6px 2px 0; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
 .section:hover { color: var(--text); }
+.section.need { color: var(--lime); } /* a project with an agent that needs you */
 .empty { color: var(--muted); text-align: center; padding: 24px 0; }
 .toast { margin: 8px 8px 0; padding: 6px 10px; background: var(--card); border-radius: 8px; color: var(--lime); text-align: center; }
 :root.paused *, :root.paused *::before, :root.paused *::after { animation-play-state: paused !important; }

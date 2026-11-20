@@ -7,6 +7,7 @@
   import Card from "./Card.svelte";
   import CardMenu from "./CardMenu.svelte";
   import { copyCode } from "./md";
+  import { byProject } from "./groups";
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
   import Menu from "./Menu.svelte";
@@ -81,8 +82,15 @@
   const isNeed = (x: Session) => x.chips[0]?.family === "need";
   const shownSessions = $derived(needsOnly ? view.filter(isNeed) : view);
   const terminals = $derived(shownSessions.filter((x) => !x.voice));
-  const needZone = $derived(terminals.filter(isNeed));
-  const restZone = $derived(needsOnly ? [] : terminals.filter((x) => !isNeed(x)));
+  // One section per project once there are two or more; a folded one still shows what needs you.
+  const groups = $derived(byProject(terminals, isNeed));
+  const multi = $derived(groups.length > 1);
+  let folded = $state<string[]>((() => { try { return JSON.parse(localStorage.getItem("folded") ?? "[]"); } catch { return []; } })());
+  const shut = (key: string) => multi && folded.includes(key);
+  function fold(key: string) {
+    folded = folded.includes(key) ? folded.filter((k) => k !== key) : [...folded, key];
+    try { localStorage.setItem("folded", JSON.stringify(folded)); } catch {}
+  }
   $effect(() => void (ui.attn = triage?.[0] ?? oldestNeed(sessions)));
   const needN = $derived(sessions.filter(isNeed).length);
   function openTriage() {
@@ -119,7 +127,7 @@
   const split = $derived((ui.size === "wide" || ui.size === "big" || ui.size === "huge") && !!cur); // wide, big, huge: detail beside the list
   // Keyboard: `hi` is the card the arrows move over (shown as selected); the open detail, when any, is the target.
   let hi = $state<string | null>(null);
-  const order = $derived([...needZone, ...restZone, ...(voiceOff ? [] : shownVoices)]);
+  const order = $derived([...groups.flatMap((g) => [...g.need, ...(shut(g.key) ? [] : g.rest)]), ...(voiceOff ? [] : shownVoices)]);
   // Risky allow and close need the key twice within 3 s, like the buttons.
   let armed = "";
   let armTimer: ReturnType<typeof setTimeout>;
@@ -279,14 +287,24 @@
     {#if triage && cur}{@render strip(triage)}{/if}
     <div class="main">
     <div class="list" class:split>
-      {#each needZone as s (s.id)}
-        <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+      {#each groups as g (g.key)}
+        {#if multi}
+          <button class="section" class:need={g.need.length > 0} title={g.key} onclick={() => fold(g.key)}>
+            <Icon name="folder-open" size={14} /> {g.name} <span class="count">{g.need.length + g.rest.length}</span>
+            <span class="spacer"></span><Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />
+          </button>
+        {/if}
+        {#each g.need as s (s.id)}
+          <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+        {/each}
+        {#if !multi && g.need.length && g.rest.length && !needsOnly}<div class="zone-label">Others</div>{/if}
+        {#if !shut(g.key)}
+          {#each g.rest as s (s.id)}
+            <Row {s} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+          {/each}
+        {/if}
       {/each}
-      {#if needZone.length && restZone.length}<div class="zone-label">Others</div>{/if}
-      {#each restZone as s (s.id)}
-        <Row {s} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
-      {/each}
-      {#if !needZone.length && !restZone.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
+      {#if !groups.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
       {#if voices.length}
         <button class="section" onclick={() => invoke("set_flag", { name: "voice_collapsed", on: (voiceOff = !voiceOff) })}>
           <Icon name="microphone" size={14} /> Voice agents <span class="count">{voices.length}</span>

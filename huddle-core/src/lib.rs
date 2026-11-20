@@ -213,6 +213,9 @@ pub struct Session {
     pub branch: Option<String>,
     #[serde(default)]
     pub worktree: bool,
+    /// Main repository root (a worktree's too): the list groups sessions by it.
+    #[serde(default)]
+    pub repo: Option<String>,
     #[serde(default)]
     pub pr_url: Option<String>,
     /// Last EXCHANGES prompt/reply pairs, newest last.
@@ -439,14 +442,14 @@ pub fn set_usage(sessions: &mut [Session], id: &str, model: &str, tokens: u64) {
 }
 
 /// True when the branch changed: the caller then asks `gh` once (`act::gh_lookup`) and reports back with `set_refs`.
-pub fn set_git(sessions: &mut [Session], id: &str, branch: Option<String>, worktree: bool) -> bool {
+pub fn set_git(sessions: &mut [Session], id: &str, branch: Option<String>, worktree: bool, repo: Option<String>) -> bool {
     let Some(x) = sessions.iter_mut().find(|x| x.id == id) else { return false };
     let changed = x.branch != branch;
     if changed {
         x.issue = branch.as_deref().and_then(act::issue_from_branch).map(|number| Ref { number, url: None, title: None, state: None });
         x.pr = None;
     }
-    (x.branch, x.worktree) = (branch, worktree);
+    (x.branch, x.worktree, x.repo) = (branch, worktree, repo);
     x.derive(x.updated_at);
     changed
 }
@@ -511,7 +514,7 @@ impl Session {
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, todo: vec![], pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], stopped: false, running: None,
-            compacting: false, ctx_pct: None, model: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, pr_url: None, exchanges: vec![], issue: None, pr: None, reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
+            compacting: false, ctx_pct: None, model: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
     }
