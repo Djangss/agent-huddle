@@ -203,7 +203,7 @@
   .bubble::before { content: ""; position: absolute; top: -6px; left: 50%; width: 12px; height: 12px; background: inherit; border-radius: 2px; transform: translateX(-50%) rotate(45deg); }
   .bubble.ask { background: color-mix(in srgb, var(--need, var(--lime)) 9%, var(--card)); }
   .bubble.of-sub { background: #1f1f1f; outline: 1px dashed #3a3a3a; }
-  .speech { position: relative; max-height: 40vh; overflow-y: auto; overflow-wrap: anywhere; user-select: text; line-height: 1.45; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+  .speech { position: relative; max-height: 40vh; overflow-y: auto; padding-right: 12px; /* GTK draws its scrollbar over the text: keep text and copy buttons clear of it */ overflow-wrap: anywhere; user-select: text; line-height: 1.45; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
   .speech:hover, .mid:hover { scrollbar-color: var(--lime) transparent; }
   .caption { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
   .who-sub { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; min-width: 0; }
