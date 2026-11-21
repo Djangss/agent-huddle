@@ -3,6 +3,7 @@
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import Footer from "./Footer.svelte";
+  import Refs from "./Refs.svelte";
   import { detailView, pickSub, splitTodo, SUBS_SHOWN } from "./detail";
   import { md, plain } from "./md";
   import Icon from "./Icon.svelte";
@@ -69,6 +70,7 @@
 <div class="detail" data-drop={s.id} data-session={s.id} data-need={need?.icon} in:fly={{ x: 24, duration: quiet() ? 0 : 150, easing: cubicOut }}>
   <div class="top">
     <div class="name"><b class="nick">{nick(s.id)}</b> <span class="where">{where}</span></div>
+    {#if s.issue || s.pr}<div class="refs"><Refs issue={s.issue} pr={s.pr} full {fail} /></div>{/if}
     <!-- Capture phase: the mascot stops its own click (petting), and clicking it also brings its own words back. -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <span class="hero" onclickcapture={() => (picked = null)}>
@@ -169,7 +171,7 @@
       {/if}
     </details>
   </div>
-  <Footer {s} {fail} />
+  <Footer {s} {fail} refs={false} />
 </div>
 
 {#snippet todo()}
@@ -194,6 +196,7 @@
   .hero { display: inline-flex; }
   .jump { position: absolute; top: 2px; right: 0; display: inline-flex; align-items: center; font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px; transition: color 150ms ease-out, background 150ms ease-out; }
   .jump:hover { color: var(--text); background: #333; }
+  .refs { max-width: 100%; display: flex; justify-content: center; } /* the issue and PR it works on, under its name */
   .name { max-width: 100%; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mid { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 8px; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
   .mid > * { flex: none; }

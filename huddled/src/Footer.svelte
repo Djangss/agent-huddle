@@ -1,14 +1,14 @@
 <script lang="ts">
   import Refs from "./Refs.svelte";
   import type { Session } from "./types";
-  let { s, fail }: { s: Session; fail?: (e: unknown) => void } = $props();
+  let { s, fail, refs = true }: { s: Session; fail?: (e: unknown) => void; refs?: boolean } = $props(); // refs: false in the detail view, which shows them at the top
   const modes: Record<string, string> = { plan: "plan", auto: "auto", acceptEdits: "accept", bypassPermissions: "bypass" };
   const mode = $derived(modes[s.mode]);
   const blocks = $derived(s.ctx_pct == null ? 0 : Math.max(1, Math.round(s.ctx_pct / 25)));
 </script>
 
 <div class="footer">
-  <Refs issue={s.issue} pr={s.pr} {fail} />
+  {#if refs}<Refs issue={s.issue} pr={s.pr} {fail} />{/if}
   <span class="spacer"></span>
   <span class="meta">
     {#if s.ctx_pct != null}
