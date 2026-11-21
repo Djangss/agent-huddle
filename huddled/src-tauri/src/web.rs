@@ -182,7 +182,8 @@ async fn asset(State(w): State<Web>, req: Request) -> Response {
     let r = w.app.asset_resolver();
     let Some(a) = r.get(path.into()).or_else(|| r.get("index.html".into())) else { return StatusCode::NOT_FOUND.into_response() };
     let fresh = matches!(path, "index.html" | "sw.js");
-    let mut res = (StatusCode::OK, [(header::CONTENT_TYPE, a.mime_type)], a.bytes).into_response();
+    let mime = if path.ends_with(".webmanifest") { "application/manifest+json".into() } else { a.mime_type }; // the resolver does not know the extension
+    let mut res = (StatusCode::OK, [(header::CONTENT_TYPE, mime)], a.bytes).into_response();
     if fresh {
         res.headers_mut().insert(header::CACHE_CONTROL, "no-cache".parse().unwrap());
     }
