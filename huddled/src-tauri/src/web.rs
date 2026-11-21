@@ -68,8 +68,20 @@ pub fn start(app: AppHandle) {
 }
 
 async fn auth(State(w): State<Web>, req: Request, next: Next) -> Response {
-    let ok = remote::authorize(&conf(&w.app).remote, |n| req.headers().get(n).and_then(|v| v.to_str().ok()).map(str::to_string));
-    if ok { next.run(req).await } else { (StatusCode::UNAUTHORIZED, "unauthorized").into_response() }
+    let refused = {
+        let h = |n: &str| req.headers().get(n).and_then(|v| v.to_str().ok()).map(str::to_string);
+        if !remote::authorize(&conf(&w.app).remote, h) {
+            Some((StatusCode::UNAUTHORIZED, "unauthorized"))
+        } else if !remote::same_origin(h("origin").as_deref(), h("x-forwarded-host").or_else(|| h("host")).as_deref()) {
+            Some((StatusCode::FORBIDDEN, "cross-origin request refused"))
+        } else {
+            None
+        }
+    };
+    match refused {
+        Some(r) => r.into_response(),
+        None => next.run(req).await,
+    }
 }
 
 async fn events(State(w): State<Web>, ws: WebSocketUpgrade) -> Response {

@@ -61,6 +61,12 @@ pub fn authorize(r: &Remote, header: impl Fn(&str) -> Option<String>) -> bool {
     r.allowed_users.is_empty() || header(&r.user_header).is_some_and(|u| r.allowed_users.iter().any(|a| a.eq_ignore_ascii_case(&u)))
 }
 
+/// A browser request from another origin is refused: a sibling subdomain shares the SSO cookie, the proxy adds the secret, and a
+/// `text/plain` POST or a WebSocket skips CORS preflight. No `Origin` (curl, same-origin GET) passes. `host` is the forwarded host if any.
+pub fn same_origin(origin: Option<&str>, host: Option<&str>) -> bool {
+    origin.is_none_or(|o| o.split_once("://").is_some_and(|(_, h)| host.is_some_and(|x| x.eq_ignore_ascii_case(h))))
+}
+
 /// Constant time for equal lengths; the length itself is not secret.
 fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0, |d, (x, y)| d | (x ^ y)) == 0
@@ -129,6 +135,16 @@ mod tests {
         assert!(!authorize(&r, h(&[("x-huddle-secret", "s3")])));
         assert!(authorize(&r, h(&[("x-huddle-secret", "s3"), ("x-auth-request-email", "ME@x.io")])));
         assert!(!authorize(&r, h(&[("x-huddle-secret", "s3"), ("x-auth-request-email", "other@x.io")])));
+    }
+
+    #[test]
+    fn origin_must_match_host() {
+        assert!(same_origin(None, Some("huddle.example.com")));
+        assert!(same_origin(Some("https://huddle.example.com"), Some("huddle.example.com")));
+        assert!(same_origin(Some("http://127.0.0.1:8080"), Some("127.0.0.1:8080")));
+        assert!(!same_origin(Some("https://music.example.com"), Some("huddle.example.com")));
+        assert!(!same_origin(Some("null"), Some("huddle.example.com")));
+        assert!(!same_origin(Some("https://huddle.example.com"), None));
     }
 
     #[test]
