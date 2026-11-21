@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "./transport";
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
   import type { Session } from "./types";

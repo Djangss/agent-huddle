@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke, web } from "./transport";
   import Chips from "./Chips.svelte";
   import Footer from "./Footer.svelte";
   import Icon from "./Icon.svelte";
@@ -41,7 +41,7 @@
       <StatePill {s} />
       {#if tag}<Chips chips={[tag]} {fail} />{/if}
       <Mic {s} {fail} />
-      <button class="go" title="Jump to terminal" onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" size={16} /></button>
+      {#if !web}<button class="go" title="Jump to terminal" onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" size={16} /></button>{/if}
       <button class="go" class:danger={confirm} title={s.voice ? "Stop agent" : "Close session"} onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" size={16} />{/if}</button>
     </div>
     {#if live.length}<div class="subs">{#each live.slice(0, 4) as g (g.id)}<span title="{g.kind}: {g.desc}" in:pop out:hop><Mascot id={g.id} state="working" size={16} /></span>{/each}</div>{/if}

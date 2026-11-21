@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke, web } from "./transport";
   import Chips from "./Chips.svelte";
   import Footer from "./Footer.svelte";
   import Icon from "./Icon.svelte";
@@ -68,7 +68,7 @@
   </div>
   <div class="btns">
     <Mic {s} {fail} />
-    <button title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" /></button>
+    {#if !web}<button title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" /></button>{/if}
     <button title={s.voice ? "Stop agent" : "Close session"} class:danger={confirm} onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" />{/if}</button>
   </div>
 </div>

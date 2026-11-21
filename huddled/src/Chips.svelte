@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "./transport";
   import Icon from "./Icon.svelte";
   import type { Chip } from "./types";
   // Three families: need = filled pill (colour per kind, see app.css), status = outlined pill, info = plain text.

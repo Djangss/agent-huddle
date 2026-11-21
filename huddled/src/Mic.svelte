@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke, web } from "./transport";
   import Icon from "./Icon.svelte";
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
@@ -9,7 +9,7 @@
   const label = $derived(rec ? "Stop and send" : s.voice ? "Talk to agent" : "Dictate into this session");
 </script>
 
-{#if canMic(ui.dictate, s)}
+{#if !web && canMic(ui.dictate, s)}
   <button type="button" class="mic" class:rec title={label} aria-label={label} onclick={(e) => (e.stopPropagation(), invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail))}><Icon name="microphone" {size} /></button>
 {/if}
 

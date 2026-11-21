@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "./transport";
   import type { Ref } from "./types";
   // Issue (circle) and PR (square) labels. full: with the title (detail view); else number and, for a PR, a non-open state.
   let { issue, pr, full = false, fail }: { issue: Ref | null; pr: Ref | null; full?: boolean; fail?: (e: unknown) => void } = $props();

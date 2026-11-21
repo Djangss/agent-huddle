@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
-  import { listen } from "@tauri-apps/api/event";
+  import { invoke, listen, watchOnline, web } from "./transport";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { onMount, untrack } from "svelte";
@@ -148,7 +147,7 @@
   }
   function key(e: KeyboardEvent) {
     if (e.key === "Escape") return void ((ui.reply = null), (triage = null), (sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false), (telling = false));
-    if (e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
+    if (!web && e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
     const el = e.target as HTMLElement;
     if (e.ctrlKey || e.altKey || e.metaKey || el.closest("input, textarea, select, [contenteditable]") || picking || digestIds || recent || settings || telling) return;
     if (triage) {
@@ -157,7 +156,7 @@
       const q = !!s?.pending?.questions;
       if (!s) return;
       if (k === "s" || k === " ") triage = skip(triage);
-      else if (k === "t") (invoke("jump", { id: s.id }).catch(fail), (triage = null));
+      else if (k === "t" && !web) (invoke("jump", { id: s.id }).catch(fail), (triage = null));
       else if (k === "A" && s.pending?.rule) answer(s.id, "always");
       else if (q && /^[1-9]$/.test(k)) ui.ask = { seq: ui.ask.seq + 1, n: +k };
       else if (q && k === "Enter") ui.ask = { seq: ui.ask.seq + 1, n: 0 };
@@ -181,15 +180,16 @@
     else if (/^[1-9]$/.test(k) && ids[+k - 1]) sel = hi = ids[+k - 1];
     else if (k === "f") openTriage();
     else if (!s) return;
-    else if (k === "t") invoke("jump", { id: s.id }).catch(fail);
+    else if (k === "t" && !web) invoke("jump", { id: s.id }).catch(fail);
     else if (k === "r" && !s.pending && s.tmux_pane) ui.reply = s.id; // its Reply field (card or open detail) opens, focused
-    else if (k === "m" && canMic(ui.dictate, s)) invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail);
+    else if (k === "m" && !web && canMic(ui.dictate, s)) invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail);
     else if (k === "x") { if (twice("x", s.id, "Press x again to close")) invoke("close_session", { id: s.id }).catch(fail); }
     else if ((k === "a" || k === "d") && s.pending && !s.pending.questions) decide(k, s);
     else return;
     e.preventDefault();
   }
   let toast = $state("");
+  let down = $state(false); // web: the events socket to the PC is down
   function fail(e: unknown) {
     toast = String(e);
     setTimeout(() => (toast = ""), 3000);
@@ -234,12 +234,13 @@
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<Usage>("get_usage").then((u) => (usage = u));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
-    const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload)), listen<string>("toast", (e) => fail(e.payload)), listen("triage", openTriage), getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && dropped(e.payload.paths, e.payload.position))];
-    return () => un.forEach((p) => void p.then((f) => f()));
+    const off = web ? watchOnline((up) => (down = !up)) : () => {};
+    const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload)), listen<string>("toast", (e) => fail(e.payload)), listen("triage", openTriage), ...(web ? [] : [getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && dropped(e.payload.paths, e.payload.position))])];
+    return () => (off(), un.forEach((p) => void p.then((f) => f())));
   });
 </script>
 
-<svelte:document onclickcapture={(e) => copyCode(e, (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
+<svelte:document onclickcapture={(e) => copyCode(e, web ? undefined : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window
   onkeydown={key}
   onresize={hitArea}
@@ -271,8 +272,9 @@
       onSize={(d) => invoke("size_step", { d })}
     />
     <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>
-    <button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>
+    {#if !web}<button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>{/if}
   </header>
+  {#if down}<div class="down">PC unreachable</div>{/if}
   {#if !collapsed && settings}
     <Settings {fail} />
   {:else if !collapsed && telling}
@@ -347,5 +349,6 @@
   .triage b { color: var(--lime); }
   .next { display: flex; gap: 2px; }
   .keys { margin-left: auto; text-align: right; }
+  .down { background: #ef5350; color: #fff; text-align: center; font-size: 12px; font-weight: 600; padding: 4px; }
   .clear { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--lime); font-weight: 600; }
 </style>

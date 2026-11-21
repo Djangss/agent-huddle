@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { homeDir, invoke } from "./transport";
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
-  import { homeDir } from "@tauri-apps/api/path";
   let { fail, done }: { fail: (e: unknown) => void; done: () => void } = $props();
   let recent = $state<string[]>([]);
   let dir = $state("");

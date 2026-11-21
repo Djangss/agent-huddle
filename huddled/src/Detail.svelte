@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke, web } from "./transport";
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import Footer from "./Footer.svelte";
@@ -76,7 +76,7 @@
     <span class="hero" onclickcapture={() => (picked = null)}>
       <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} shy size={96} />
     </span>
-    <button class="jump" title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={() => invoke("jump", { id: s.id }).catch((e) => fail?.(e))}><Icon name="arrow-top-right-on-square" /></button>
+    {#if !web}<button class="jump" title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={() => invoke("jump", { id: s.id }).catch((e) => fail?.(e))}><Icon name="arrow-top-right-on-square" /></button>{/if}
   </div>
   <div class="mid">
     {#if flash}<div class="flash">{flash}</div>{/if}
@@ -113,7 +113,7 @@
     {#if v.voice}
       <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
         <Mic {s} fail={(e) => fail?.(e)} />
-        <button type="button" class="newbtn" title="Start a fresh session and talk" onclick={() => invoke("talk", { id: s.id, fresh: true }).catch((e) => fail?.(e))}>New</button>
+        {#if !web}<button type="button" class="newbtn" title="Start a fresh session and talk" onclick={() => invoke("talk", { id: s.id, fresh: true }).catch((e) => fail?.(e))}>New</button>{/if}
         <input bind:value={typed} placeholder="Type instead…" />
         <button class="newbtn" disabled={!typed.trim()}>Send</button>
       </form>
