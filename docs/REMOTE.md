@@ -40,6 +40,8 @@ Restart huddled after changing it.
 
 Only the commands the widget needs are served (`POST /api/<command>`); desktop-only ones (jump, open terminal, sounds, settings, voice) answer 404. Events arrive on the WebSocket `GET /api/events`. Pasted images are capped at 10 MiB.
 
+Browser requests whose `Origin` does not match `X-Forwarded-Host` (or `Host`) get 403, a guard against cross-site requests. The proxy must keep `Host` or set `X-Forwarded-Host`; Caddy does both by default. Otherwise the app's own calls fail with 403.
+
 ## Recipe 1: only your PC and your phone (Tailscale)
 
 Both in the same tailnet. Everything runs on the PC.
