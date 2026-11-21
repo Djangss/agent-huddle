@@ -4,6 +4,7 @@ pub mod config;
 pub mod demo;
 pub mod keys;
 pub mod launch;
+pub mod remote;
 pub mod summarize;
 pub mod usage;
 pub use usage::{apply_statusline, Limit, Usage};

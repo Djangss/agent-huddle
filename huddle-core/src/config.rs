@@ -1,6 +1,7 @@
 //! `~/.config/agent-huddle/config.toml`, shared by huddle-hook and huddled.
 //! shortcut: parses only the TOML subset used here (`key = value` with string, bool, number, one-line string array,
-//! plus a `[theme]` table); a bad line is skipped with a warning. Swap for the `toml` crate if the format grows.
+//! plus `[theme]` and `[remote]` tables); a bad line is skipped with a warning. Swap for the `toml` crate if the format grows.
+use crate::remote::Remote;
 use serde::Serialize;
 use std::{
     env, fs,
@@ -110,6 +111,7 @@ pub struct Config {
     pub dictate_command: Option<Vec<String>>,
     /// Summarize on every Stop (one haiku run per turn end) and show its "current state" bullet as the Done subtitle. Off by default.
     pub auto_summary: bool,
+    pub remote: Remote,
 }
 
 impl Config {
@@ -138,6 +140,7 @@ impl Default for Config {
             permission_tools: vec![],
             dictate_command: None,
             auto_summary: false,
+            remote: Remote::default(),
         }
     }
 }
@@ -344,6 +347,14 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
                 ("", "sound_done") => str_val(v).map(|x| c.sound_done = Some(x)).is_some(),
                 ("", "permission_tools") => str_array(v).map(|x| c.permission_tools = x).is_some(),
                 ("", "dictate_command") => str_array(v).map(|x| c.dictate_command = Some(x)).is_some(),
+                ("remote", "enabled") => v.parse().map(|x| c.remote.enabled = x).is_ok(),
+                ("remote", "bind") => str_val(v).map(|x| c.remote.bind = x).is_some(),
+                ("remote", "force_bind") => v.parse().map(|x| c.remote.force_bind = x).is_ok(),
+                ("remote", "secret") => str_val(v).map(|x| c.remote.secret = x).is_some(),
+                ("remote", "secret_header") => str_val(v).map(|x| c.remote.secret_header = x.to_lowercase()).is_some(),
+                ("remote", "root") => str_val(v).map(|x| c.remote.root = Some(x)).is_some(),
+                ("remote", "allowed_users") => str_array(v).map(|x| c.remote.allowed_users = x).is_some(),
+                ("remote", "user_header") => str_val(v).map(|x| c.remote.user_header = x.to_lowercase()).is_some(),
                 ("theme", "bg") => color(v).map(|x| c.theme.bg = x).is_some(),
                 ("theme", "card") => color(v).map(|x| c.theme.card = x).is_some(),
                 ("theme", "accent") => color(v).map(|x| c.theme.accent = x).is_some(),
@@ -523,5 +534,17 @@ mod tests {
         assert_eq!([Size::parse("small"), Size::parse("medium"), Size::parse("large"), Size::parse("xl"), Size::parse("xxl")], [Some(Size::Compact), Some(Size::Compact), Some(Size::Compact), Some(Size::Wide), Some(Size::Big)]);
         assert_eq!((Size::parse("huge"), Size::parse("custom"), Size::parse("x")), (Some(Size::Huge), Some(Size::Custom), None));
         assert_eq!(clamp_size((1.0, 9999.0)), (240.0, 3000.0));
+    }
+
+    #[test]
+    fn remote_table() {
+        let (c, w) = parse("[remote]\nenabled = true\nbind = \"100.1.2.3:9000\"\nsecret = \"abc\"\nroot = \"~/Project\"\nallowed_users = [\"me@x.io\"]\nuser_header = \"X-Email\"\n");
+        assert!(w.is_empty(), "{w:?}");
+        assert!(c.remote.enabled);
+        assert_eq!(c.remote.bind, "100.1.2.3:9000");
+        assert_eq!(c.remote.root.as_deref(), Some("~/Project"));
+        assert_eq!(c.remote.allowed_users, vec!["me@x.io"]);
+        assert_eq!(c.remote.user_header, "x-email");
+        assert_eq!(parse("").0.remote, Remote::default());
     }
 }

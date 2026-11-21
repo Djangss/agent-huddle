@@ -1,0 +1,158 @@
+//! Rules for the opt-in remote server (huddled `web.rs`): config, auth, the command allowlist, the path root.
+use std::{
+    fs,
+    io::Read,
+    net::SocketAddr,
+    path::{Component, Path, PathBuf},
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Remote {
+    pub enabled: bool,
+    pub bind: String,
+    pub force_bind: bool,
+    pub secret: String,
+    /// Stored lowercase.
+    pub secret_header: String,
+    /// The only tree `new_session` and `complete_path` accept from the web; may start with `~`.
+    pub root: Option<String>,
+    pub allowed_users: Vec<String>,
+    /// Stored lowercase.
+    pub user_header: String,
+}
+
+impl Default for Remote {
+    fn default() -> Self {
+        Remote {
+            enabled: false,
+            bind: "127.0.0.1:7878".into(),
+            force_bind: false,
+            secret: String::new(),
+            secret_header: "x-huddle-secret".into(),
+            root: None,
+            allowed_users: vec![],
+            user_header: "x-auth-request-email".into(),
+        }
+    }
+}
+
+pub const COMMANDS: &[&str] = &[
+    "get_sessions", "get_usage", "get_theme", "get_recent", "demo_mode", "get_filter", "set_filter", "get_flag", "set_flag", "answer", "say", "summarize", "digest", "recent_dirs",
+    "complete_path", "new_session", "close_session", "save_paste", "home_dir",
+    // The send-to-all panel (added after the spec); same power as `say`, kept for parity.
+    "say_all", "broadcast_targets", "get_instruction", "set_instruction",
+];
+
+pub const PASTE_MAX: usize = 10 * 1024 * 1024;
+
+pub fn check_bind(bind: &str, force: bool) -> Result<SocketAddr, String> {
+    let a: SocketAddr = bind.parse().map_err(|e| format!("remote.bind `{bind}`: {e}"))?;
+    if a.ip().is_unspecified() && !force {
+        return Err("remote.bind 0.0.0.0/[::] exposes huddled to every network; set force_bind = true if you mean it".into());
+    }
+    Ok(a)
+}
+
+/// `header(name)` gets a lowercase header name. An empty secret rejects everything.
+pub fn authorize(r: &Remote, header: impl Fn(&str) -> Option<String>) -> bool {
+    if r.secret.is_empty() || !header(&r.secret_header).is_some_and(|h| same(h.as_bytes(), r.secret.as_bytes())) {
+        return false;
+    }
+    r.allowed_users.is_empty() || header(&r.user_header).is_some_and(|u| r.allowed_users.iter().any(|a| a.eq_ignore_ascii_case(&u)))
+}
+
+/// Constant time for equal lengths; the length itself is not secret.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0, |d, (x, y)| d | (x ^ y)) == 0
+}
+
+/// `path` resolved (symlinks, `..`) when it lies inside `root`. A missing leaf is judged by its nearest existing ancestor.
+pub fn in_root(root: Option<&str>, path: &str) -> Result<PathBuf, String> {
+    let root = fs::canonicalize(crate::launch::expand(root.ok_or("remote.root is not set")?)).map_err(|e| format!("remote.root: {e}"))?;
+    let p = crate::launch::expand(path);
+    let full = match fs::canonicalize(&p) {
+        Ok(f) => f,
+        Err(_) => {
+            // `a/missing/../..` would pass an ancestor check while escaping: no `..` past what exists.
+            let p = Path::new(&p);
+            if p.components().any(|c| c == Component::ParentDir) {
+                return Err("path outside remote.root".into());
+            }
+            let mut tail = vec![];
+            let mut up = p;
+            while !up.exists() {
+                tail.push(up.file_name().ok_or("path outside remote.root")?);
+                up = up.parent().ok_or("path outside remote.root")?;
+            }
+            let mut f = fs::canonicalize(up).map_err(|e| e.to_string())?;
+            f.extend(tail.iter().rev());
+            f
+        }
+    };
+    if full.starts_with(&root) { Ok(full) } else { Err("path outside remote.root".into()) }
+}
+
+/// 32 random bytes as 64 lowercase hex chars.
+pub fn new_secret() -> std::io::Result<String> {
+    let mut b = [0u8; 32];
+    fs::File::open("/dev/urandom")?.read_exact(&mut b)?;
+    Ok(b.iter().map(|x| format!("{x:02x}")).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bind_refuses_unspecified() {
+        assert!(check_bind("0.0.0.0:7878", false).is_err());
+        assert!(check_bind("[::]:7878", false).is_err());
+        assert!(check_bind("0.0.0.0:7878", true).is_ok());
+        assert_eq!(check_bind("100.115.126.77:7878", false).unwrap().port(), 7878);
+        assert!(check_bind("nope", false).is_err());
+    }
+
+    #[test]
+    fn empty_secret_rejects_all() {
+        let r = Remote { enabled: true, ..Default::default() };
+        assert!(!authorize(&r, |_| Some(String::new())));
+    }
+
+    #[test]
+    fn secret_and_users() {
+        let mut r = Remote { secret: "s3".into(), ..Default::default() };
+        let h = |m: &'static [(&'static str, &'static str)]| move |k: &str| m.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
+        assert!(authorize(&r, h(&[("x-huddle-secret", "s3")])));
+        assert!(!authorize(&r, h(&[("x-huddle-secret", "s4")])));
+        assert!(!authorize(&r, h(&[])));
+        r.allowed_users = vec!["me@x.io".into()];
+        assert!(!authorize(&r, h(&[("x-huddle-secret", "s3")])));
+        assert!(authorize(&r, h(&[("x-huddle-secret", "s3"), ("x-auth-request-email", "ME@x.io")])));
+        assert!(!authorize(&r, h(&[("x-huddle-secret", "s3"), ("x-auth-request-email", "other@x.io")])));
+    }
+
+    #[test]
+    fn root_contains() {
+        let t = std::env::temp_dir().join(format!("huddle-root-{}", std::process::id()));
+        std::fs::create_dir_all(t.join("root/a")).unwrap();
+        std::fs::create_dir_all(t.join("out")).unwrap();
+        let _ = std::os::unix::fs::symlink(t.join("out"), t.join("root/link"));
+        let root = t.join("root");
+        let root = root.to_str().unwrap();
+        assert!(in_root(Some(root), &format!("{root}/a")).is_ok());
+        assert!(in_root(Some(root), root).is_ok());
+        assert!(in_root(Some(root), &format!("{root}/../out")).is_err());
+        assert!(in_root(Some(root), &format!("{root}/link")).is_err());
+        assert!(in_root(None, &format!("{root}/a")).is_err());
+        assert!(in_root(Some(root), &format!("{root}/a/not-yet")).is_ok()); // missing leaf: its parent decides
+        assert!(in_root(Some(root), &format!("{root}/nope/../../out")).is_err()); // `..` after a missing dir
+        let _ = std::fs::remove_dir_all(&t);
+    }
+
+    #[test]
+    fn secret_is_64_hex() {
+        let s = new_secret().unwrap();
+        assert_eq!(s.len(), 64);
+        assert!(s.chars().all(|c| c.is_ascii_hexdigit()));
+    }
+}
