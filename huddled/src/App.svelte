@@ -93,6 +93,8 @@
   }
   $effect(() => void (ui.attn = triage?.[0] ?? oldestNeed(sessions)));
   const needN = $derived(sessions.filter(isNeed).length);
+  // Home-screen icon badge (installed PWA only; iOS shows it once notifications are allowed).
+  $effect(() => void (web && "setAppBadge" in navigator && (needN ? navigator.setAppBadge(needN) : navigator.clearAppBadge()).catch(() => {})));
   function openTriage() {
     const q = syncQueue([], sessions);
     if (!q.length) return;
