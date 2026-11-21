@@ -1,0 +1,24 @@
+#!/bin/bash
+# Checks a running huddled's [remote] server: SECRET=<remote.secret> [BASE=http://127.0.0.1:7878] scripts/remote-smoke
+BASE=${BASE:-http://127.0.0.1:7878}
+H="x-huddle-secret: ${SECRET:?set SECRET}"
+fail=0
+check() { # name want got
+  if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want $2, got $3)"; fail=1; fi
+}
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+post() { code -X POST -H "$H" -H 'content-type: application/json' -d "$2" "$BASE/api/$1"; }
+
+check "no secret: 401" 401 "$(code -X POST "$BASE/api/get_sessions")"
+check "wrong secret: 401" 401 "$(code -X POST -H 'x-huddle-secret: nope' "$BASE/api/get_sessions")"
+check "get_sessions: 200" 200 "$(post get_sessions '{}')"
+check "get_sessions: a list" '[' "$(curl -s -X POST -H "$H" "$BASE/api/get_sessions" | head -c1)"
+check "jump: 404" 404 "$(post jump '{}')"
+check "open_shell: 404" 404 "$(post open_shell '{}')"
+check "new_session outside root: 400" 400 "$(post new_session '{"dir":"/etc","model":"","prompt":""}')"
+check "complete_path outside root: 200" 200 "$(post complete_path '{"typed":"/"}')"
+check "complete_path outside root: empty" '[]' "$(curl -s -X POST -H "$H" -H 'content-type: application/json' -d '{"typed":"/"}' "$BASE/api/complete_path")"
+check "save_paste 11 MiB: 413" 413 "$(head -c 11534336 /dev/zero | code -X POST -H "$H" -H 'content-type: image/png' --data-binary @- "$BASE/api/save_paste")"
+check "frontend: index" 200 "$(code -H "$H" "$BASE/")"
+check "frontend: has the app div" yes "$(curl -s -H "$H" "$BASE/" | grep -q '<div id="app">' && echo yes)"
+exit $fail

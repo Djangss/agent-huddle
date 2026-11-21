@@ -18,6 +18,8 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Listener, LogicalSize, Manager, WindowEvent};
 
+mod web;
+
 type Shared = Arc<Mutex<Vec<Session>>>;
 /// Account-wide limits from the status line (latest event wins; not persisted: unknown until the next one).
 type UsageState = Arc<Mutex<Usage>>;
@@ -556,7 +558,10 @@ async fn talk(app: AppHandle, id: String, fresh: bool) -> Result<(), String> {
 #[tauri::command]
 fn save_paste(req: tauri::ipc::Request) -> Result<String, String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = req.body() else { return Err("expected image bytes".into()) };
-    let mime = req.headers().get("x-mime").and_then(|v| v.to_str().ok()).unwrap_or("");
+    paste(bytes, req.headers().get("x-mime").and_then(|v| v.to_str().ok()).unwrap_or(""))
+}
+
+fn paste(bytes: &[u8], mime: &str) -> Result<String, String> {
     let base = env::var("XDG_CACHE_HOME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/.cache", env::var("HOME").unwrap_or_default()));
     act::save_paste(&Path::new(&base).join("agent-huddle/paste"), bytes, mime).map(|p| p.to_string_lossy().into_owned())
 }
@@ -580,7 +585,7 @@ async fn say(app: AppHandle, id: String, text: String) -> Result<(), String> {
         }
         let pane = x.tmux_pane.as_deref().ok_or("not a tmux session or voice agent")?;
         if !x.can_reply() {
-            return Err("session is busy or asking something else: answer in the terminal".into());
+            return Err("session is busy or waiting on a dialog: answer it or wait".into());
         }
         act::send_text(pane, &text)
     }).await.map_err(|e| e.to_string())?
@@ -734,11 +739,20 @@ fn complete_path(typed: String) -> Vec<String> {
     launch::complete(&typed)
 }
 
+/// Resume where the session started (its transcript's first cwd): a session that moved into a worktree ended there.
+fn start_dir(dir: &str, resume: Option<&str>) -> String {
+    let start = resume.and_then(|id| launch::find_transcript(&projects_dir(), id)).and_then(|t| launch::transcript_cwd(&t));
+    start.filter(|d| Path::new(d).is_dir()).unwrap_or_else(|| dir.into())
+}
+
+#[tauri::command]
+fn home_dir() -> String {
+    env::var("HOME").unwrap_or_default()
+}
+
 #[tauri::command]
 fn new_session(app: AppHandle, sh: tauri::State<Shared>, dir: String, model: String, prompt: String, resume: Option<String>) -> Result<String, String> {
-    // Resume where the session started (its transcript's first cwd): a session that moved into a worktree ended there.
-    let start = resume.as_deref().and_then(|id| launch::find_transcript(&projects_dir(), id)).and_then(|t| launch::transcript_cwd(&t));
-    let dir = start.filter(|d| Path::new(d).is_dir()).unwrap_or(dir);
+    let dir = start_dir(&dir, resume.as_deref());
     let name = launch::launch(&dir, model.trim(), prompt.trim(), resume.as_deref())?;
     if let Ok(pane) = act::tmux(&["display-message", "-p", "-t", &format!("={name}:"), "#{pane_id}"]) {
         let mut s = sh.lock().unwrap();
@@ -1043,7 +1057,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
@@ -1095,6 +1109,7 @@ fn main() {
             let (h2, s2) = (h.clone(), shared.clone());
             let voices = Arc::new(Mutex::new(Voices::new(agents_path())));
             thread::spawn(move || serve(h2, s2, waiting, voices, listener));
+            web::start(h.clone());
             thread::spawn(move || loop {
                 thread::sleep(Duration::from_secs(30));
                 silenced(&h, &shared, false); // catch-up notice after a game, if something was silenced
