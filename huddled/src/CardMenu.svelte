@@ -31,7 +31,7 @@
     <button onclick={() => copy(s.cwd)}><Icon name="folder-open" size={14} /> Copy folder path</button>
     <button onclick={() => copy(`claude --resume ${s.id}`)}><Icon name="clipboard-document-list" size={14} /> Copy resume command</button>
   {/if}
-  <button class="danger" class:sure onclick={close}><Icon name="x-mark" size={14} /> {sure ? "Click again to close" : s.voice ? "Stop agent" : "Close session"}</button>
+  <button class="danger" class:sure onclick={close}><Icon name="x-mark" size={14} /> {sure ? (web ? "Tap again to close" : "Click again to close") : s.voice ? "Stop agent" : "Close session"}</button>
 </div>
 
 <style>

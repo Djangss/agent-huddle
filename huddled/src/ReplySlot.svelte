@@ -2,13 +2,14 @@
   import Reply from "./Reply.svelte";
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
+  import { web } from "./transport";
   // Any agent we can type into (tmux pane, or a voice agent's question), except while a dialog is pending: keys would land in it.
   // On hover / `r` the field floats over the bottom of the card (its footer line): the card keeps its height, so nothing
   // below moves. A question card keeps its field open in the flow, as before.
   let { s, fail, hover }: { s: Session; fail: (e: unknown) => void; hover: boolean } = $props();
   let using = $state(false);
   const can = $derived(!s.pending && (!!s.tmux_pane || (!!s.question && !!s.voice)));
-  const show = $derived(can && (!!s.question || hover || using || ui.reply === s.id));
+  const show = $derived(can && (!!s.question || (hover && !web) || using || ui.reply === s.id));
   $effect(() => void (s.state !== "working" && ui.queued[s.id] && delete ui.queued[s.id]));
   const hint = $derived(ui.queued[s.id] ? "Queued: your message waits its turn (↑ recalls it)" : s.state === "working" ? "Working: your message waits its turn, nothing is interrupted" : "Reply… (↑ recalls your last message)");
 </script>
