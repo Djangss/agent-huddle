@@ -1,0 +1,108 @@
+# Use Agent Huddle from your phone
+
+huddled can serve the widget over HTTP and WebSocket, so a browser (and an installed PWA on a phone) shows the same list, details and answers. It is **off by default**: with `[remote]` unset, huddled opens no port.
+
+## The risk
+
+Allowing a permission from the phone is the same as allowing it at the desk: whoever reaches this server can make your agents run commands on your PC. Treat the address like an SSH login. huddled does not do TLS or sign-in itself; you put a reverse proxy or a private network in front of it.
+
+## Configuration
+
+Table `[remote]` in `config.toml`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | Start the server. |
+| `bind` | `"127.0.0.1:7878"` | Address and port to listen on. `0.0.0.0` and `[::]` are refused unless `force_bind = true`. |
+| `force_bind` | `false` | Accept `0.0.0.0` / `[::]`. Only if a firewall limits who can connect. |
+| `secret` | generated | Shared secret every request must carry. Written to `config.toml` (mode 0600) the first time `enabled` is true and the key is empty; the log says so but never prints it. An empty secret rejects everything. |
+| `secret_header` | `"x-huddle-secret"` | Header carrying the secret. |
+| `root` | none | The only folder tree where the web may start sessions or browse folders. Without it, New session from the web is refused. |
+| `allowed_users` | `[]` | If set, the user header must match one (case-insensitive). |
+| `user_header` | `"x-auth-request-email"` | Header your proxy fills with the signed-in user. |
+
+```toml
+[remote]
+enabled = true
+bind = "127.0.0.1:7878"
+root = "~/Project"
+allowed_users = ["me@example.com"]
+```
+
+Restart huddled after changing it.
+
+## The locks
+
+1. **Bind address.** Listen on loopback or a private interface, never on every network.
+2. **Secret header.** Browsers cannot add headers to a WebSocket, so your proxy injects it. Without it: 401.
+3. **User allowlist** (optional). A second check on who your sign-in says you are, so another user of the same identity provider cannot get in.
+4. **Root.** `new_session` and `complete_path` only accept folders inside `root`, after resolving `..` and symlinks, also for `resume`. There is no flag to skip permission prompts.
+
+Only the commands the widget needs are served (`POST /api/<command>`); desktop-only ones (jump, open terminal, sounds, settings, voice) answer 404. Events arrive on the WebSocket `GET /api/events`. Pasted images are capped at 10 MiB.
+
+## Recipe 1: only your PC and your phone (Tailscale)
+
+Both in the same tailnet. Everything runs on the PC.
+
+1. huddled on `127.0.0.1:7878` (the defaults plus `enabled` and `root`). Read the secret: `grep '^secret' ~/.config/agent-huddle/config.toml`.
+2. A local Caddy that adds the secret (`tailscale serve` cannot add headers). `Caddyfile`:
+   ```
+   :8080 {
+       bind 127.0.0.1
+       reverse_proxy 127.0.0.1:7878 {
+           header_up X-Huddle-Secret {env.HUDDLE_SECRET}
+       }
+   }
+   ```
+   Run it with `HUDDLE_SECRET=<the secret> caddy run --config Caddyfile --adapter caddyfile`.
+3. HTTPS for the phone: `tailscale serve --bg --https=443 http://127.0.0.1:8080`.
+4. On the phone, open `https://<your-pc>.<tailnet>.ts.net`, then Add to Home Screen.
+
+The tailnet is the sign-in here: anyone in it can use the page, so keep the tailnet yours or limit it with an ACL.
+
+## Recipe 2: a public HTTPS name with sign-in (reference setup)
+
+A small server (a VPS) is the front door; your PC is not exposed to the internet.
+
+```
+phone --HTTPS--> proxy (huddle.example.com) --sign-in--> OIDC provider
+                    | signed in, + secret header
+                    +--private network--> huddled on the PC (100.64.0.10:7878)
+```
+
+- **Private network** between the proxy and the PC (Tailscale, WireGuard). huddled binds to the PC's address on it (`bind = "100.64.0.10:7878"`); its firewall or ACL lets only the proxy reach that port. This is what keeps the secret header and the user header trustworthy.
+- **Sign-in** with any OIDC provider through `oauth2-proxy` (the author's setup uses Pocket ID with a passkey, but any provider works).
+- **Proxy** (Caddy shown): ask oauth2-proxy first, add the secret, forward to the PC. WebSockets pass through `reverse_proxy` as is.
+  ```
+  huddle.example.com {
+      forward_auth oauth2-proxy:4180 {
+          uri /oauth2/auth
+          copy_headers X-Auth-Request-Email
+      }
+      # the provider may have other users: only you
+      @other not header X-Auth-Request-Email me@example.com
+      respond @other 403
+      reverse_proxy 100.64.0.10:7878 {
+          header_up X-Huddle-Secret {env.HUDDLE_SECRET}
+      }
+  }
+  ```
+  If your oauth2-proxy answers 401 instead of redirecting, add the redirect your setup already uses for other sites.
+- **huddled** also checks the user, so a mistake in the proxy is not fatal:
+  ```toml
+  [remote]
+  enabled = true
+  bind = "100.64.0.10:7878"
+  root = "~/Project"
+  allowed_users = ["me@example.com"]
+  ```
+
+Check the whole chain from the proxy host: `curl -s -X POST -H "X-Huddle-Secret: $HUDDLE_SECRET" http://100.64.0.10:7878/api/get_sessions` prints JSON, and the same without the header prints `unauthorized`. `scripts/remote-smoke` runs these and more against a running huddled.
+
+## Install on the phone
+
+Open the HTTPS address, sign in, then **Add to Home Screen** (iOS Safari: Share; Android Chrome: menu, Install app). The page needs HTTPS to install.
+
+- **iOS:** sign-in in the installed app can bounce out to Safari. If the app opens to a sign-in loop, sign in once in Safari first, or use the page as a Safari bookmark.
+- The manifest is fetched with your sign-in cookie (`crossorigin="use-credentials"`), so a cookie-based proxy works.
+- While the PC is off or asleep the app shows "PC unreachable" and reconnects by itself.
