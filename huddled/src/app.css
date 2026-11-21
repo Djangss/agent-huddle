@@ -122,3 +122,19 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 /* the agent's first name, before its project and task (names.ts) */
 .nick { color: var(--text); font-weight: 700; margin-right: 2px; }
 .where { color: #c4c4c4; font-weight: 500; }
+/* Phone / browser (main.ts sets .web): the panel is the whole screen, touch-sized controls, notch-safe. */
+.web body { background: var(--bg); }
+.web .panel {
+  margin: 0; border-radius: 0; box-shadow: none; width: 100%;
+  height: 100dvh; max-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) max(8px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+}
+.web button:not(.copy, .run, .chip) { min-height: 44px; }
+.web :is(header button, .btns button, .go, .mic) { min-width: 44px; }
+.web :is(input, textarea) { font-size: 16px !important; } /* iOS zooms the page into smaller fields; !important: component styles are more specific */
+.web input[type="checkbox"] { width: 20px; height: 20px; }
+.web header .family { display: none; } /* no room: it sat on top of the title */
+@media (hover: none) { .md .code :is(.copy, .run) { opacity: 1; } } /* nothing to hover on a touch screen */
+.web .code button { min-height: 32px; }
+.web .code .run { display: none; } /* Run / Play open a terminal on the PC */
+.web .pop.up { top: env(safe-area-inset-top); right: env(safe-area-inset-right); }

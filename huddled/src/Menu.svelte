@@ -2,6 +2,7 @@
   import Icon from "./Icon.svelte";
   import { tick } from "svelte";
   import { hitArea } from "./hit";
+  import { web } from "./transport";
   import { ui } from "./ui.svelte";
   let { muted, needsOnly, onNew, onRecent, onTell, onSettings, onDigest, onNeeds, onMute, onSize }: { muted: boolean; needsOnly: boolean; onNew: () => void; onRecent: () => void; onTell: () => void; onSettings: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void } = $props();
   let open = $state(false);
@@ -28,6 +29,7 @@
       <button title="Summarize all" onclick={run(onDigest)}><Icon name="queue-list" size={14} /> Summarize all</button>
       <button title="Send a message or a standing instruction to every agent" onclick={run(onTell)}><Icon name="user-group" size={14} /> Tell all agents</button>
       <button title="Needs me" class:on={needsOnly} onclick={run(onNeeds)}><Icon name="funnel" size={14} /> Needs me only</button>
+      {#if !web}
       <button title="Mute" onclick={run(onMute)}><Icon name={muted ? "bell-slash" : "bell"} size={14} /> {muted ? "Unmute" : "Mute"}</button>
       <button title="Settings" onclick={run(onSettings)}><Icon name="cog-6-tooth" size={14} /> Settings</button>
       <div class="size">
@@ -37,6 +39,7 @@
         <b>{sizes[ui.size] ?? ui.size}</b>
         <button title="Larger" onclick={() => onSize(1)}><Icon name="plus" size={14} /></button>
       </div>
+      {/if}
     </div>
   {/if}
 </div>

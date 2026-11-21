@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Session } from "./types";
+  import { web } from "./transport";
   let { s, answer }: { s: Session; answer: (id: string, choice: string) => void } = $props();
   const risky = $derived(s.pending?.kind === "risky");
   const plan = $derived(s.pending?.kind === "plan");
@@ -31,7 +32,7 @@
     <button class="allow" class:risky class:armed onclick={go("allow")}>{plan ? "Approve" : armed ? "Confirm allow" : "Allow"}</button>
     {#if s.pending.rule}<button title="Allow and add the rule {s.pending.rule}" onclick={go("always")}>Always</button>{/if}
     <button onclick={go(plan ? "keep" : "deny")}>{plan ? "Keep planning" : "Deny"}</button>
-    <button onclick={go("terminal")}>In terminal</button>
+    {#if !web}<button onclick={go("terminal")}>In terminal</button>{/if}
   </div>
 {/if}
 

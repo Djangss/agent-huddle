@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke, web } from "./transport";
   import { tick } from "svelte";
   import Icon from "./Icon.svelte";
   import { hitArea } from "./hit";
@@ -24,14 +24,14 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="shade" onclick={done} oncontextmenu={(e) => (e.preventDefault(), done())}></div>
 <div class="pop ctx" role="menu" style:left="{left}px" style:top="{top}px" {@attach place}>
-  <button onclick={() => run(invoke("jump", { id: s.id }))}><Icon name="arrow-top-right-on-square" size={14} /> {s.voice ? "Attach in tmux" : "Jump to terminal"}</button>
+  {#if !web}<button onclick={() => run(invoke("jump", { id: s.id }))}><Icon name="arrow-top-right-on-square" size={14} /> {s.voice ? "Attach in tmux" : "Jump to terminal"}</button>{/if}
   {#if !s.voice}
-    <button onclick={() => run(invoke("open_shell", { id: s.id, cmd: null, go: false }))}><Icon name="command-line" size={14} /> Open terminal here</button>
+    {#if !web}<button onclick={() => run(invoke("open_shell", { id: s.id, cmd: null, go: false }))}><Icon name="command-line" size={14} /> Open terminal here</button>{/if}
     <button onclick={() => run(invoke("new_session", { dir: s.cwd, model: "", prompt: "" }))}><Icon name="document-duplicate" size={14} /> Duplicate (new session here)</button>
     <button onclick={() => copy(s.cwd)}><Icon name="folder-open" size={14} /> Copy folder path</button>
     <button onclick={() => copy(`claude --resume ${s.id}`)}><Icon name="clipboard-document-list" size={14} /> Copy resume command</button>
   {/if}
-  <button class="danger" class:sure onclick={close}><Icon name="x-mark" size={14} /> {sure ? "Click again to close" : s.voice ? "Stop agent" : "Close session"}</button>
+  <button class="danger" class:sure onclick={close}><Icon name="x-mark" size={14} /> {sure ? (web ? "Tap again to close" : "Click again to close") : s.voice ? "Stop agent" : "Close session"}</button>
 </div>
 
 <style>

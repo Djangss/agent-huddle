@@ -21,6 +21,8 @@ make build   # pnpm tauri build --no-bundle -> target/release/huddled
 make test    # cargo tests, install-hooks round trip, svelte-check, vite build
 ```
 
+`SECRET=<remote.secret> scripts/remote-smoke` checks a running huddled's `[remote]` server ([REMOTE.md](REMOTE.md)).
+
 ## Try it without real agents
 
 ```sh

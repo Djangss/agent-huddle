@@ -1,0 +1,70 @@
+// One import point for the Tauri API: in the desktop app it is Tauri's own; in a browser (the phone PWA) the same calls go to huddled's HTTP + WebSocket server.
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { listen as tauriListen } from "@tauri-apps/api/event";
+import { homeDir as tauriHomeDir } from "@tauri-apps/api/path";
+
+export const web = typeof window !== "undefined" && !("__TAURI_INTERNALS__" in window);
+
+/** Desktop-only getters: a browser has no window size, sound or microphone setting. */
+export const WEB_DEFAULTS: Record<string, unknown> = { get_size: "compact", get_muted: true, get_dictate: false };
+
+/** Reconnect delay in ms after `attempt` failed tries. */
+export const backoff = (attempt: number) => Math.min(30000, 500 * 2 ** attempt);
+
+async function post<T>(cmd: string, body: BodyInit, type: string): Promise<T> {
+  const r = await fetch(`/api/${cmd}`, { method: "POST", credentials: "include", headers: { "content-type": type }, body });
+  const text = await r.text();
+  let data: unknown = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* not JSON: a proxy page */ }
+  if (!r.ok) throw (data as { error?: string } | null)?.error ?? (text.slice(0, 120) || r.statusText); // a string, like Tauri's rejections
+  return data as T;
+}
+
+function webInvoke<T>(cmd: string, args?: unknown, opts?: { headers?: Record<string, string> }): Promise<T> {
+  if (cmd in WEB_DEFAULTS) return Promise.resolve(WEB_DEFAULTS[cmd] as T);
+  if (cmd === "open_url") return Promise.resolve(void window.open((args as { url: string }).url, "_blank", "noopener") as T);
+  if (args instanceof Uint8Array) return post(cmd, args as BodyInit, opts?.headers?.["x-mime"] ?? "application/octet-stream");
+  return post(cmd, JSON.stringify(args ?? {}), "application/json");
+}
+
+// One shared events socket; listeners are per event name.
+const listeners = new Map<string, Set<(e: { payload: any }) => void>>();
+const status = new Set<(up: boolean) => void>();
+let socket: WebSocket | null = null;
+
+/** Calls `cb` with false when the events socket drops and true when it is back. Web only; returns the unsubscribe. */
+export function watchOnline(cb: (up: boolean) => void) {
+  status.add(cb);
+  return () => void status.delete(cb);
+}
+
+function connect(attempt = 0, dropped = false) {
+  const ws = (socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/events`));
+  ws.onopen = () => {
+    attempt = 0;
+    status.forEach((f) => f(true));
+    // Events carry full snapshots, so a missed one is fixed by fetching the list again.
+    if (dropped) webInvoke("get_sessions").then((p) => listeners.get("sessions")?.forEach((f) => f({ payload: p })), () => {});
+  };
+  ws.onmessage = (m) => {
+    try {
+      const { event, payload } = JSON.parse(m.data);
+      listeners.get(event)?.forEach((f) => f({ payload }));
+    } catch { /* malformed frame: ignore */ }
+  };
+  ws.onclose = () => {
+    status.forEach((f) => f(false));
+    setTimeout(() => connect(attempt + 1, true), backoff(attempt));
+  };
+}
+
+function webListen<T>(event: string, cb: (e: { payload: T }) => void): Promise<() => void> {
+  if (!socket) connect();
+  const set = listeners.get(event) ?? listeners.set(event, new Set()).get(event)!;
+  set.add(cb);
+  return Promise.resolve(() => void set.delete(cb));
+}
+
+export const invoke: <T>(cmd: string, args?: unknown, opts?: { headers?: Record<string, string> }) => Promise<T> = web ? webInvoke : (tauriInvoke as any);
+export const listen: <T>(event: string, cb: (e: { payload: T }) => void) => Promise<() => void> = web ? webListen : (tauriListen as any);
+export const homeDir = (): Promise<string> => (web ? invoke<string>("home_dir") : tauriHomeDir());

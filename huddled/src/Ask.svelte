@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Question, Session } from "./types";
   import { ui } from "./ui.svelte";
+  import { web } from "./transport";
   let { s, answer }: { s: Session; answer: (id: string, choice: string) => void } = $props();
   const qs = $derived<Question[]>(s.pending?.questions ?? []);
   let picked = $state<Record<string, string[]>>({}); // question text -> chosen labels
@@ -49,7 +50,7 @@
     {/each}
     <div class="pills">
       <button class="send" disabled={!ready} onclick={send}>Send</button>
-      <button onclick={(e) => { e.stopPropagation(); answer(s.id, "terminal"); }}>Type in terminal</button>
+      {#if !web}<button onclick={(e) => { e.stopPropagation(); answer(s.id, "terminal"); }}>Type in terminal</button>{/if}
     </div>
   </div>
 {/if}

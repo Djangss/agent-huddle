@@ -77,4 +77,5 @@ Actions apply to the open detail, else to the highlighted card.
 
 - [Configuration](docs/CONFIG.md): every key of `config.toml`.
 - [How it works](docs/HOW-IT-WORKS.md): hook payloads, tags, summaries, game mode, shortcuts.
+- [Phone and remote access](docs/REMOTE.md): the widget as an installable web app behind your own proxy.
 - [Development](docs/DEVELOPMENT.md): build, test, simulate agents, re-record the demo.
