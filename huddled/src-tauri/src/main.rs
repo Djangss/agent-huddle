@@ -73,6 +73,7 @@ fn write_config(text: &str) -> std::io::Result<()> {
     }
     let tmp = p.with_extension("tmp");
     fs::write(&tmp, text)?;
+    fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?; // may hold [remote] secret
     fs::rename(tmp, p)
 }
 
