@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { md, mdCacheSize, MD_CACHE_MAX, shellCmd } from "./md.ts";
+import { links, md, mdCacheSize, MD_CACHE_MAX, shellCmd } from "./md.ts";
 
 test("script tags are shown as text", () => {
   const h = md("<script>alert(1)</script>");
@@ -59,4 +59,10 @@ test("one-line blocks get Run, longer ones only Copy; shellCmd drops the prompt 
   assert.equal(shellCmd("! sudo dmidecode -t memory"), "sudo dmidecode -t memory");
   assert.equal(shellCmd("$ ls"), "ls");
   assert.equal(shellCmd("echo $HOME"), "echo $HOME");
+});
+
+test("links: bare https, markdown label, trailing punctuation stays text, http stays text", () => {
+  assert.deepEqual(links("Review https://github.com/o/r/pull/7."), [{ text: "Review " }, { text: "https://github.com/o/r/pull/7", url: "https://github.com/o/r/pull/7" }, { text: "." }]);
+  assert.deepEqual(links("Open [PR #7](https://x.dev/p?a=1) then http://y.dev"), [{ text: "Open " }, { text: "PR #7", url: "https://x.dev/p?a=1" }, { text: " then http://y.dev" }]);
+  assert.deepEqual(links("no link"), [{ text: "no link" }]);
 });

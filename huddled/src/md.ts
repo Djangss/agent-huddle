@@ -104,3 +104,17 @@ export function md(text: string): string {
 /** One-line text (subtitles, previews): markdown markers removed, nothing rendered. */
 export const plain = (t: string) =>
   t.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/(^|[^\w*])\*(\S[^*]*?)\*(?!\w)/g, "$1$2").replace(/`([^`]+)`/g, "$1").replace(/^\s*(#{1,6}|[-*]|\d+[.)])\s+/, "");
+
+/** Text split into plain parts and https links (bare, or markdown `[label](url)`), for one-line items like todos.
+ *  A bare link leaves trailing punctuation as text. Only https: open_url refuses anything else. */
+export function links(t: string): { text: string; url?: string }[] {
+  const out: { text: string; url?: string }[] = [];
+  let at = 0;
+  for (const m of t.matchAll(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)|https:\/\/[^\s<>()]*[^\s<>().,;:!?'"]/g)) {
+    if (m.index > at) out.push({ text: t.slice(at, m.index) });
+    out.push(m[2] ? { text: m[1], url: m[2] } : { text: m[0], url: m[0] });
+    at = m.index + m[0].length;
+  }
+  if (at < t.length) out.push({ text: t.slice(at) });
+  return out;
+}
