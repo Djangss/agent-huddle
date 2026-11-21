@@ -274,7 +274,8 @@
     <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>
     {#if !web}<button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>{/if}
   </header>
-  {#if down}<div class="down">PC unreachable</div>{/if}
+  <!-- An expired proxy sign-in looks the same as a PC that is off; only a reload reaches the sign-in page. -->
+  {#if down}<button class="down" onclick={() => location.reload()}>PC unreachable · tap to reload</button>{/if}
   {#if !collapsed && settings}
     <Settings {fail} />
   {:else if !collapsed && telling}
@@ -349,6 +350,6 @@
   .triage b { color: var(--lime); }
   .next { display: flex; gap: 2px; }
   .keys { margin-left: auto; text-align: right; }
-  .down { background: #ef5350; color: #fff; text-align: center; font-size: 12px; font-weight: 600; padding: 4px; }
+  .down { display: block; width: 100%; border: 0; background: #ef5350; color: #fff; text-align: center; font-size: 12px; font-weight: 600; padding: 4px; }
   .clear { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--lime); font-weight: 600; }
 </style>
