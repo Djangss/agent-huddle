@@ -586,33 +586,45 @@ async fn say(app: AppHandle, id: String, text: String) -> Result<(), String> {
     }).await.map_err(|e| e.to_string())?
 }
 
-/// Sessions a "send to all" would reach now (the panel shows the count).
-#[tauri::command]
-fn broadcast_targets(s: tauri::State<Shared>) -> Vec<String> {
-    s.lock().unwrap().iter().filter(|x| x.takes_broadcast()).map(|x| x.id.clone()).collect()
+/// What a "send to all" reaches now: (session id, pane) of each one at its prompt, and how many tmux sessions are busy (skipped).
+fn reach(s: &[Session]) -> (Vec<(String, String)>, usize) {
+    let to: Vec<_> = s.iter().filter(|x| x.takes_broadcast()).filter_map(|x| Some((x.id.clone(), x.tmux_pane.clone()?))).collect();
+    let busy = s.iter().filter(|x| x.tmux_pane.is_some()).count() - to.len();
+    (to, busy)
 }
 
-/// Type `text` into every session that takes it now; returns the ids it reached. Mid-turn ones get it queued by Claude Code.
+/// `{to, busy}`: counts for the panel.
 #[tauri::command]
-async fn say_all(app: AppHandle, text: String) -> Result<Vec<String>, String> {
+fn broadcast_targets(s: tauri::State<Shared>) -> serde_json::Value {
+    let (to, busy) = reach(&s.lock().unwrap());
+    serde_json::json!({"to": to.len(), "busy": busy})
+}
+
+/// Type `text` into every session at its prompt (Reply's path and rule); busy ones are skipped, not queued.
+/// `{sent: [ids], busy, failed, error}`: error is the first failed send's.
+#[tauri::command]
+async fn say_all(app: AppHandle, text: String) -> Result<serde_json::Value, String> {
     act::clean_reply(&text)?; // a bad message fails once, not once per session
     tauri::async_runtime::spawn_blocking(move || {
         gate(&app)?;
-        let to: Vec<(String, String)> = app.state::<Shared>().lock().unwrap().iter().filter(|x| x.takes_broadcast()).filter_map(|x| Some((x.id.clone(), x.tmux_pane.clone()?))).collect();
+        let (to, busy) = reach(&app.state::<Shared>().lock().unwrap());
         if to.is_empty() {
-            return Err("no session can take a message now".into());
+            return Err(format!("no session is at its prompt now ({busy} busy)"));
         }
-        let (mut sent, mut err) = (vec![], None);
+        let (mut sent, mut failed, mut error) = (vec![], 0, None);
         for (id, pane) in to {
             match act::send_text(&pane, &text) {
                 Ok(()) => sent.push(id),
-                Err(e) => err = Some(e),
+                Err(e) => {
+                    failed += 1;
+                    error.get_or_insert(e);
+                }
             }
         }
-        match err {
-            Some(e) if sent.is_empty() => Err(e),
-            _ => Ok(sent),
+        if sent.is_empty() {
+            return Err(error.unwrap_or_default());
         }
+        Ok(serde_json::json!({"sent": sent, "busy": busy, "failed": failed, "error": error}))
     }).await.map_err(|e| e.to_string())?
 }
 

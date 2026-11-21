@@ -7,24 +7,21 @@
   let { sessions, fail }: { sessions: Session[]; fail: (e: unknown) => void } = $props();
   const plural = (n: number) => `${n} session${n === 1 ? "" : "s"}`;
 
-  // Send to all: who takes it is the daemon's rule (takes_broadcast); asked again whenever the sessions change.
-  let targets = $state<string[]>([]);
+  // Send to all: who takes it is the daemon's rule (takes_broadcast: in tmux, at its prompt); asked again on every sessions update.
+  let reach = $state({ to: 0, busy: 0 });
   $effect(() => {
     void sessions.length; // re-run on every sessions update (the array is replaced each time)
-    invoke<string[]>("broadcast_targets").then((v) => (targets = v)).catch(fail);
+    invoke<{ to: number; busy: number }>("broadcast_targets").then((v) => (reach = v)).catch(fail);
   });
   let typed = $state("");
   let note = $state("");
   const send = () => {
     const text = typed;
     typed = ""; // cleared before the call so Enter + Send cannot send it twice
-    const working = new Set(sessions.filter((s) => s.state === "working").map((s) => s.id));
-    invoke<string[]>("say_all", { text })
-      .then((ids) => {
+    invoke<{ sent: string[]; busy: number; failed: number; error: string | null }>("say_all", { text })
+      .then((r) => {
         ui.last = text;
-        for (const id of ids) if (working.has(id)) ui.queued[id] = true;
-        const q = ids.filter((id) => working.has(id)).length;
-        note = `Sent to ${plural(ids.length)}${q ? `, ${q} queued until their step ends` : ""}${ids.length < targets.length ? `, ${targets.length - ids.length} failed` : ""}`;
+        note = [`Sent to ${plural(r.sent.length)}`, r.busy && `${r.busy} busy, skipped`, r.failed && `${r.failed} failed: ${r.error}`].filter(Boolean).join(" · ");
       })
       .catch((e) => ((typed = text), fail(e)));
   };
@@ -37,11 +34,11 @@
 </script>
 
 <div class="broadcast">
-  <form class="item" onsubmit={(e) => (e.preventDefault(), typed.trim() && targets.length && send())}>
-    <span class="head"><span class="name"><Icon name="user-group" size={14} /> Send to all</span><span class="val">{plural(targets.length)}</span></span>
+  <form class="item" onsubmit={(e) => (e.preventDefault(), typed.trim() && reach.to && send())}>
+    <span class="head"><span class="name"><Icon name="user-group" size={14} /> Send to all</span><span class="val">{plural(reach.to)}{reach.busy ? ` · ${reach.busy} busy` : ""}</span></span>
     <div class="line">
-      <input bind:value={typed} placeholder="Message for every agent…" title="Typed into every session in tmux, at its prompt or mid-turn (queued, nothing is interrupted). Sessions with a dialog open are skipped." onkeydown={(e) => e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last))} {@attach (el) => el.focus()} />
-      <button class="go" disabled={!typed.trim() || !targets.length}>Send</button>
+      <input bind:value={typed} placeholder="Message for every agent…" title="Typed into every session in tmux that is at its prompt. Busy ones (working, or a dialog open) are skipped: the standing instruction reaches them at their next prompt." onkeydown={(e) => e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last))} {@attach (el) => el.focus()} />
+      <button class="go" disabled={!typed.trim() || !reach.to}>Send</button>
     </div>
     {#if note}<span class="note" aria-live="polite">{note}</span>{/if}
   </form>

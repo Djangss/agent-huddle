@@ -501,9 +501,10 @@ impl Session {
         }
     }
 
-    /// Takes a "send to all" message now: in tmux, at its prompt or mid-turn (Claude Code queues typed text), never under a dialog.
+    /// Takes a "send to all" message now: in tmux and at its prompt. Never mid-turn: after a timeout or a "terminal" answer
+    /// the card says Working while the terminal still shows the dialog, and the Enter we type would confirm it.
     pub fn takes_broadcast(&self) -> bool {
-        self.tmux_pane.is_some() && (self.can_reply() || self.pending.is_none() && self.state == State::Working)
+        self.tmux_pane.is_some() && self.can_reply()
     }
 
     pub fn title(&self) -> String {
