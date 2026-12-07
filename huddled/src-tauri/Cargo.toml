@@ -13,5 +13,5 @@ tauri-plugin-window-state = "2"
 gtk = "0.18" # same version tauri pulls in: input region for click-through
 serde_json = "1"
 axum = { version = "0.8", features = ["ws"] }
-tokio = { version = "1", features = ["net", "sync", "macros"] }
+tokio = { version = "1", features = ["net", "sync", "macros", "time"] }
 serde = "1"

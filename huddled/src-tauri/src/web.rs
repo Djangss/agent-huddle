@@ -55,14 +55,24 @@ pub fn start(app: AppHandle) {
         .layer(middleware::from_fn_with_state(web.clone(), auth))
         .with_state(web);
     tauri::async_runtime::spawn(async move {
-        match tokio::net::TcpListener::bind(addr).await {
-            Ok(l) => {
-                eprintln!("huddled: remote: listening on {addr}");
-                if let Err(e) = axum::serve(l, router).await {
-                    eprintln!("huddled: remote: {e}");
+        let mut waiting = false;
+        let l = loop {
+            match tokio::net::TcpListener::bind(addr).await {
+                Ok(l) => break l,
+                // At boot tailscale0 may not have its IP yet: wait for it instead of giving up (#118).
+                Err(e) if e.kind() == std::io::ErrorKind::AddrNotAvailable => {
+                    if !waiting {
+                        eprintln!("huddled: remote: bind {addr}: {e}; retrying every 5 s");
+                        waiting = true;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
                 }
+                Err(e) => return eprintln!("huddled: remote: bind {addr}: {e}"),
             }
-            Err(e) => eprintln!("huddled: remote: bind {addr}: {e}"),
+        };
+        eprintln!("huddled: remote: listening on {addr}");
+        if let Err(e) = axum::serve(l, router).await {
+            eprintln!("huddled: remote: {e}");
         }
     });
 }
