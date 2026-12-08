@@ -35,6 +35,9 @@ if [ -n "$sess" ] && [ "$sess" != "null	null" ]; then
 else
   echo "skip file checks: no session"
 fi
+up=$(printf 'hello' | curl -s -X POST -H "$H" -H 'x-name: ..%2F..%2Fnote%20a.txt' --data-binary @- "$BASE/api/save_upload")
+check "save_upload: saved under its own name" yes "$(echo "$up" | grep -q '/agent-huddle/upload/[0-9-]*/note a.txt"$' && echo yes)"
+check "save_upload empty: 400" 400 "$(code -X POST -H "$H" -H 'x-name: a.txt' --data-binary '' "$BASE/api/save_upload")"
 check "frontend: index" 200 "$(code -H "$H" "$BASE/")"
 check "frontend: has the app div" yes "$(curl -s -H "$H" "$BASE/" | grep -q '<div id="app">' && echo yes)"
 exit $fail

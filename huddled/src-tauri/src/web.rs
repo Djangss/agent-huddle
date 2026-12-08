@@ -50,6 +50,8 @@ pub fn start(app: AppHandle) {
     let router = Router::new()
         .route("/api/events", get(events))
         .route("/api/file", get(file))
+        // a static route wins over /api/{cmd}; its own body limit, bigger than a paste
+        .route("/api/save_upload", post(upload).layer(DefaultBodyLimit::max(huddle_core::act::UPLOAD_MAX)))
         .route("/api/{cmd}", post(command))
         .fallback(asset)
         .layer(DefaultBodyLimit::max(PASTE_MAX))
@@ -184,6 +186,35 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
         "set_instruction" => ok(set_instruction(arg(a, "text")?)?),
         _ => Err(format!("{cmd}: not wired")),
     }
+}
+
+/// Any file from the web page, saved under its name (header `x-name`, URI-encoded); answers its path on the PC.
+async fn upload(h: HeaderMap, body: Bytes) -> Response {
+    let name = h.get("x-name").and_then(|v| v.to_str().ok()).map(|n| percent_decode(n)).unwrap_or_default();
+    let saved = tauri::async_runtime::spawn_blocking(move || {
+        let base = env::var("XDG_CACHE_HOME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/.cache", env::var("HOME").unwrap_or_default()));
+        huddle_core::act::save_upload(&Path::new(&base).join("agent-huddle/upload"), &name, &body).map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+    match saved {
+        Ok(p) => Json(p).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+    }
+}
+
+/// `encodeURIComponent` undone; invalid UTF-8 is replaced, never refused (it is only a file name).
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
+    while i < b.len() {
+        match (b[i], b.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok())) {
+            (b'%', Some(v)) => (out.push(v), i += 3),
+            (c, _) => (out.push(c), i += 1),
+        };
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 #[derive(serde::Deserialize)]

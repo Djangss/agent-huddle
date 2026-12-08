@@ -353,6 +353,29 @@ pub fn save_paste(dir: &std::path::Path, bytes: &[u8], mime: &str) -> Result<std
     Ok(path)
 }
 
+/// Biggest file uploaded from the web page (any type, kept in memory while it arrives).
+pub const UPLOAD_MAX: usize = 100 << 20;
+
+/// Save an uploaded file under its own name, in a new folder of `dir` per upload (so names never clash or overwrite).
+/// The name is reduced to a plain file name: no folders, no leading dot, no control characters.
+/// shortcut: files are never deleted, like pastes.
+pub fn save_upload(dir: &std::path::Path, name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+    if bytes.is_empty() || bytes.len() > UPLOAD_MAX {
+        return Err(format!("file is empty or over {} MB", UPLOAD_MAX >> 20));
+    }
+    let base = name.rsplit(['/', '\\']).next().unwrap_or("").chars().filter(|c| !c.is_control()).collect::<String>();
+    let base = base.trim().trim_start_matches('.');
+    let base = if base.is_empty() { "file" } else { base };
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let sub = dir.join(format!("{}-{:09}", t.as_secs(), t.subsec_nanos()));
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(&sub).map_err(|e| e.to_string())?;
+    let path = sub.join(base);
+    let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path).map_err(|e| e.to_string())?;
+    std::io::Write::write_all(&mut f, bytes).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
 /// Most recently active tmux client (the one the user is looking at). Input: `activity pid tty session_id` lines.
 pub fn current_client(clients: &str) -> Option<(u64, &str, &str)> {
     clients.lines().filter_map(|l| {
@@ -449,6 +472,22 @@ mod tests {
         fs::create_dir_all(&d).unwrap();
         assert_eq!(lookup(&d.to_string_lossy(), "/tmp", "13-x"), (None, None));
         assert_eq!(lookup("", "/tmp", "13-x"), (None, None));
+    }
+
+    #[test]
+    fn upload_keeps_a_plain_name_inside_dir() {
+        let d = std::env::temp_dir().join(format!("huddle-upload-{}", std::process::id()));
+        let p = save_upload(&d, "rapport final.pdf", b"%PDF").unwrap();
+        assert!(p.starts_with(&d) && p.file_name().unwrap() == "rapport final.pdf");
+        assert_eq!(fs::read(&p).unwrap(), b"%PDF");
+        for evil in ["../../etc/passwd", "/etc/passwd", "a\\..\\b.txt"] {
+            let p = save_upload(&d, evil, b"x").unwrap();
+            assert_eq!(p.parent().unwrap().parent().unwrap(), d, "{evil}");
+        }
+        assert!(save_upload(&d, ".bashrc", b"x").unwrap().ends_with("bashrc"));
+        assert!(save_upload(&d, "..", b"x").unwrap().ends_with("file"));
+        assert!(save_upload(&d, "a.txt", b"").is_err());
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

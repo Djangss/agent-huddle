@@ -43,9 +43,14 @@
     c.getContext("2d")!.drawImage(b, 0, 0, c.width, c.height);
     return new Promise((ok, no) => c.toBlob((x) => (x ? ok(x) : no("can't read this image")), "image/jpeg", 0.85));
   };
-  const upload = (files: File[]) =>
-    Promise.all(files.map(async (f) => { const b = await fit(f); return invoke<string>("save_paste", new Uint8Array(await b.arrayBuffer()), { headers: { "x-mime": b.type } }); })).then(insert, fail);
-  // Web: the phone's photo picker (camera or library); the images go to the PC like a paste.
+  const send1 = async (f: File) => {
+    // Web only: any other file keeps its name on the PC (save_upload); images go the paste way, fitted.
+    if (web && !f.type.startsWith("image/")) return invoke<string>("save_upload", new Uint8Array(await f.arrayBuffer()), { headers: { "x-name": encodeURIComponent(f.name) } });
+    const b = await fit(f);
+    return invoke<string>("save_paste", new Uint8Array(await b.arrayBuffer()), { headers: { "x-mime": b.type } });
+  };
+  const upload = (files: File[]) => Promise.all(files.map(send1)).then(insert, fail);
+  // Web: the picker (camera, photos or files); the files go to the PC and their paths into the reply.
   const pick = (e: Event) => {
     const i = e.currentTarget as HTMLInputElement;
     const files = [...(i.files ?? [])];
@@ -62,7 +67,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
 <form class="reply" onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
   <input bind:this={field} bind:value={typed} onpaste={paste} placeholder={hint} title={hint} onkeydown={(e) => e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last))} {@attach (el) => { if (focus) el.focus(); }} />
-  {#if web}<label class="attach" title="Attach images" aria-label="Attach images"><Icon name="photo" size={18} /><input type="file" accept="image/*" multiple onchange={pick} /></label>{/if}
+  {#if web}<label class="attach" title="Attach photos or files" aria-label="Attach photos or files"><Icon name="paper-clip" size={18} /><input type="file" multiple onchange={pick} /></label>{/if}
   <button disabled={!typed.trim()}>Send</button>
 </form>
 

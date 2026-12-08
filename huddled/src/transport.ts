@@ -11,8 +11,8 @@ export const WEB_DEFAULTS: Record<string, unknown> = { get_size: "compact", get_
 /** Reconnect delay in ms after `attempt` failed tries. */
 export const backoff = (attempt: number) => Math.min(30000, 500 * 2 ** attempt);
 
-async function post<T>(cmd: string, body: BodyInit, type: string): Promise<T> {
-  const r = await fetch(`/api/${cmd}`, { method: "POST", credentials: "include", headers: { "content-type": type }, body });
+async function post<T>(cmd: string, body: BodyInit, type: string, extra: Record<string, string> = {}): Promise<T> {
+  const r = await fetch(`/api/${cmd}`, { method: "POST", credentials: "include", headers: { ...extra, "content-type": type }, body });
   const text = await r.text();
   let data: unknown = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* not JSON: a proxy page */ }
@@ -23,7 +23,7 @@ async function post<T>(cmd: string, body: BodyInit, type: string): Promise<T> {
 function webInvoke<T>(cmd: string, args?: unknown, opts?: { headers?: Record<string, string> }): Promise<T> {
   if (cmd in WEB_DEFAULTS) return Promise.resolve(WEB_DEFAULTS[cmd] as T);
   if (cmd === "open_url") return Promise.resolve(void window.open((args as { url: string }).url, "_blank", "noopener") as T);
-  if (args instanceof Uint8Array) return post(cmd, args as BodyInit, opts?.headers?.["x-mime"] ?? "application/octet-stream");
+  if (args instanceof Uint8Array) { const { "x-mime": mime, ...extra } = opts?.headers ?? {}; return post(cmd, args as BodyInit, mime ?? "application/octet-stream", extra); }
   return post(cmd, JSON.stringify(args ?? {}), "application/json");
 }
 
