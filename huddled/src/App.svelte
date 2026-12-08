@@ -3,6 +3,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { onMount, untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import Card from "./Card.svelte";
   import CardMenu from "./CardMenu.svelte";
   import { copyCode, download } from "./md";
@@ -127,7 +128,11 @@
   const needy = (x: Session) => (isNeed(x) ? 0 : 1);
   const openDigest = () => ((sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
   $effect(() => void (document.documentElement.dataset.size = ui.size));
-  const split = $derived((ui.size === "wide" || ui.size === "big" || ui.size === "huge") && !!cur); // wide, big, huge: detail beside the list
+  // The web page on a computer (>= 900 px): a sidebar instead of the menu, the full list beside the detail.
+  const wideWeb = new MediaQuery("min-width: 900px");
+  const desk = $derived(web && wideWeb.current);
+  const home = () => ((sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (triage = null));
+  const split = $derived((desk || ui.size === "wide" || ui.size === "big" || ui.size === "huge") && !!cur); // wide, big, huge: detail beside the list
   // Keyboard: `hi` is the card the arrows move over (shown as selected); the open detail, when any, is the target.
   let hi = $state<string | null>(null);
   const order = $derived([...groups.flatMap((g) => [...g.need, ...(shut(g.key) ? [] : g.rest)]), ...(voiceOff ? [] : shownVoices)]);
@@ -249,19 +254,35 @@
 />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="panel" oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
+<div class="panel" class:desk oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
+  {#if desk}
+    {@const agents = !picking && !recent && !digestIds && !telling && !settings && !triage}
+    <nav class="side">
+      <div class="brand"><span class="dot"></span> Agent Huddle</div>
+      <button class:on={agents} onclick={home}><Icon name="rectangle-stack" size={16} /> Agents <span class="count">{sessions.length}</span></button>
+      <button class:on={!!triage} class:need={needN > 0} disabled={!needN} onclick={openTriage}><Icon name="bell" size={16} /> Needs you <span class="count">{needN}</span></button>
+      <button class:on={picking} onclick={() => (home(), (picking = true))}><Icon name="plus" size={16} /> New session</button>
+      <button class:on={recent} onclick={() => (home(), (recent = true))}><Icon name="clock" size={16} /> Recent</button>
+      <button class:on={!!digestIds} onclick={() => (home(), openDigest())}><Icon name="queue-list" size={16} /> Summarize all</button>
+      <button class:on={telling} onclick={() => (home(), (telling = true))}><Icon name="user-group" size={16} /> Tell all agents</button>
+      <span class="spacer"></span>
+      <button class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" size={16} /> Needs me only</button>
+    </nav>
+  {/if}
+  <div class="col">
   <header data-tauri-drag-region>
     {#if cur || triage || picking || digestIds || recent || settings || telling}
       <button title="Back" onclick={() => ((picking = false), (triage = null), (sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false))}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
-    <span class="title" data-tauri-drag-region>Agent Huddle</span>
+    <!-- beside the sidebar, which shows the name, the header names the view -->
+    <span class="title" data-tauri-drag-region>{desk ? (picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : telling ? "Tell all agents" : triage ? "Needs you" : "Agents") : "Agent Huddle"}</span>
     {#if needN}<button class="need-count" class:pill={needN > 1} title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}>{needN} need{needN === 1 ? "s" : ""} you</button>{/if}
     <span class="spacer" data-tauri-drag-region></span>
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
     {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x.id)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
-    <Menu
+    {#if !desk}<Menu
       {muted}
       {needsOnly}
       onNew={() => ((sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false), (picking = !picking))}
@@ -273,7 +294,7 @@
       onMute={() => invoke("toggle_mute")}
       onSize={(d) => invoke("size_step", { d })}
     />
-    <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>
+    <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>{/if}
     {#if !web}<button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>{/if}
   </header>
   <!-- An expired proxy sign-in looks the same as a PC that is off; only a reload reaches the sign-in page. -->
@@ -296,7 +317,7 @@
   {:else if !collapsed}
     {#if triage && cur}{@render strip(triage)}{/if}
     <div class="main">
-    <div class="list" class:split>
+    <div class="list" class:split={split && !desk}>
       {#each groups as g (g.key)}
         {#if multi}
           <button class="section" class:need={g.need.length > 0} title={g.key} onclick={() => fold(g.key)}>
@@ -331,12 +352,13 @@
         {/if}
       {/if}
     </div>
-    {#if split && cur}{#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}{/if}
+    {#if split && cur}{#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}{:else if desk}<div class="pick">Pick an agent on the left, or use ↑ ↓ and Enter</div>{/if}
     </div>
   {/if}
   {#if !collapsed && !picking && !digestIds && !recent && !settings && !telling && !(cur && !split)}<UsageBar {usage} active={shown && docVisible} />{/if}
   {#if toast}<div class="toast">{toast}</div>{/if}
   {#if ctx && ctxS}<CardMenu s={ctxS} x={ctx.x} y={ctx.y} done={() => (ctx = null)} {fail} />{/if}
+  </div>
 </div>
 
 {#snippet strip(q: string[])}
@@ -353,5 +375,17 @@
   .next { display: flex; gap: 2px; }
   .keys { margin-left: auto; text-align: right; }
   .down { display: block; width: 100%; border: 0; background: #ef5350; color: #fff; text-align: center; font-size: 12px; font-weight: 600; padding: 4px; }
+  .col { display: contents; } /* a column only beside the sidebar */
+  .desk .col { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .side { flex: none; width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid #2e2e2e; }
+  .brand { display: flex; align-items: center; gap: 8px; padding: 6px 10px 14px; font-weight: 700; }
+  .side button { display: flex; align-items: center; gap: 10px; background: none; border: 0; border-radius: 8px; padding: 8px 10px; min-height: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .side button:hover:not(:disabled) { background: #2a2a2a; }
+  .side button.on { background: #2c2c2c; color: var(--lime); }
+  .side button:disabled { opacity: 0.45; cursor: default; }
+  .side .need { color: var(--lime); }
+  .side .count { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .side .spacer { flex: 1; }
+  .pick { flex: 1; display: grid; place-items: center; color: var(--muted); border-left: 1px solid #2e2e2e; }
   .clear { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--lime); font-weight: 600; }
 </style>
