@@ -38,7 +38,9 @@ Restart huddled after changing it.
 3. **User allowlist** (optional). A second check on who your sign-in says you are, so another user of the same identity provider cannot get in.
 4. **Root.** `new_session` and `complete_path` only accept folders inside `root`, after resolving `..` and symlinks, also for `resume`. There is no flag to skip permission prompts.
 
-Only the commands the widget needs are served (`POST /api/<command>`); desktop-only ones (jump, open terminal, sounds, settings, voice) answer 404. Events arrive on the WebSocket `GET /api/events`. Pasted images are capped at 10 MiB.
+Only the commands the widget needs are served (`POST /api/<command>`); desktop-only ones (jump, open terminal, sounds, settings, voice) answer 404. Events arrive on the WebSocket `GET /api/events`. Pasted images are capped at 10 MiB; on the phone the photo button next to Send picks images, and one in another format (HEIC) or over the cap is re-encoded to JPEG first.
+
+`GET /api/file?id=<session>&path=<path>` downloads any regular file under `root` (a relative path starts in that session's folder), up to 200 MiB. In the web page, a file path in a message's inline code is underlined: tap it to download. The file is always sent as an attachment with `Content-Security-Policy: sandbox`, never shown inline, so an HTML or SVG file an agent wrote cannot run on this origin.
 
 Browser requests whose `Origin` does not match `X-Forwarded-Host` (or `Host`) get 403, a guard against cross-site requests. The proxy must keep `Host` or set `X-Forwarded-Host`; Caddy does both by default. Otherwise the app's own calls fail with 403.
 

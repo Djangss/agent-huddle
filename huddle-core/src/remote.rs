@@ -98,6 +98,20 @@ pub fn in_root(root: Option<&str>, path: &str) -> Result<PathBuf, String> {
     if full.starts_with(&root) { Ok(full) } else { Err("path outside remote.root".into()) }
 }
 
+/// Files the web may download (`GET /api/file`). Phones are the target; a bigger file is refused.
+pub const DOWNLOAD_MAX: u64 = 200 * 1024 * 1024;
+
+/// The regular file `path` names, inside `root`, for a download. A relative path starts at `cwd`, the session's folder.
+pub fn download_path(root: Option<&str>, cwd: &str, path: &str) -> Result<PathBuf, String> {
+    let p = crate::launch::expand(path);
+    let p = if Path::new(&p).is_absolute() { p } else { format!("{cwd}/{p}") };
+    let f = in_root(root, &p)?;
+    if !f.is_file() {
+        return Err(format!("{path}: not a file"));
+    }
+    Ok(f)
+}
+
 /// 32 random bytes as 64 lowercase hex chars.
 pub fn new_secret() -> std::io::Result<String> {
     let mut b = [0u8; 32];
@@ -162,6 +176,23 @@ mod tests {
         assert!(in_root(None, &format!("{root}/a")).is_err());
         assert!(in_root(Some(root), &format!("{root}/a/not-yet")).is_ok()); // missing leaf: its parent decides
         assert!(in_root(Some(root), &format!("{root}/nope/../../out")).is_err()); // `..` after a missing dir
+        let _ = std::fs::remove_dir_all(&t);
+    }
+
+    #[test]
+    fn download_only_files_in_root() {
+        let t = std::env::temp_dir().join(format!("huddle-dl-{}", std::process::id()));
+        std::fs::create_dir_all(t.join("root/p/src")).unwrap();
+        std::fs::write(t.join("root/p/src/a.rs"), "x").unwrap();
+        std::fs::write(t.join("out.txt"), "x").unwrap();
+        let root = t.join("root");
+        let (root, cwd) = (root.to_str().unwrap(), format!("{}/p", root.to_str().unwrap()));
+        assert!(download_path(Some(root), &cwd, "src/a.rs").unwrap().ends_with("p/src/a.rs"));
+        assert!(download_path(Some(root), "/", &format!("{cwd}/src/a.rs")).is_ok());
+        assert!(download_path(Some(root), &cwd, "../../out.txt").is_err());
+        assert!(download_path(Some(root), &cwd, "src").is_err()); // a directory
+        assert!(download_path(Some(root), &cwd, "src/missing.rs").is_err());
+        assert!(download_path(None, &cwd, "src/a.rs").is_err());
         let _ = std::fs::remove_dir_all(&t);
     }
 

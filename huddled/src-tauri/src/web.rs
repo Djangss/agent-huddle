@@ -3,7 +3,7 @@
 use super::*;
 use axum::{
     body::Bytes,
-    extract::{ws::{Message, WebSocket, WebSocketUpgrade}, DefaultBodyLimit, Path as UrlPath, Request, State},
+    extract::{ws::{Message, WebSocket, WebSocketUpgrade}, DefaultBodyLimit, Path as UrlPath, Query, Request, State},
     http::{header, HeaderMap, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -49,6 +49,7 @@ pub fn start(app: AppHandle) {
     let web = Web { app, tx };
     let router = Router::new()
         .route("/api/events", get(events))
+        .route("/api/file", get(file))
         .route("/api/{cmd}", post(command))
         .fallback(asset)
         .layer(DefaultBodyLimit::max(PASTE_MAX))
@@ -182,6 +183,45 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
         "get_instruction" => ok(get_instruction()),
         "set_instruction" => ok(set_instruction(arg(a, "text")?)?),
         _ => Err(format!("{cmd}: not wired")),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct FileQuery {
+    id: String,
+    path: String,
+}
+
+/// A file under `remote.root` as a download. Always an attachment and sandboxed: an agent-written .html or .svg
+/// shown inline would run on this origin, with the user's sign-in, and could call /api/say.
+async fn file(State(w): State<Web>, Query(q): Query<FileQuery>) -> Response {
+    let got = tauri::async_runtime::spawn_blocking(move || {
+        let cwd = find(&w.app, &q.id)?.cwd;
+        let f = remote::download_path(conf(&w.app).remote.root.as_deref(), &cwd, &q.path)?;
+        // shortcut: read whole into memory (capped), stream it if big downloads become common.
+        if f.metadata().map_err(|e| e.to_string())?.len() > remote::DOWNLOAD_MAX {
+            return Err(format!("{}: over {} MB", q.path, remote::DOWNLOAD_MAX >> 20));
+        }
+        let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        Ok((name, std::fs::read(&f).map_err(|e| e.to_string())?))
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+    match got {
+        Ok((name, bytes)) => {
+            // RFC 5987: any byte outside the safe set is %-encoded, so quotes or non-ASCII cannot break the header.
+            let enc: String = name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"._-".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+            let h = [
+                (header::CONTENT_TYPE, "application/octet-stream".to_string()),
+                (header::CONTENT_DISPOSITION, format!("attachment; filename*=UTF-8''{enc}")),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
+                (header::CONTENT_SECURITY_POLICY, "sandbox".into()),
+                (header::CACHE_CONTROL, "no-store".into()),
+            ];
+            (StatusCode::OK, h, bytes).into_response()
+        }
+        Err(e) => (StatusCode::NOT_FOUND, e).into_response(),
     }
 }
 

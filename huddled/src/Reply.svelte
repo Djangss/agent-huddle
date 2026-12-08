@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { invoke } from "./transport";
+  import { invoke, web } from "./transport";
+  import Icon from "./Icon.svelte";
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
   import { untrack } from "svelte";
@@ -30,7 +31,26 @@
     if (lines.length && lines.every((l) => l.startsWith("file://"))) return e.preventDefault(), insert(lines.map((u) => decodeURIComponent(new URL(u).pathname)));
     if (!imgs.length) return; // plain text: the normal paste
     e.preventDefault();
-    Promise.all(imgs.map(async (f) => invoke<string>("save_paste", new Uint8Array(await f.arrayBuffer()), { headers: { "x-mime": f.type } }))).then(insert, fail);
+    upload(imgs);
+  };
+  const OK = ["image/png", "image/jpeg", "image/gif", "image/webp"], MAX = 10 << 20; // what save_paste accepts
+  // A phone photo can be HEIC or over the cap: redrawn as a JPEG at most 2560 px wide, which Claude reads as well.
+  const fit = async (f: File): Promise<Blob> => {
+    if (OK.includes(f.type) && f.size <= MAX) return f;
+    const b = await createImageBitmap(f);
+    const k = Math.min(1, 2560 / Math.max(b.width, b.height));
+    const c = Object.assign(document.createElement("canvas"), { width: Math.round(b.width * k), height: Math.round(b.height * k) });
+    c.getContext("2d")!.drawImage(b, 0, 0, c.width, c.height);
+    return new Promise((ok, no) => c.toBlob((x) => (x ? ok(x) : no("can't read this image")), "image/jpeg", 0.85));
+  };
+  const upload = (files: File[]) =>
+    Promise.all(files.map(async (f) => { const b = await fit(f); return invoke<string>("save_paste", new Uint8Array(await b.arrayBuffer()), { headers: { "x-mime": b.type } }); })).then(insert, fail);
+  // Web: the phone's photo picker (camera or library); the images go to the PC like a paste.
+  const pick = (e: Event) => {
+    const i = e.currentTarget as HTMLInputElement;
+    const files = [...(i.files ?? [])];
+    i.value = ""; // picking the same photo again still fires
+    if (files.length) upload(files);
   };
   // Files dropped on this session's card (App routes the drop here).
   $effect(() => {
@@ -42,6 +62,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
 <form class="reply" onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
   <input bind:this={field} bind:value={typed} onpaste={paste} placeholder={hint} title={hint} onkeydown={(e) => e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last))} {@attach (el) => { if (focus) el.focus(); }} />
+  {#if web}<label class="attach" title="Attach images" aria-label="Attach images"><Icon name="photo" size={18} /><input type="file" accept="image/*" multiple onchange={pick} /></label>{/if}
   <button disabled={!typed.trim()}>Send</button>
 </form>
 
@@ -49,5 +70,7 @@
   .reply { display: flex; gap: 6px; margin-top: 8px; }
   input { flex: 1; min-width: 0; background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
   button { background: var(--lime); color: #111; border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .attach { display: grid; place-items: center; min-width: 44px; color: var(--text); cursor: pointer; }
+  .attach input { display: none; }
   button:disabled { opacity: 0.4; cursor: default; }
 </style>

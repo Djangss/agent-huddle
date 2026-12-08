@@ -5,7 +5,7 @@
   import { onMount, untrack } from "svelte";
   import Card from "./Card.svelte";
   import CardMenu from "./CardMenu.svelte";
-  import { copyCode } from "./md";
+  import { copyCode, download } from "./md";
   import { byProject } from "./groups";
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
@@ -242,7 +242,7 @@
   });
 </script>
 
-<svelte:document onclickcapture={(e) => copyCode(e, web ? undefined : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
+<svelte:document onclickcapture={(e) => (web && download(e, fail), copyCode(e, web ? undefined : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail)))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window
   onkeydown={key}
   onresize={hitArea}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { links, md, mdCacheSize, MD_CACHE_MAX, shellCmd } from "./md.ts";
+import { isPath, links, md, mdCacheSize, MD_CACHE_MAX, shellCmd } from "./md.ts";
 
 test("script tags are shown as text", () => {
   const h = md("<script>alert(1)</script>");
@@ -65,4 +65,11 @@ test("links: bare https, markdown label, trailing punctuation stays text, http s
   assert.deepEqual(links("Review https://github.com/o/r/pull/7."), [{ text: "Review " }, { text: "https://github.com/o/r/pull/7", url: "https://github.com/o/r/pull/7" }, { text: "." }]);
   assert.deepEqual(links("Open [PR #7](https://x.dev/p?a=1) then http://y.dev"), [{ text: "Open " }, { text: "PR #7", url: "https://x.dev/p?a=1" }, { text: " then http://y.dev" }]);
   assert.deepEqual(links("no link"), [{ text: "no link" }]);
+});
+
+test("file paths in code spans", () => {
+  for (const p of ["src/main.rs", "src/main.rs:42", "/home/me/out.png", "~/notes/a.md", "README.md", "./x/y.ts", "docs/demo.mp4"]) assert.ok(isPath(p), p);
+  for (const p of ["make install", "foo()", "src/", "a.b()", "--flag", "v1", "x = 1", "https://a.io/b"]) assert.ok(!isPath(p), p);
+  assert.match(md("see `src/a.rs`"), /<code class="path">src\/a.rs<\/code>/);
+  assert.match(md("run `make`"), /<code>make<\/code>/);
 });

@@ -124,6 +124,7 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 .where { color: #c4c4c4; font-weight: 500; }
 /* Phone / browser (main.ts sets .web): the panel is the whole screen, touch-sized controls, notch-safe. */
 .web body { background: var(--bg); }
+.web .md code.path { text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer; }
 .web .panel {
   margin: 0; border-radius: 0; box-shadow: none; width: 100%;
   height: 100dvh; max-height: 100dvh;

@@ -1,6 +1,7 @@
 // Heroicons v2 (MIT, Tailwind Labs). Only the icons the UI uses are bundled; names are the Heroicons file names.
 import ArrowTopRightOnSquareO from "heroicons/24/outline/arrow-top-right-on-square.svg?raw";
 import PlayO from "heroicons/24/outline/play.svg?raw";
+import PhotoO from "heroicons/24/outline/photo.svg?raw";
 import PlusO from "heroicons/24/outline/plus.svg?raw";
 import XMarkO from "heroicons/24/outline/x-mark.svg?raw";
 import BellO from "heroicons/24/outline/bell.svg?raw";
@@ -94,6 +95,7 @@ export const outline: Record<string, string> = {
   "no-symbol": NoSymbolO,
   "x-circle": XCircleO,
   "arrow-path": ArrowPathO,
+  photo: PhotoO,
   "beaker": BeakerO,
   "cpu-chip": CpuChipO,
   "square-2-stack": SquareStackO,

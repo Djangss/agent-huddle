@@ -20,6 +20,21 @@ check "new_session outside root: 400" 400 "$(post new_session '{"dir":"/etc","mo
 check "complete_path outside root: 200" 200 "$(post complete_path '{"typed":"/"}')"
 check "complete_path outside root: empty" '[]' "$(curl -s -X POST -H "$H" -H 'content-type: application/json' -d '{"typed":"/"}' "$BASE/api/complete_path")"
 check "save_paste 11 MiB: 413" 413 "$(head -c 11534336 /dev/zero | code -X POST -H "$H" -H 'content-type: image/png' --data-binary @- "$BASE/api/save_paste")"
+check "file without secret: 401" 401 "$(code "$BASE/api/file?id=x&path=a")"
+check "file, unknown session: 404" 404 "$(code -H "$H" "$BASE/api/file?id=nope&path=a")"
+sess=$(curl -s -X POST -H "$H" "$BASE/api/get_sessions" | jq -r '.[0] | "\(.id)\t\(.cwd)"' 2>/dev/null)
+if [ -n "$sess" ] && [ "$sess" != "null	null" ]; then
+  id=${sess%%$'\t'*}; cwd=${sess#*$'\t'}
+  check "file outside root: 404" 404 "$(code -H "$H" "$BASE/api/file?id=$id&path=/etc/hostname")"
+  check "file, a folder: 404" 404 "$(code -H "$H" "$BASE/api/file?id=$id&path=.")"
+  f=$(find "$cwd" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null | grep -E '^[A-Za-z0-9._-]+$' | head -1)
+  if [ -n "$f" ]; then
+    check "file in the session folder: 200" 200 "$(code -H "$H" "$BASE/api/file?id=$id&path=$f")"
+    check "file: an attachment" yes "$(curl -s -D - -o /dev/null -H "$H" "$BASE/api/file?id=$id&path=$f" | grep -qi '^content-disposition: attachment' && echo yes)"
+  fi
+else
+  echo "skip file checks: no session"
+fi
 check "frontend: index" 200 "$(code -H "$H" "$BASE/")"
 check "frontend: has the app div" yes "$(curl -s -H "$H" "$BASE/" | grep -q '<div id="app">' && echo yes)"
 exit $fail

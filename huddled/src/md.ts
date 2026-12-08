@@ -11,8 +11,28 @@ const inline = (t: string) => {
   return s
     .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
     .replace(/(^|[^\w*])\*(\S[^*]*?)\*(?!\w)/g, "$1<i>$2</i>")
-    .replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`);
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => `<code${isPath(codes[+i]) ? ' class="path"' : ""}>${codes[+i]}</code>`);
 };
+
+/** A code span that names a file: a path with a `/`, or `name.ext`; `:line` allowed. The phone downloads it on tap. */
+export const isPath = (c: string) => /^[\w.~@+-]*\/?([\w.@+-]+\/)*[\w@+-][\w.@+-]*(:\d+){0,2}$/.test(c) && (c.includes("/") || /\.[a-z][a-z0-9]{0,4}(:\d+){0,2}$/i.test(c)) && !c.endsWith("/");
+
+/** Web: tapping a file path in a message downloads it from the PC (`GET /api/file`, relative to the session's folder). */
+export function download(e: MouseEvent, fail: (e: unknown) => void) {
+  const c = (e.target as Element | null)?.closest?.("code.path");
+  const id = c?.closest<HTMLElement>("[data-session]")?.dataset.session;
+  if (!c || !id) return;
+  e.stopPropagation();
+  const path = (c.textContent ?? "").replace(/(:\d+){1,2}$/, "");
+  fetch(`/api/file?${new URLSearchParams({ id, path })}`, { credentials: "include" })
+    .then(async (r) => {
+      if (!r.ok) throw (await r.text()).slice(0, 120) || r.statusText;
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await r.blob()), download: path.split("/").pop() });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    })
+    .catch(fail);
+}
 
 // Code blocks get a copy button (Heroicons square-2-stack); App routes its click to copyCode.
 const COPY = `<button class="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 8.25V6a2.25 2.25 0 0 0-2.25-2.25H6A2.25 2.25 0 0 0 3.75 6v8.25A2.25 2.25 0 0 0 6 16.5h2.25m8.25-8.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-7.5A2.25 2.25 0 0 1 8.25 18v-1.5m8.25-8.25h-6a2.25 2.25 0 0 0-2.25 2.25v6"/></svg></button>`;
