@@ -21,6 +21,7 @@
   import Settings from "./Settings.svelte";
   import Broadcast from "./Broadcast.svelte";
   import Icon from "./Icon.svelte";
+  import Terminal from "./Terminal.svelte";
   import type { Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
   import { skip, syncQueue } from "./triage";
@@ -131,6 +132,7 @@
   // The web page on a computer (>= 900 px): a sidebar instead of the menu, the full list beside the detail.
   const wideWeb = new MediaQuery("min-width: 900px");
   const desk = $derived(web && wideWeb.current);
+  $effect(() => void document.documentElement.classList.toggle("term", ui.term.on));
   const home = () => ((sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (triage = null));
   const split = $derived((desk || ui.size === "wide" || ui.size === "big" || ui.size === "huge") && !!cur); // wide, big, huge: detail beside the list
   // Keyboard: `hi` is the card the arrows move over (shown as selected); the open detail, when any, is the target.
@@ -153,6 +155,7 @@
     else if (s.pending?.kind !== "risky" || twice("a", s.id, "Press a again to allow")) answer(s.id, "allow");
   }
   function key(e: KeyboardEvent) {
+    if ((e.target as HTMLElement).closest?.(".xterm")) return; // every key belongs to the shell, Esc included
     if (e.key === "Escape") return void ((ui.reply = null), (triage = null), (sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false), (telling = false));
     if (!web && e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
     const el = e.target as HTMLElement;
@@ -236,6 +239,7 @@
     invoke<Record<string, string>>("get_theme").then(theme);
     invoke<boolean>("demo_mode").then((d) => void (d && import("./demo").then((m) => m.runDemo())));
     invoke<string>("get_size").then((z) => (ui.size = z));
+    if (web) invoke<boolean>("term_enabled").then((on) => (ui.term.on = on), () => {});
     invoke<boolean>("get_dictate").then((d) => (ui.dictate = d));
     invoke<boolean>("get_muted").then((m) => (muted = m));
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
@@ -247,7 +251,7 @@
   });
 </script>
 
-<svelte:document onclickcapture={(e) => (web && download(e, fail), copyCode(e, web ? undefined : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail)))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
+<svelte:document onclickcapture={(e) => (web && download(e, fail), copyCode(e, web ? (ui.term.on ? (cmd, el, go) => ((ui.term.req = { cmd, go, id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null }), (ui.term.open = true)) : undefined) : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail)))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window
   onkeydown={key}
   onresize={hitArea}
@@ -265,14 +269,15 @@
       <button class:on={recent} onclick={() => (home(), (recent = true))}><Icon name="clock" size={16} /> Recent</button>
       <button class:on={!!digestIds} onclick={() => (home(), openDigest())}><Icon name="queue-list" size={16} /> Summarize all</button>
       <button class:on={telling} onclick={() => (home(), (telling = true))}><Icon name="user-group" size={16} /> Tell all agents</button>
+      {#if ui.term.on}<button class:on={ui.term.open} onclick={() => (ui.term.open = !ui.term.open)}><Icon name="command-line" size={16} /> Terminal</button>{/if}
       <span class="spacer"></span>
       <button class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" size={16} /> Needs me only</button>
     </nav>
   {/if}
   <div class="col">
   <header data-tauri-drag-region>
-    {#if cur || triage || picking || digestIds || recent || settings || telling}
-      <button title="Back" onclick={() => ((picking = false), (triage = null), (sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false))}><Icon name="arrow-left" /></button>
+    {#if cur || triage || picking || digestIds || recent || settings || telling || (ui.term.open && !desk)}
+      <button title="Back" onclick={() => (ui.term.open && !desk ? (ui.term.open = false) : 0, (picking = false), (triage = null), (sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false))}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
@@ -288,6 +293,7 @@
       onNew={() => ((sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false), (picking = !picking))}
       onRecent={() => ((sel = null), (digestIds = null), (picking = false), (settings = false), (telling = false), (recent = !recent))}
       onTell={() => ((sel = null), (digestIds = null), (picking = false), (recent = false), (settings = false), (telling = !telling))}
+      onTerm={ui.term.on ? () => (ui.term.open = true) : undefined}
       onSettings={() => ((sel = null), (digestIds = null), (picking = false), (recent = false), (telling = false), (settings = !settings))}
       onDigest={openDigest}
       onNeeds={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}
@@ -299,7 +305,9 @@
   </header>
   <!-- An expired proxy sign-in looks the same as a PC that is off; only a reload reaches the sign-in page. -->
   {#if down}<button class="down" onclick={() => location.reload()}>PC unreachable · tap to reload</button>{/if}
-  {#if !collapsed && settings}
+  {#if !collapsed && ui.term.open && !desk}
+    <Terminal full id={cur?.id ?? null} {fail} close={() => (ui.term.open = false)} />
+  {:else if !collapsed && settings}
     <Settings {fail} />
   {:else if !collapsed && telling}
     <Broadcast {sessions} {fail} />
@@ -355,7 +363,8 @@
     {#if split && cur}{#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}{:else if desk}<div class="pick">Pick an agent on the left, or use ↑ ↓ and Enter</div>{/if}
     </div>
   {/if}
-  {#if !collapsed && !picking && !digestIds && !recent && !settings && !telling && !(cur && !split)}<UsageBar {usage} active={shown && docVisible} />{/if}
+  {#if desk && ui.term.open}<Terminal id={cur?.id ?? null} {fail} close={() => (ui.term.open = false)} />{/if}
+  {#if !collapsed && !picking && !digestIds && !recent && !settings && !telling && !(cur && !split) && !(ui.term.open && !desk)}<UsageBar {usage} active={shown && docVisible} />{/if}
   {#if toast}<div class="toast">{toast}</div>{/if}
   {#if ctx && ctxS}<CardMenu s={ctxS} x={ctx.x} y={ctx.y} done={() => (ctx = null)} {fail} />{/if}
   </div>

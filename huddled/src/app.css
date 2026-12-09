@@ -140,5 +140,6 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 .desk .main > .list { flex: none; width: clamp(320px, 30vw, 440px); } /* no room: it sat on top of the title */
 @media (hover: none) { .md .code :is(.copy, .run) { opacity: 1; } } /* nothing to hover on a touch screen */
 .web .code button { min-height: 32px; }
-.web .code .run { display: none; } /* Run / Play open a terminal on the PC */
+.web .code .run { display: none; } /* Run / Play open a terminal on the PC… */
+.web.term .code .run { display: grid; } /* …or the web terminal, when remote.terminal is on */
 .web .pop.up { top: env(safe-area-inset-top); right: env(safe-area-inset-right); }

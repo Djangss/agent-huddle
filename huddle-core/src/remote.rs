@@ -19,6 +19,8 @@ pub struct Remote {
     pub allowed_users: Vec<String>,
     /// Stored lowercase.
     pub user_header: String,
+    /// Serve a shell on the PC to the web page (`GET /api/term`). Off unless set: it is a full login.
+    pub terminal: bool,
 }
 
 impl Default for Remote {
@@ -32,6 +34,7 @@ impl Default for Remote {
             root: None,
             allowed_users: vec![],
             user_header: "x-auth-request-email".into(),
+            terminal: false,
         }
     }
 }
@@ -41,7 +44,21 @@ pub const COMMANDS: &[&str] = &[
     "complete_path", "new_session", "close_session", "save_paste", "home_dir",
     // The send-to-all panel (added after the spec); same power as `say`, kept for parity.
     "say_all", "broadcast_targets", "get_instruction", "set_instruction",
+    // The web terminal's tabs (each a tmux session); they answer an error while `terminal` is off.
+    "term_enabled", "term_list", "term_close",
 ];
+
+/// tmux sessions behind the web terminal's tabs are named with this prefix.
+pub const TERM_PREFIX: &str = "huddle-web-";
+
+/// A tab name the web may pick: 1 to 32 of `[A-Za-z0-9_-]`, so it is safe in a tmux target.
+pub fn term_name(n: &str) -> Result<String, String> {
+    if (1..=32).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+        Ok(format!("{TERM_PREFIX}{n}"))
+    } else {
+        Err("bad terminal name".into())
+    }
+}
 
 pub const PASTE_MAX: usize = 10 * 1024 * 1024;
 
@@ -194,6 +211,14 @@ mod tests {
         assert!(download_path(Some(root), &cwd, "src/missing.rs").is_err());
         assert!(download_path(None, &cwd, "src/a.rs").is_err());
         let _ = std::fs::remove_dir_all(&t);
+    }
+
+    #[test]
+    fn term_names_are_plain() {
+        assert_eq!(term_name("t1").unwrap(), "huddle-web-t1");
+        for bad in ["", "a:b", "a.b", "-t x", "a b", &"x".repeat(33)] {
+            assert!(term_name(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

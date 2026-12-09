@@ -4,7 +4,7 @@
   import { hitArea } from "./hit";
   import { web } from "./transport";
   import { ui } from "./ui.svelte";
-  let { muted, needsOnly, onNew, onRecent, onTell, onSettings, onDigest, onNeeds, onMute, onSize }: { muted: boolean; needsOnly: boolean; onNew: () => void; onRecent: () => void; onTell: () => void; onSettings: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void } = $props();
+  let { muted, needsOnly, onNew, onRecent, onTell, onSettings, onDigest, onNeeds, onMute, onSize, onTerm }: { muted: boolean; needsOnly: boolean; onNew: () => void; onRecent: () => void; onTell: () => void; onSettings: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void; onTerm?: () => void } = $props();
   let open = $state(false);
   // Short window: a menu that would not fit under the button opens from the window's top instead (covers the header).
   let up = $state(false);
@@ -28,6 +28,7 @@
       <button title="Recent sessions" onclick={run(onRecent)}><Icon name="clock" size={14} /> Recent</button>
       <button title="Summarize all" onclick={run(onDigest)}><Icon name="queue-list" size={14} /> Summarize all</button>
       <button title="Send a message or a standing instruction to every agent" onclick={run(onTell)}><Icon name="user-group" size={14} /> Tell all agents</button>
+      {#if onTerm}<button title="A shell on the PC" onclick={run(onTerm)}><Icon name="command-line" size={14} /> Terminal</button>{/if}
       <button title="Needs me" class:on={needsOnly} onclick={run(onNeeds)}><Icon name="funnel" size={14} /> Needs me only</button>
       {#if !web}
       <button title="Mute" onclick={run(onMute)}><Icon name={muted ? "bell-slash" : "bell"} size={14} /> {muted ? "Unmute" : "Mute"}</button>

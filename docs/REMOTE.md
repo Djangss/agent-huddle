@@ -20,6 +20,7 @@ Table `[remote]` in `config.toml`:
 | `root` | none | The only folder tree where the web may start sessions or browse folders. Without it, New session from the web is refused. |
 | `allowed_users` | `[]` | If set, the user header must match one (case-insensitive). |
 | `user_header` | `"x-auth-request-email"` | Header your proxy fills with the signed-in user. |
+| `terminal` | `false` | Serve a terminal on the PC to the web page. A full shell: see below. |
 
 ```toml
 [remote]
@@ -43,6 +44,14 @@ Only the commands the widget needs are served (`POST /api/<command>`); desktop-o
 `GET /api/file?id=<session>&path=<path>` downloads any regular file under `root` (a relative path starts in that session's folder), up to 200 MiB. In the web page, a file path in a message's inline code is underlined: tap it to download. The file is always sent as an attachment with `Content-Security-Policy: sandbox`, never shown inline, so an HTML or SVG file an agent wrote cannot run on this origin.
 
 Browser requests whose `Origin` does not match `X-Forwarded-Host` (or `Host`) get 403, a guard against cross-site requests. The proxy must keep `Host` or set `X-Forwarded-Host`; Caddy does both by default. Otherwise the app's own calls fail with 403.
+
+## Terminal (`terminal = true`)
+
+The web page gets a terminal (xterm.js): a bottom panel with tabs on a computer, full screen with a key bar (Ctrl, Esc, Tab, arrows, ^C) on a phone, from **Terminal** in the sidebar or the menu. The Run and Play buttons of one-line code blocks open a new tab with the command typed, or run. `sudo` and anything interactive work.
+
+**This is a full shell on your PC, as your user**, behind the same locks as the rest (secret, user allowlist, origin check). Turn it on only with a sign-in you trust, as you would SSH.
+
+Each tab is a tmux session named `huddle-web-<tab>`, started in the folder of the open agent (else `root`, else home), so a dropped connection or a sleeping phone leaves the shell running and the page re-attaches. Closing a tab, or `exit`, ends its session. The socket is `GET /api/term?name=<tab>` (404 while `terminal` is off).
 
 ## Recipe 1: only your PC and your phone (Tailscale)
 

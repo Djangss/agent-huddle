@@ -50,6 +50,7 @@ pub fn start(app: AppHandle) {
     let router = Router::new()
         .route("/api/events", get(events))
         .route("/api/file", get(file))
+        .route("/api/term", get(term))
         // a static route wins over /api/{cmd}; its own body limit, bigger than a paste
         .route("/api/save_upload", post(upload).layer(DefaultBodyLimit::max(huddle_core::act::UPLOAD_MAX)))
         .route("/api/{cmd}", post(command))
@@ -183,6 +184,11 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
         "home_dir" => ok(home_dir()),
         "broadcast_targets" => ok(broadcast_targets(app.state())),
         "get_instruction" => ok(get_instruction()),
+        "term_enabled" => ok(conf(app).remote.terminal),
+        "term_list" | "term_close" if !conf(app).remote.terminal => Err("remote.terminal is off".into()),
+        // Tabs are the tmux sessions with our prefix: they outlive the page, so a reload finds them again.
+        "term_list" => ok(act::tmux(&["list-sessions", "-F", "#{session_name}"]).unwrap_or_default().lines().filter_map(|l| l.strip_prefix(remote::TERM_PREFIX)).map(str::to_string).collect::<Vec<_>>()),
+        "term_close" => ok(act::tmux(&["kill-session", "-t", &format!("={}", remote::term_name(&arg::<String>(a, "name")?)?)]).map(|_| ())?),
         "set_instruction" => ok(set_instruction(arg(a, "text")?)?),
         _ => Err(format!("{cmd}: not wired")),
     }
@@ -254,6 +260,79 @@ async fn file(State(w): State<Web>, Query(q): Query<FileQuery>) -> Response {
         }
         Err(e) => (StatusCode::NOT_FOUND, e).into_response(),
     }
+}
+
+#[derive(serde::Deserialize)]
+struct TermQuery {
+    name: String,
+    id: Option<String>,
+    cols: Option<u16>,
+    rows: Option<u16>,
+}
+
+/// A shell on the PC for the web terminal: a PTY running `tmux new-session -A`, so a dropped socket or a sleeping
+/// phone leaves the shell alive and the next connect re-attaches. Binary frames carry the bytes both ways;
+/// a text frame `{"cols":…,"rows":…}` resizes. Off unless `remote.terminal`; the auth layer has checked the origin.
+async fn term(State(w): State<Web>, Query(q): Query<TermQuery>, ws: WebSocketUpgrade) -> Response {
+    let r = conf(&w.app).remote;
+    if !r.terminal {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let Ok(name) = remote::term_name(&q.name) else { return StatusCode::BAD_REQUEST.into_response() };
+    let home = env::var("HOME").unwrap_or_default();
+    // The session's folder, else the root, else home: only where a new tab starts, the shell can go anywhere after.
+    let cwd = q.id.and_then(|id| find(&w.app, &id).ok()).map(|x| x.cwd).or(r.root.map(|x| huddle_core::launch::expand(&x))).filter(|d| Path::new(d).is_dir()).unwrap_or(home);
+    let size = portable_pty::PtySize { cols: q.cols.unwrap_or(80).max(10), rows: q.rows.unwrap_or(24).max(4), pixel_width: 0, pixel_height: 0 };
+    ws.on_upgrade(move |s| async move {
+        if let Err(e) = shell(s, name, cwd, size).await {
+            eprintln!("huddled: remote: terminal: {e}");
+        }
+    })
+}
+
+async fn shell(mut s: WebSocket, name: String, cwd: String, size: portable_pty::PtySize) -> Result<(), String> {
+    use portable_pty::{native_pty_system, CommandBuilder};
+    let pair = native_pty_system().openpty(size).map_err(|e| e.to_string())?;
+    let mut cmd = CommandBuilder::new("tmux");
+    cmd.args(["new-session", "-A", "-s", &name, "-c", &cwd, ";", "set-option", "status", "off"]);
+    cmd.cwd(&cwd);
+    cmd.env("TERM", "xterm-256color");
+    let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
+    drop(pair.slave);
+    let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
+    let mut writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+    // PTY reads block: a thread feeds the socket through a channel; it ends when the PTY closes.
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 16384];
+        while let Ok(n) = std::io::Read::read(&mut reader, &mut buf) {
+            if n == 0 || tx.blocking_send(buf[..n].to_vec()).is_err() {
+                break;
+            }
+        }
+    });
+    loop {
+        tokio::select! {
+            out = rx.recv() => match out {
+                Some(b) => if s.send(Message::Binary(b.into())).await.is_err() { break },
+                None => { let _ = s.send(Message::Close(None)).await; break } // the shell exited
+            },
+            m = s.recv() => match m {
+                Some(Ok(Message::Binary(b))) => if std::io::Write::write_all(&mut writer, &b).is_err() { break },
+                Some(Ok(Message::Text(t))) => if let Ok(v) = serde_json::from_str::<Value>(&t) {
+                    let n = |k: &str| v.get(k).and_then(Value::as_u64).map(|x| x.clamp(4, 1000) as u16);
+                    if let (Some(cols), Some(rows)) = (n("cols"), n("rows")) {
+                        let _ = pair.master.resize(portable_pty::PtySize { cols, rows, pixel_width: 0, pixel_height: 0 });
+                    }
+                },
+                Some(Ok(_)) => {}
+                _ => break,
+            },
+        }
+    }
+    let _ = child.kill(); // only this tmux client: the session (the tab) lives on
+    let _ = child.wait();
+    Ok(())
 }
 
 /// The embedded frontend; unknown paths get index.html so the app can route.

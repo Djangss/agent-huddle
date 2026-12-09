@@ -38,6 +38,13 @@ fi
 up=$(printf 'hello' | curl -s -X POST -H "$H" -H 'x-name: ..%2F..%2Fnote%20a.txt' --data-binary @- "$BASE/api/save_upload")
 check "save_upload: saved under its own name" yes "$(echo "$up" | grep -q '/agent-huddle/upload/[0-9-]*/note a.txt"$' && echo yes)"
 check "save_upload empty: 400" 400 "$(code -X POST -H "$H" -H 'x-name: a.txt' --data-binary '' "$BASE/api/save_upload")"
+on=$(curl -s -X POST -H "$H" "$BASE/api/term_enabled")
+if [ "$on" = false ]; then
+  check "terminal off: socket 404" 404 "$(code -H "$H" -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/api/term?name=1")"
+else
+  check "terminal: bad tab name 400" 400 "$(code -H "$H" -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/api/term?name=a:b")"
+  check "terminal: other origin 403" 403 "$(code -H "$H" -H 'origin: https://evil.example.com' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/api/term?name=1")"
+fi
 check "frontend: index" 200 "$(code -H "$H" "$BASE/")"
 check "frontend: has the app div" yes "$(curl -s -H "$H" "$BASE/" | grep -q '<div id="app">' && echo yes)"
 exit $fail
