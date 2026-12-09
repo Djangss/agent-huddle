@@ -50,7 +50,7 @@ The daemon registers four actions with kglobalaccel over D-Bus (`gdbus`, no extr
 
 ## Game mode (KDE Plasma 6 / Wayland)
 
-- `kwin/agent-huddle-gamemode/` is a KWin script installed by `make install` into `~/.local/share/kwin/scripts/` and enabled in `kwinrc`. It minimizes the "Agent Huddle" window while the active window is fullscreen and restores it afterwards (only if it minimized it). `make uninstall` disables and removes it.
+- `kwin/agent-huddle-gamemode/` is a KWin script installed by `make install` into `~/.local/share/kwin/scripts/` and enabled in `kwinrc`. It minimizes the "Agent Huddle" window while the active window is fullscreen and restores it afterwards (only if it minimized it). `huddled` follows `game_mode` at start and when the setting changes: `false` sets `agent-huddle-gamemodeEnabled=false` and unloads it (`/Scripting unloadScript`), `true` re-enables it (`/Scripting start`). `make uninstall` disables and removes it.
 - Silence: right before a sound or `notify-send`, `huddled` asks KWin whether the active window is fullscreen (and not Agent Huddle). KWin scripts cannot return values, so a one-shot script (same D-Bus path as jump/raise) prints a nonce-tagged line that is read back from the user journal (`journalctl --user`). No polling: it only runs when something would make noise, and the answer is cached for 2 s. If the probe fails it counts as "no game". Feral `gamemoded` is not used.
 - Nothing is queued: the needs-you tags stay on the cards. When a later event or the 30 s tick finds no game, one "N sessions need you" notification is sent, only if something was silenced and tags are still present.
 - The daemon never shows or focuses the window on events (that would steal focus from the game).

@@ -113,6 +113,9 @@ fn set_setting(app: AppHandle, key: String, value: String) -> Result<(), String>
         let c = conf(&app);
         show_size(&app, c.size, clamp_size((c.width, c.height)));
     }
+    if key == "game_mode" {
+        act::kwin_gamemode(conf(&app).game_mode);
+    }
     Ok(())
 }
 
@@ -987,6 +990,8 @@ fn main() {
                 let _ = mute2.set_checked(e.payload() == "true");
             });
             let c0 = conf(app.handle());
+            let gm = c0.game_mode;
+            std::thread::spawn(move || act::kwin_gamemode(gm)); // a hand-edited game_mode applies at start
             let (z0, c0) = (c0.size, clamp_size((c0.width, c0.height)));
             let sizes = [("Compact", Size::Compact), ("Wide", Size::Wide), ("Big", Size::Big), ("Huge", Size::Huge), ("Custom", Size::Custom)].map(|(l, z)| CheckMenuItem::with_id(app, format!("size-{}", z.name()), l, true, z == z0, None::<&str>));
             let sizes = sizes.into_iter().collect::<Result<Vec<_>, _>>()?;

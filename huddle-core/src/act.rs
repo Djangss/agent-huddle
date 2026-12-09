@@ -188,6 +188,20 @@ fn run_script(name: &str, js: &str) -> Result<(), String> {
     ran.map(drop)
 }
 
+/// Follow `game_mode` with the installed KWin script that minimizes the widget over fullscreen windows.
+/// `/KWin reconfigure` does not unload a script: unloadScript does, Scripting.start loads the enabled ones.
+pub fn kwin_gamemode(on: bool) {
+    let home = env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{}/.local/share", env::var("HOME").unwrap_or_default()));
+    if !std::path::Path::new(&home).join("kwin/scripts/agent-huddle-gamemode").is_dir() {
+        return; // not KDE, or uninstalled: never enable what is not there
+    }
+    let _ = run(Command::new("kwriteconfig6").args(["--file", "kwinrc", "--group", "Plugins", "--key", "agent-huddle-gamemodeEnabled", if on { "true" } else { "false" }]));
+    let _ = match on {
+        true => run(Command::new("qdbus6").args(["org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.start"])),
+        false => run(Command::new("qdbus6").args(["org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", "agent-huddle-gamemode"])),
+    };
+}
+
 /// Raise the KDE window of the first of `pids` that has one.
 pub fn raise(pids: &[u64]) -> Result<(), String> {
     run_script("huddle-raise", &kwin_script(pids))
