@@ -9,7 +9,7 @@ export const ui = $state({ size: "compact", dictate: false, rec: null as string 
   hover: null as string | null, ask: { seq: 0, n: 0 }, last: "", sent: null as { id: string; queued: boolean } | null, queued: {} as Record<string, boolean>,
   drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]>,
   // web terminal: shown or not, and a command a Run / Play button wants typed in a new shell
-  term: { on: false, open: false, req: null as { cmd: string; go: boolean; id: string | null } | null } });
+  term: { on: false, open: false, req: null as { cmd: string; go: boolean; id: string | null; tab?: string } | null } });
 
 /** Pointer enters a card: it becomes the `r` target, and an empty Reply field still focused in another card lets go
  *  (otherwise the `r` would be typed into that old field). A field with text keeps its focus. */

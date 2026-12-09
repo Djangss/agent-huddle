@@ -28,13 +28,14 @@
     invoke<string[]>("term_list").then((l) => {
       tabs = l.sort((a, b) => +a - +b || a.localeCompare(b));
       if (!tabs.length && !ui.term.req) add();
-      else active = tabs[0] ?? "";
+      else if (!ui.term.req) active = tabs[0]; // with a Run pending, only its new tab connects
       loaded = true;
     }, fail);
   });
   // Run / Play opens a new tab: never types into a shell that may be busy.
   $effect(() => {
-    if (loaded && ui.term.req) untrack(add);
+    const r = ui.term.req;
+    if (loaded && r && !r.tab) untrack(() => (add(), (r.tab = active)));
   });
 
   function pane(el: HTMLElement, name: string) {
@@ -57,7 +58,7 @@
       ws.onopen = () => {
         tries = 0;
         const r = ui.term.req;
-        if (r) (ui.term.req = null), send(r.cmd + (r.go ? "\r" : "")); // typed into the new shell; Play also runs it
+        if (r?.tab === name) (ui.term.req = null), send(r.cmd + (r.go ? "\r" : "")); // typed into its new shell; Play also runs it
         term.focus();
       };
       ws.onmessage = (m) => term.write(typeof m.data === "string" ? m.data : new Uint8Array(m.data));
