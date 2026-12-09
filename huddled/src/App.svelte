@@ -239,13 +239,15 @@
     invoke<Record<string, string>>("get_theme").then(theme);
     invoke<boolean>("demo_mode").then((d) => void (d && import("./demo").then((m) => m.runDemo())));
     invoke<string>("get_size").then((z) => (ui.size = z));
-    if (web) invoke<boolean>("term_enabled").then((on) => (ui.term.on = on), () => {});
     invoke<boolean>("get_dictate").then((d) => (ui.dictate = d));
     invoke<boolean>("get_muted").then((m) => (muted = m));
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<Usage>("get_usage").then((u) => (usage = u));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
-    const off = web ? watchOnline((up) => (down = !up)) : () => {};
+    // Asked again each time the PC is back: a page opened while huddled restarted (or before the setting changed) catches up.
+    const termCheck = () => invoke<boolean>("term_enabled").then((on) => (ui.term.on = on), () => {});
+    if (web) termCheck();
+    const off = web ? watchOnline((up) => ((down = !up), up && termCheck())) : () => {};
     const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload)), listen<string>("toast", (e) => fail(e.payload)), listen("triage", openTriage), ...(web ? [] : [getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && dropped(e.payload.paths, e.payload.position))])];
     return () => (off(), un.forEach((p) => void p.then((f) => f())));
   });
