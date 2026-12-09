@@ -94,7 +94,7 @@
     {#if !full}<button title={big ? "Restore" : "Maximize"} aria-label={big ? "Restore" : "Maximize"} onclick={() => (big = !big)}><Icon name={big ? "chevron-down" : "chevron-up"} size={14} /></button>{/if}
     <button title="Hide the terminal (shells keep running)" aria-label="Hide the terminal" onclick={close}><Icon name="x-mark" size={14} /></button>
   </div>
-  {#key active}{#if active}<div class="screen" {@attach (el) => pane(el, active)}></div>{/if}{/key}
+  {#key active}{#if active}<div class="screen" {@attach (el) => untrack(() => pane(el, active))}></div>{/if}{/key}
   {#if full}
     <div class="keys">
       <button class:on={ctrl} onclick={() => (ctrl = !ctrl)}>Ctrl</button>

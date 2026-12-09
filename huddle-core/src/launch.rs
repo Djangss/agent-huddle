@@ -153,7 +153,7 @@ pub fn launch(dir: &str, model: &str, prompt: &str, resume: Option<&str>) -> Res
     let path = format!("{}:{}/.local/bin", env::var("PATH").unwrap_or_default(), env::var("HOME").unwrap_or_default());
     let a = argv(&name, dir, model, prompt, resume);
     act::run(Command::new("tmux").args(&a).env("PATH", path))?;
-    let clients = tmux(&["list-clients", "-F", "#{client_activity} #{client_pid} #{client_tty} #{session_id}"]).unwrap_or_default();
+    let clients = act::desk_clients().unwrap_or_default();
     match current_client(&clients) {
         Some((pid, tty, _)) => {
             tmux(&["switch-client", "-c", tty, "-t", &format!("={name}")])?;

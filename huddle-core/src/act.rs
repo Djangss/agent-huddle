@@ -258,9 +258,20 @@ pub fn tmux(args: &[&str]) -> Result<String, String> {
 }
 
 /// Switch the tmux client to the pane, then raise the terminal window holding that client.
+/// tmux clients as `activity pid tty session_id` lines, without the web terminal's tabs (`huddle-web-*`):
+/// typing there makes them the most active client, but they are no terminal on the desk to switch or raise.
+pub fn desk_clients() -> Result<String, String> {
+    let all = tmux(&["list-clients", "-F", "#{client_activity} #{client_pid} #{client_tty} #{session_id}\t#{session_name}"])?;
+    Ok(desk_only(&all))
+}
+
+fn desk_only(all: &str) -> String {
+    all.lines().filter_map(|l| l.split_once('\t')).filter(|(_, n)| !n.starts_with(crate::remote::TERM_PREFIX)).map(|(l, _)| l).collect::<Vec<_>>().join("\n")
+}
+
 pub fn jump_tmux(pane: &str) -> Result<(), String> {
     let sid = tmux(&["display-message", "-p", "-t", pane, "#{session_id}"])?;
-    let clients = tmux(&["list-clients", "-F", "#{client_activity} #{client_pid} #{client_tty} #{session_id}"])?;
+    let clients = desk_clients()?;
     let Some((pid, tty)) = pick_client(&clients, &sid) else {
         // No terminal shows tmux any more (its window was closed): open one on this pane.
         tmux(&["select-window", "-t", pane])?;
@@ -394,7 +405,7 @@ pub fn jump_voice(name: &str, bg_id: &str) -> Result<(), String> {
     if !plain(name) || !plain(bg_id) {
         return Err("bad agent name or id".into());
     }
-    let clients = tmux(&["list-clients", "-F", "#{client_activity} #{client_pid} #{client_tty} #{session_id}"])?;
+    let clients = desk_clients()?;
     let (pid, _, sid) = current_client(&clients).ok_or("no tmux client attached")?;
     // whisrs gives the agent a new bg id per session: trust its file at click time over our cached id.
     let fresh = std::fs::read_to_string(crate::voice::agents_path()).ok().and_then(|t| crate::voice::bg_id_of(&t, name));
@@ -472,6 +483,13 @@ mod tests {
         fs::create_dir_all(&d).unwrap();
         assert_eq!(lookup(&d.to_string_lossy(), "/tmp", "13-x"), (None, None));
         assert_eq!(lookup("", "/tmp", "13-x"), (None, None));
+    }
+
+    #[test]
+    fn web_terminal_clients_are_not_desk_clients() {
+        let all = "9 100 /dev/pts/1 $1\tagent-huddle\n12 200 /dev/pts/9 $4\thuddle-web-1";
+        assert_eq!(desk_only(all), "9 100 /dev/pts/1 $1");
+        assert_eq!(current_client(&desk_only(all)), Some((100, "/dev/pts/1", "$1")));
     }
 
     #[test]

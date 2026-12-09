@@ -297,6 +297,8 @@ async fn shell(mut s: WebSocket, name: String, cwd: String, size: portable_pty::
     cmd.args(["new-session", "-A", "-s", &name, "-c", &cwd, ";", "set-option", "status", "off"]);
     cmd.cwd(&cwd);
     cmd.env("TERM", "xterm-256color");
+    // Same PATH as launch.rs gives tmux: this may start the tmux server that agent sessions later run in.
+    cmd.env("PATH", format!("{}:{}/.local/bin", env::var("PATH").unwrap_or_default(), env::var("HOME").unwrap_or_default()));
     let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     drop(pair.slave);
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
