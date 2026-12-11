@@ -8,8 +8,8 @@ Optional `~/.config/agent-huddle/config.toml` (`$XDG_CONFIG_HOME` honoured), rea
 
 | Key | Default | Meaning |
 |---|---|---|
-| `permission_timeout_secs` | 120 | Wait for Allow/Deny before falling back to the terminal prompt. Capped at 600 (the installer gives these hooks a 605 s timeout; while it waits, the terminal shows nothing until "In terminal" / "Type in terminal"). |
-| `question_timeout_secs` | 120 | Same for `AskUserQuestion`. Capped at 600 too. |
+| `permission_timeout_secs` | 86400 | Wait for Allow/Deny before falling back to the terminal prompt. Default and cap: a day, so a request stays answerable from the widget or phone until answered (the installer gives these hooks an 86405 s timeout; while it waits, the terminal shows nothing until "In terminal" / "Type in terminal"; if huddled is not running the terminal prompt shows at once). |
+| `question_timeout_secs` | 86400 | Same for `AskUserQuestion`. Same cap. |
 | `permission_tools` | `[]` | Tool names that raise permission cards; others get the terminal prompt at once, nothing is sent. Empty = all. One-line array. |
 | `auto_summary` | `false` | Summarize on every `Stop` (one `claude -p --model haiku` run per turn end) and use the summary's "current state" bullet as the Done subtitle. |
 | `sound` | `true` | Attention/done sounds. `false` is mute: the tray Mute toggle and the panel's Sound switch both write this key. |

@@ -76,7 +76,7 @@
 {/snippet}
 
 {#snippet secs(name: string, key: string, v: number)}
-  <label class="item row"><span class="name">{name}</span><span class="num"><input type="number" min="5" max="600" value={Math.round(v)} onchange={(e) => set(key, e.currentTarget.value)} /> s</span></label>
+  <label class="item row"><span class="name">{name}</span><span class="num"><input type="number" min="5" max="86400" value={Math.round(v)} onchange={(e) => set(key, e.currentTarget.value)} /> s</span></label>
 {/snippet}
 
 {#snippet toggle(name: string, key: string, on: boolean)}

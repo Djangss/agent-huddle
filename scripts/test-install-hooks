@@ -14,7 +14,7 @@ $h install "$s" /x/huddle-hook
 $h install "$s" /x/huddle-hook   # idempotent
 [ "$(grep -c huddle-hook "$s")" = 18 ] || { echo "expected 17 hooks + the status line"; exit 1; }
 jq -e '.hooks.Stop | length == 2' "$s" >/dev/null
-jq -e '.hooks.PermissionRequest[0].hooks[0].timeout == 605 and .hooks.PreToolUse[1].hooks[0].timeout == 605 and .hooks.Stop[1].hooks[0].timeout == 5' "$s" >/dev/null
+jq -e '.hooks.PermissionRequest[0].hooks[0].timeout == 86405 and .hooks.PreToolUse[1].hooks[0].timeout == 86405 and .hooks.Stop[1].hooks[0].timeout == 5' "$s" >/dev/null
 $h uninstall "$s"
 [ "$(jq -S . "$s")" = "$(jq -S . "$d/orig.json")" ] || { echo "round-trip differs"; exit 1; }
 # no hooks key at all: install then uninstall must restore it
@@ -26,7 +26,7 @@ echo '{"a":1}' > "$d/real.json"; ln -sf real.json "$d/link.json"; $h install "$d
 # upgrade: an old entry with a stale timeout gets refreshed, not duplicated
 echo '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"/old/huddle-hook PreToolUse","timeout":5}]}]}}' > "$s"
 $h install "$s" /x/huddle-hook
-jq -e '(.hooks.PreToolUse | length == 1) and .hooks.PreToolUse[0].hooks[0].timeout == 605 and .hooks.PreToolUse[0].hooks[0].command == "/x/huddle-hook PreToolUse"' "$s" >/dev/null || { echo "upgrade did not refresh"; exit 1; }
+jq -e '(.hooks.PreToolUse | length == 1) and .hooks.PreToolUse[0].hooks[0].timeout == 86405 and .hooks.PreToolUse[0].hooks[0].command == "/x/huddle-hook PreToolUse"' "$s" >/dev/null || { echo "upgrade did not refresh"; exit 1; }
 # status line: wrap, keep padding, remember the previous command; twice must not remember our own
 sl='{"statusLine":{"type":"command","command":"x","padding":2}}'
 echo "$sl" > "$s"; $h install "$s" /x/huddle-hook; $h install "$s" /x/huddle-hook

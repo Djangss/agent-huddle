@@ -96,6 +96,7 @@ pub struct Config {
     pub height: f64,
     /// UI zoom, 0.75..=1.5.
     pub scale: f64,
+    /// How long the hook keeps a permission / question answerable from the widget before the terminal prompt shows (max MAX_WAIT_SECS).
     pub permission_timeout_secs: f64,
     pub question_timeout_secs: f64,
     pub sound: bool,
@@ -122,6 +123,9 @@ impl Config {
     }
 }
 
+/// Longest hook wait: a day, so a request stays answerable from the widget or phone until answered. The installer gives the hook 5 s more.
+pub const MAX_WAIT_SECS: f64 = 86400.0;
+
 impl Default for Config {
     fn default() -> Self {
         Config {
@@ -129,8 +133,8 @@ impl Default for Config {
             width: 340.0,
             height: 560.0,
             scale: 1.0,
-            permission_timeout_secs: 120.0,
-            question_timeout_secs: 120.0,
+            permission_timeout_secs: MAX_WAIT_SECS,
+            question_timeout_secs: MAX_WAIT_SECS,
             sound: true,
             sound_volume: 0.4,
             sound_attention: None,
@@ -312,7 +316,7 @@ pub fn setting(key: &str, v: &str) -> Option<(&'static str, &'static str, String
         "sound_volume" => num(0.0, 1.0)?,
         "width" => v.parse::<f64>().ok().filter(|n| n.is_finite())?.clamp(MIN_SIZE.0, MAX_SIZE.0).round().to_string(),
         "height" => v.parse::<f64>().ok().filter(|n| n.is_finite())?.clamp(MIN_SIZE.1, MAX_SIZE.1).round().to_string(),
-        "permission_timeout_secs" | "question_timeout_secs" => num(5.0, 600.0)?,
+        "permission_timeout_secs" | "question_timeout_secs" => num(5.0, MAX_WAIT_SECS)?,
         "accent" => format!("\"{}\"", color(&format!("\"{v}\""))?),
         _ => v.parse::<bool>().ok()?.to_string(),
     };
@@ -505,7 +509,7 @@ mod tests {
         assert_eq!(w.len(), 5, "{w:?}");
         assert_eq!(c.theme.card, "#abc");
         assert_eq!(parse("sound_volume = 9\n").0.sound_volume, 1.0);
-        assert_eq!((c.permission_timeout_secs, c.sound, c.theme.bg.as_str()), (120.0, true, "#1a1a1a"));
+        assert_eq!((c.permission_timeout_secs, c.sound, c.theme.bg.as_str()), (MAX_WAIT_SECS, true, "#1a1a1a"));
         assert!(parse("permission_timeout_secs = -3\n").1.len() == 1);
     }
 
