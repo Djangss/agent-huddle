@@ -9,3 +9,19 @@ self.addEventListener("fetch", (e) => {
   // The page itself goes network-first (a new build must show); hashed assets are immutable, so cache-first.
   e.respondWith(e.request.mode === "navigate" ? fetchAndKeep().catch(() => caches.match(e.request)) : caches.match(e.request).then((m) => m ?? fetchAndKeep()));
 });
+
+// Web Push (#128): huddled sends {title, body, id}; iOS needs a notification shown for every push.
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data?.json() ?? {}; } catch { /* not JSON */ }
+  e.waitUntil(self.registration.showNotification(d.title || "Agent Huddle", { body: d.body || "", tag: d.id, data: { id: d.id }, icon: "/icon-192.png" }));
+});
+// Tap: show that agent, in the open page if there is one.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const id = e.notification.data?.id;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
+    if (cs[0]) return cs[0].postMessage({ open: id }), cs[0].focus();
+    return self.clients.openWindow(id ? `/?s=${encodeURIComponent(id)}` : "/");
+  }));
+});

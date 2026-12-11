@@ -1,0 +1,198 @@
+//! Web Push to the PWA (#128): one notification per new need, while no web page is on screen.
+//! The VAPID key and the subscriptions live in the state dir (`push.json`, mode 600); curl delivers, like notify-send shows.
+use super::*;
+use base64ct::{Base64UrlUnpadded as B64, Encoding};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::os::unix::fs::OpenOptionsExt;
+use std::sync::{atomic::AtomicUsize, LazyLock};
+use web_push_native::{jwt_simple::algorithms::{ECDSAP256PublicKeyLike, ES256KeyPair}, WebPushBuilder};
+
+/// Web pages connected and on screen (`web.rs` counts them): while one is, the user already sees the card.
+pub static VISIBLE: AtomicUsize = AtomicUsize::new(0);
+
+/// shortcut: a few devices at most; the oldest goes past this, a real list UI if that ever matters.
+const MAX_SUBS: usize = 10;
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+struct Sub {
+    endpoint: String,
+    keys: Value,
+    /// The page's origin: the VAPID `sub` contact (Apple wants an https: or mailto: URL), so no email leaves the PC.
+    origin: String,
+}
+
+#[derive(Serialize, Deserialize, Default, Debug)]
+struct Store {
+    /// The VAPID private key, base64url.
+    vapid: String,
+    subs: Vec<Sub>,
+}
+
+impl Store {
+    /// Check a subscription from `pushManager.subscribe()` and keep it, replacing one with the same endpoint.
+    fn add(&mut self, sub: &Value, origin: &str) -> Result<(), String> {
+        let (endpoint, keys) = (sub["endpoint"].as_str().unwrap_or_default(), sub["keys"].clone());
+        if !endpoint.starts_with("https://") || !origin.starts_with("http") {
+            return Err("bad subscription".into());
+        }
+        builder(endpoint, &keys)?;
+        self.remove(endpoint);
+        self.subs.push(Sub { endpoint: endpoint.into(), keys, origin: origin.into() });
+        if self.subs.len() > MAX_SUBS {
+            self.subs.remove(0);
+        }
+        Ok(())
+    }
+
+    fn remove(&mut self, endpoint: &str) {
+        self.subs.retain(|s| s.endpoint != endpoint);
+    }
+
+    fn key(&self) -> Option<ES256KeyPair> {
+        ES256KeyPair::from_bytes(&B64::decode_vec(&self.vapid).ok()?).ok()
+    }
+
+    fn save(&self) {
+        let p = file();
+        let _ = fs::create_dir_all(p.parent().unwrap());
+        let tmp = p.with_extension("tmp");
+        let w = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)
+            .and_then(|mut f| f.write_all(&serde_json::to_vec(self).unwrap_or_default()));
+        if w.is_ok() {
+            let _ = fs::rename(tmp, p);
+        }
+    }
+}
+
+fn file() -> PathBuf {
+    state_file().with_file_name("push.json")
+}
+
+/// Loaded once; a key is made on first use and kept, or every phone would have to subscribe again.
+static STORE: LazyLock<Mutex<Store>> = LazyLock::new(|| {
+    let mut s: Store = fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if s.key().is_none() {
+        s.vapid = B64::encode_string(&ES256KeyPair::generate().to_bytes());
+        s.subs.clear(); // they were made for the old key
+        s.save();
+    }
+    Mutex::new(s)
+});
+
+fn builder(endpoint: &str, keys: &Value) -> Result<WebPushBuilder, String> {
+    serde_json::from_value(json!({ "endpoint": endpoint, "keys": keys })).map_err(|e| format!("subscription: {e}"))
+}
+
+/// The VAPID public key (uncompressed point, base64url): the page's `applicationServerKey`.
+pub fn public_key() -> String {
+    let k = STORE.lock().unwrap().key().expect("made at load");
+    B64::encode_string(&k.public_key().public_key().to_bytes_uncompressed())
+}
+
+pub fn subscribe(sub: &Value, origin: &str) -> Result<(), String> {
+    let mut s = STORE.lock().unwrap();
+    s.add(sub, origin)?;
+    s.save();
+    Ok(())
+}
+
+pub fn unsubscribe(endpoint: &str) {
+    let mut s = STORE.lock().unwrap();
+    s.remove(endpoint);
+    s.save();
+}
+
+/// Push a need to every subscribed device, unless a web page is on screen. Off the caller's thread.
+pub fn send(title: &str, body: &str, id: &str) {
+    if VISIBLE.load(Ordering::Relaxed) > 0 {
+        return;
+    }
+    let (key, subs) = {
+        let s = STORE.lock().unwrap();
+        if s.subs.is_empty() {
+            return;
+        }
+        (s.key().expect("made at load"), s.subs.clone())
+    };
+    let msg = json!({ "title": title, "body": body, "id": id }).to_string();
+    thread::spawn(move || {
+        let mut gone = vec![];
+        for s in &subs {
+            match deliver(&key, s, &msg) {
+                Ok(200..=299) => {}
+                // The device unsubscribed or the app was removed: the push service will never take it again.
+                Ok(404 | 410) => gone.push(s.endpoint.clone()),
+                Ok(c) => eprintln!("huddled: push: HTTP {c} from {}", host(&s.endpoint)),
+                Err(e) => eprintln!("huddled: push: {e}"),
+            }
+        }
+        if !gone.is_empty() {
+            let mut s = STORE.lock().unwrap();
+            s.subs.retain(|x| !gone.contains(&x.endpoint));
+            s.save();
+        }
+    });
+}
+
+fn host(url: &str) -> &str {
+    url.split('/').nth(2).unwrap_or(url)
+}
+
+/// One encrypted push (RFC 8291 + VAPID) through curl; answers the HTTP status.
+fn deliver(key: &ES256KeyPair, s: &Sub, msg: &str) -> Result<u16, String> {
+    let req = builder(&s.endpoint, &s.keys)?
+        .with_valid_duration(std::time::Duration::from_secs(3600))
+        .with_vapid(key, &s.origin)
+        .build(msg)
+        .map_err(|e| e.to_string())?;
+    let mut c = Command::new("curl");
+    c.args(["-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "15", "-X", "POST", "--data-binary", "@-", "-H", "Urgency: high"]);
+    for (k, v) in req.headers().iter().filter(|(k, _)| *k != "content-length") {
+        c.arg("-H").arg(format!("{k}: {}", v.to_str().map_err(|e| e.to_string())?));
+    }
+    let mut child = c.arg("--url").arg(req.uri().to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("curl: {e}"))?;
+    child.stdin.take().unwrap().write_all(req.body()).map_err(|e| e.to_string())?;
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    String::from_utf8_lossy(&out.stdout).trim().parse().map_err(|_| format!("curl: {}", String::from_utf8_lossy(&out.stderr).trim()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A real browser subscription shape (keys from the web-push-native docs).
+    fn sub(endpoint: &str) -> Value {
+        json!({ "endpoint": endpoint, "expirationTime": null, "keys": {
+            "p256dh": "BLn9b-VR0ca83knDNZ32dCHGyjJp-1riX9ZTN40MqV8K_LpQmLqxC_DoHvqvFXO_nGdAB4W9dogZb_sM-uV4JbY",
+            "auth": "_ordMnz7uTCmrpBTeUV4Bw" } })
+    }
+
+    #[test]
+    fn add_checks_dedupes_and_caps() {
+        let mut s = Store::default();
+        assert!(s.add(&sub("http://plain.example/x"), "https://h").is_err(), "endpoint must be https");
+        assert!(s.add(&json!({ "endpoint": "https://p.example/x", "keys": {} }), "https://h").is_err(), "keys required");
+        s.add(&sub("https://web.push.apple.com/a"), "https://h").unwrap();
+        s.add(&sub("https://web.push.apple.com/a"), "https://h").unwrap();
+        assert_eq!(s.subs.len(), 1);
+        for i in 0..MAX_SUBS + 2 {
+            s.add(&sub(&format!("https://p.example/{i}")), "https://h").unwrap();
+        }
+        assert_eq!(s.subs.len(), MAX_SUBS);
+        assert_eq!(s.subs.last().unwrap().endpoint, format!("https://p.example/{}", MAX_SUBS + 1));
+        s.remove("https://p.example/11");
+        assert_eq!(s.subs.len(), MAX_SUBS - 1);
+    }
+
+    #[test]
+    fn builds_a_signed_encrypted_request() {
+        let mut s = Store { vapid: B64::encode_string(&ES256KeyPair::generate().to_bytes()), subs: vec![] };
+        s.add(&sub("https://web.push.apple.com/a"), "https://huddle.example").unwrap();
+        let k = s.key().unwrap();
+        let req = builder(&s.subs[0].endpoint, &s.subs[0].keys).unwrap().with_vapid(&k, "https://huddle.example").build("hi").unwrap();
+        assert!(req.headers()["authorization"].to_str().unwrap().starts_with("vapid t="));
+        assert_eq!(req.headers()["content-encoding"], "aes128gcm");
+        assert_eq!(B64::decode_vec(&B64::encode_string(&k.public_key().public_key().to_bytes_uncompressed())).unwrap().len(), 65);
+    }
+}

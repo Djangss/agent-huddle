@@ -53,6 +53,7 @@ pub fn start(app: AppHandle) {
         .route("/api/term", get(term))
         // a static route wins over /api/{cmd}; its own body limit, bigger than a paste
         .route("/api/save_upload", post(upload).layer(DefaultBodyLimit::max(huddle_core::act::UPLOAD_MAX)))
+        .route("/api/push_subscribe", post(push_subscribe))
         .route("/api/{cmd}", post(command))
         .fallback(asset)
         .layer(DefaultBodyLimit::max(PASTE_MAX))
@@ -106,6 +107,14 @@ async fn events(State(w): State<Web>, ws: WebSocketUpgrade) -> Response {
 async fn pump(mut s: WebSocket, mut rx: broadcast::Receiver<String>) {
     // A ping keeps a quiet socket alive through NATs and proxies with idle timeouts; the browser answers it itself.
     let mut ping = tokio::time::interval(std::time::Duration::from_secs(30));
+    // The page says "visible" or "hidden" (document.visibilityState); while any is visible, no Web Push.
+    let mut shown = false;
+    let flip = |shown: &mut bool, on: bool| {
+        if *shown != on {
+            *shown = on;
+            if on { push::VISIBLE.fetch_add(1, Ordering::Relaxed) } else { push::VISIBLE.fetch_sub(1, Ordering::Relaxed) };
+        }
+    };
     loop {
         tokio::select! {
             _ = ping.tick() => if s.send(Message::Ping(Default::default())).await.is_err() { break },
@@ -114,8 +123,22 @@ async fn pump(mut s: WebSocket, mut rx: broadcast::Receiver<String>) {
                 Err(broadcast::error::RecvError::Lagged(_)) => {} // the next sessions event is a full snapshot
                 Err(_) => break,
             },
-            m = s.recv() => if !matches!(m, Some(Ok(_))) { break }, // closed or broken; client frames are ignored
+            m = s.recv() => match m {
+                Some(Ok(Message::Text(t))) => flip(&mut shown, t.as_str() == "visible"),
+                Some(Ok(_)) => {}
+                _ => break, // closed or broken
+            },
         }
+    }
+    flip(&mut shown, false);
+}
+
+/// Keep this device's Web Push subscription; the page's origin becomes the VAPID contact.
+async fn push_subscribe(h: HeaderMap, Json(sub): Json<Value>) -> Response {
+    let origin = h.get(header::ORIGIN).and_then(|v| v.to_str().ok()).unwrap_or("");
+    match push::subscribe(&sub, origin) {
+        Ok(()) => Json(Value::Null).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
     }
 }
 
@@ -187,6 +210,11 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
         "home_dir" => ok(home_dir()),
         "broadcast_targets" => ok(broadcast_targets(app.state())),
         "get_instruction" => ok(get_instruction()),
+        "push_key" => ok(push::public_key()),
+        "push_unsubscribe" => {
+            push::unsubscribe(&arg::<String>(a, "endpoint")?);
+            Ok(Value::Null)
+        }
         "term_enabled" => ok(conf(app).remote.terminal),
         "term_list" | "term_close" if !conf(app).remote.terminal => Err("remote.terminal is off".into()),
         // Tabs are the tmux sessions with our prefix: they outlive the page, so a reload finds them again.

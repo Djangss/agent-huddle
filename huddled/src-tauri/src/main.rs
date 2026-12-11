@@ -18,6 +18,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Listener, LogicalSize, Manager, WindowEvent};
 
+mod push;
 mod web;
 
 type Shared = Arc<Mutex<Vec<Session>>>;
@@ -910,6 +911,10 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                     });
                 }
                 let fires = note.is_some() || (after.1 && !before.1);
+                // The phone is not the PC: game mode does not hold it back.
+                if let Some((t, body)) = note.as_ref().filter(|_| conf(&app).remote.enabled) {
+                    push::send(t, body, sid);
+                }
                 if !silenced(&app, &shared, fires) {
                     if let Some((t, body)) = note {
                         notify(&t, &body);

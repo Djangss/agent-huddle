@@ -48,6 +48,7 @@ function connect(attempt = 0, dropped = false) {
     attempt = 0;
     clearTimeout(downTimer);
     downTimer = undefined;
+    ws.send(document.visibilityState); // huddled skips Web Push while a page is on screen
     status.forEach((f) => f(true));
     // Events carry full snapshots, so a missed one is fixed by fetching the list again.
     if (dropped) webInvoke("get_sessions").then((p) => listeners.get("sessions")?.forEach((f) => f({ payload: p })), () => {});
@@ -75,6 +76,7 @@ if (web) {
   document.addEventListener("visibilitychange", wake);
   window.addEventListener("online", wake);
 }
+if (web) document.addEventListener("visibilitychange", () => void (socket?.readyState === WebSocket.OPEN && socket.send(document.visibilityState)));
 
 function webListen<T>(event: string, cb: (e: { payload: T }) => void): Promise<() => void> {
   if (!socket) connect();

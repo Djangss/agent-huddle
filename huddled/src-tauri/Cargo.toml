@@ -16,3 +16,5 @@ axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["net", "sync", "macros", "time"] }
 serde = "1"
 portable-pty = "0.9"
+web-push-native = "0.6"
+base64ct = { version = "1.8", features = ["alloc"] }

@@ -46,6 +46,8 @@ pub const COMMANDS: &[&str] = &[
     "say_all", "broadcast_targets", "get_instruction", "set_instruction",
     // The web terminal's tabs (each a tmux session); they answer an error while `terminal` is off.
     "term_enabled", "term_list", "term_close",
+    // Web Push (#128); the subscription itself goes to POST /api/push_subscribe, which needs the Origin header.
+    "push_key", "push_unsubscribe",
 ];
 
 /// tmux sessions behind the web terminal's tabs are named with this prefix.

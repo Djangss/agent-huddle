@@ -119,3 +119,17 @@ Open the HTTPS address, sign in, then **Add to Home Screen** (iOS Safari: Share;
 - **iOS:** sign-in in the installed app can bounce out to Safari. If the app opens to a sign-in loop, sign in once in Safari first, or use the page as a Safari bookmark.
 - The manifest is fetched with your sign-in cookie (`crossorigin="use-credentials"`), so a cookie-based proxy works.
 - While the PC is off or asleep the app shows "PC unreachable" and reconnects by itself.
+
+## Notifications (Web Push)
+
+The installed app can notify the phone when an agent needs you (a permission, a question, a form), even when the app is closed.
+
+1. Install the app on the Home Screen first. iOS (16.4+) offers notifications only there, not in a Safari tab.
+2. In the app: menu, **Notifications**. Allow when the phone asks.
+3. Tap a notification to open that agent.
+
+- One notification per new request, the same one that plays the attention sound on the PC. Game mode does not hold it back.
+- None while a page of the app is on screen (any device): you already see the card.
+- huddled keeps its VAPID key and the subscriptions in `~/.local/state/agent-huddle/push.json` (mode 600). Delete that file to start over: every device must then turn Notifications on again.
+- Pushes go from the PC to the phone vendor's push service (Apple, Google, Mozilla) with curl; the proxy in front of huddled is not involved. Their content is encrypted for the device.
+- Nothing arrives? Check iOS Settings, Notifications, Agent Huddle, and `journalctl --user -u huddled | grep push`.

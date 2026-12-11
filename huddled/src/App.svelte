@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke, listen, watchOnline, web } from "./transport";
+  import { syncPush } from "./push";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { onMount, untrack } from "svelte";
@@ -247,6 +248,13 @@
     // Asked again each time the PC is back: a page opened while huddled restarted (or before the setting changed) catches up.
     const termCheck = () => invoke<boolean>("term_enabled").then((on) => (ui.term.on = on), () => {});
     if (web) termCheck();
+    if (web) {
+      // Opened from a Web Push notification: show that agent.
+      const q = new URLSearchParams(location.search).get("s");
+      if (q) (sel = q), history.replaceState(null, "", "/");
+      navigator.serviceWorker?.addEventListener("message", (e) => e.data?.open && (sel = e.data.open));
+      syncPush();
+    }
     const off = web ? watchOnline((up) => ((down = !up), up && termCheck())) : () => {};
     const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload)), listen<string>("toast", (e) => fail(e.payload)), listen("triage", openTriage), ...(web ? [] : [getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && dropped(e.payload.paths, e.payload.position))])];
     return () => (off(), un.forEach((p) => void p.then((f) => f())));
@@ -290,6 +298,7 @@
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
     {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x.id)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
     {#if !desk}<Menu
+      {fail}
       {muted}
       {needsOnly}
       onNew={() => ((sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false), (picking = !picking))}
