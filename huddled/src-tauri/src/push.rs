@@ -5,11 +5,19 @@ use base64ct::{Base64UrlUnpadded as B64, Encoding};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::os::unix::fs::OpenOptionsExt;
-use std::sync::{atomic::AtomicUsize, LazyLock};
+use std::sync::{atomic::{AtomicU64, AtomicUsize}, LazyLock};
 use web_push_native::{jwt_simple::algorithms::{ECDSAP256PublicKeyLike, ES256KeyPair}, WebPushBuilder};
 
 /// Web pages connected and on screen (`web.rs` counts them): while one is, the user already sees the card.
 pub static VISIBLE: AtomicUsize = AtomicUsize::new(0);
+/// When a page last said "visible" (it repeats every 20 s): a socket half-open after a network switch must not mute pushes for long.
+pub static SEEN: AtomicU64 = AtomicU64::new(0);
+
+/// The push services browsers use: huddled POSTs to the endpoint from inside the tailnet, so no other host.
+const PUSH_HOSTS: &[&str] = &["web.push.apple.com", "fcm.googleapis.com", "updates.push.services.mozilla.com", ".notify.windows.com"];
+
+/// Push services refuse payloads over about 4 KB, and a lock screen shows a few lines anyway.
+const MAX_TEXT: usize = 200;
 
 /// shortcut: a few devices at most; the oldest goes past this, a real list UI if that ever matters.
 const MAX_SUBS: usize = 10;
@@ -33,7 +41,8 @@ impl Store {
     /// Check a subscription from `pushManager.subscribe()` and keep it, replacing one with the same endpoint.
     fn add(&mut self, sub: &Value, origin: &str) -> Result<(), String> {
         let (endpoint, keys) = (sub["endpoint"].as_str().unwrap_or_default(), sub["keys"].clone());
-        if !endpoint.starts_with("https://") || !origin.starts_with("http") {
+        let h = endpoint.strip_prefix("https://").map(host).unwrap_or_default();
+        if !PUSH_HOSTS.iter().any(|p| if p.starts_with('.') { h.ends_with(p) } else { h == *p }) || !origin.starts_with("http") {
             return Err("bad subscription".into());
         }
         builder(endpoint, &keys)?;
@@ -105,7 +114,7 @@ pub fn unsubscribe(endpoint: &str) {
 
 /// Push a need to every subscribed device, unless a web page is on screen. Off the caller's thread.
 pub fn send(title: &str, body: &str, id: &str) {
-    if VISIBLE.load(Ordering::Relaxed) > 0 {
+    if VISIBLE.load(Ordering::Relaxed) > 0 && now().saturating_sub(SEEN.load(Ordering::Relaxed)) < 45 {
         return;
     }
     let (key, subs) = {
@@ -115,7 +124,8 @@ pub fn send(title: &str, body: &str, id: &str) {
         }
         (s.key().expect("made at load"), s.subs.clone())
     };
-    let msg = json!({ "title": title, "body": body, "id": id }).to_string();
+    let cut = |t: &str| t.chars().take(MAX_TEXT).collect::<String>();
+    let msg = json!({ "title": cut(title), "body": cut(body), "id": id }).to_string();
     thread::spawn(move || {
         let mut gone = vec![];
         for s in &subs {
@@ -135,8 +145,10 @@ pub fn send(title: &str, body: &str, id: &str) {
     });
 }
 
+/// The host of a URL with or without its scheme.
 fn host(url: &str) -> &str {
-    url.split('/').nth(2).unwrap_or(url)
+    let rest = url.split_once("://").map_or(url, |x| x.1);
+    rest.split(['/', ':', '?']).next().unwrap_or(rest)
 }
 
 /// One encrypted push (RFC 8291 + VAPID) through curl; answers the HTTP status.
@@ -171,17 +183,21 @@ mod tests {
     #[test]
     fn add_checks_dedupes_and_caps() {
         let mut s = Store::default();
-        assert!(s.add(&sub("http://plain.example/x"), "https://h").is_err(), "endpoint must be https");
-        assert!(s.add(&json!({ "endpoint": "https://p.example/x", "keys": {} }), "https://h").is_err(), "keys required");
+        assert!(s.add(&sub("http://web.push.apple.com/x"), "https://h").is_err(), "endpoint must be https");
+        assert!(s.add(&sub("https://100.115.126.77:7878/api/x"), "https://h").is_err(), "only push services");
+        assert!(s.add(&sub("https://web.push.apple.com.evil.example/x"), "https://h").is_err(), "exact host");
+        s.add(&sub("https://wns2-par02p.notify.windows.com/w/?token=x"), "https://h").unwrap();
+        s.subs.clear();
+        assert!(s.add(&json!({ "endpoint": "https://fcm.googleapis.com/fcm/send/x", "keys": {} }), "https://h").is_err(), "keys required");
         s.add(&sub("https://web.push.apple.com/a"), "https://h").unwrap();
         s.add(&sub("https://web.push.apple.com/a"), "https://h").unwrap();
         assert_eq!(s.subs.len(), 1);
         for i in 0..MAX_SUBS + 2 {
-            s.add(&sub(&format!("https://p.example/{i}")), "https://h").unwrap();
+            s.add(&sub(&format!("https://fcm.googleapis.com/fcm/send/{i}")), "https://h").unwrap();
         }
         assert_eq!(s.subs.len(), MAX_SUBS);
-        assert_eq!(s.subs.last().unwrap().endpoint, format!("https://p.example/{}", MAX_SUBS + 1));
-        s.remove("https://p.example/11");
+        assert_eq!(s.subs.last().unwrap().endpoint, format!("https://fcm.googleapis.com/fcm/send/{}", MAX_SUBS + 1));
+        s.remove("https://fcm.googleapis.com/fcm/send/11");
         assert_eq!(s.subs.len(), MAX_SUBS - 1);
     }
 
@@ -191,6 +207,10 @@ mod tests {
         s.add(&sub("https://web.push.apple.com/a"), "https://huddle.example").unwrap();
         let k = s.key().unwrap();
         let req = builder(&s.subs[0].endpoint, &s.subs[0].keys).unwrap().with_vapid(&k, "https://huddle.example").build("hi").unwrap();
+        // A long Bash command as the detail: cut like send() does, the request still fits a push service's 4 KB.
+        let big = "x".repeat(10_000).chars().take(MAX_TEXT).collect::<String>();
+        let long = builder(&s.subs[0].endpoint, &s.subs[0].keys).unwrap().build(json!({ "title": big, "body": big, "id": "id" }).to_string()).unwrap();
+        assert!(long.body().len() < 4000);
         assert!(req.headers()["authorization"].to_str().unwrap().starts_with("vapid t="));
         assert_eq!(req.headers()["content-encoding"], "aes128gcm");
         assert_eq!(B64::decode_vec(&B64::encode_string(&k.public_key().public_key().to_bytes_uncompressed())).unwrap().len(), 65);

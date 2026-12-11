@@ -124,7 +124,13 @@ async fn pump(mut s: WebSocket, mut rx: broadcast::Receiver<String>) {
                 Err(_) => break,
             },
             m = s.recv() => match m {
-                Some(Ok(Message::Text(t))) => flip(&mut shown, t.as_str() == "visible"),
+                Some(Ok(Message::Text(t))) => {
+                    let on = t.as_str() == "visible";
+                    if on {
+                        push::SEEN.store(now(), Ordering::Relaxed);
+                    }
+                    flip(&mut shown, on);
+                }
                 Some(Ok(_)) => {}
                 _ => break, // closed or broken
             },
