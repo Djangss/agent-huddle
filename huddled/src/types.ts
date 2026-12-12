@@ -17,6 +17,8 @@ export interface Pending {
   plan: string | null;
   /** rule "Always" would add (plain permissions with a safe suggestion only) */
   rule: string | null;
+  /** Claude's plain sentence for the call (Bash description) */
+  desc: string | null;
 }
 export interface Chip {
   icon: string;
@@ -64,6 +66,19 @@ export interface Usage {
   five_hour: Limit | null;
   seven_day: Limit | null;
 }
+/** One tool call of the current turn. `ok` is null while it runs. */
+export interface Step {
+  id: string;
+  tool: string;
+  arg: string;
+  /** Bash: Claude's one-line description of the call, "" otherwise */
+  desc: string;
+  ok: boolean | null;
+  /** when it finished, unix s */
+  end: number | null;
+  out: string[];
+  at: number;
+}
 export interface Session {
   id: string;
   dir: string;
@@ -87,6 +102,7 @@ export interface Session {
   chips: Chip[];
   todos: Todo[];
   output: string[];
+  steps: Step[];
   subs: Sub[];
   exchanges: Exchange[];
   issue: Ref | null;

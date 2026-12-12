@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detailView, pickSub, splitTodo } from "./detail.ts";
+import { detailView, pickSub, recap, splitTodo } from "./detail.ts";
 import type { Session, Sub } from "./types.ts";
 
 const mk = (over: Partial<Session>): Session =>
-  ({ id: "a", dir: "d", cwd: "/d", ended_at: null, voice: null, task: null, subtitle: "sub", progress_label: "", done: 0, total: 0, state: "done", question: null, todo: [], pending: null, chips: [], todos: [], output: [], subs: [], exchanges: [], issue: null, pr: null, ctx_pct: null, ctx_exact_at: null, mode: "default", model: null, tmux_pane: "%1", term_program: null, ...over }) as Session;
+  ({ id: "a", dir: "d", cwd: "/d", ended_at: null, voice: null, task: null, subtitle: "sub", progress_label: "", done: 0, total: 0, state: "done", question: null, todo: [], pending: null, chips: [], todos: [], output: [], steps: [], subs: [], exchanges: [], issue: null, pr: null, ctx_pct: null, ctx_exact_at: null, mode: "default", model: null, tmux_pane: "%1", term_program: null, ...over }) as Session;
 const sub = (id: string): Sub => ({ id, kind: "Explore", desc: "d", background: false, started_at: 1, ended_at: null, tool: "", tools: 0, output: [], result: "" });
 const ex = [{ prompt: "p1", reply: "r1", at: 1 }, { prompt: "p2", reply: "r2", at: 2 }];
 
@@ -48,4 +48,10 @@ test("splitTodo: last real block, fences and inline code skipped", () => {
   assert.deepEqual(splitTodo("x<huddle-todo>- r</huddle-todo>\n```\n<huddle-todo>- f</huddle-todo>\n```"), ["x", "\n```\n<huddle-todo>- f</huddle-todo>\n```"]);
   assert.equal(splitTodo("use `<huddle-todo>- x</huddle-todo>`"), null);
   assert.equal(splitTodo("plain"), null);
+});
+
+test("recap: sentences, repeats merged, failures marked, edited files on one line", () => {
+  const st = (tool: string, arg: string, desc: string, ok: boolean | null = true) => ({ id: arg, tool, arg, desc, ok, end: null, out: [], at: 0 });
+  const r = recap([st("Bash", "a", "Run tests", false), st("Bash", "b", "Run tests"), st("Bash", "c", "Run tests"), st("Edit", "x.rs", ""), st("Write", "x.rs", ""), st("Read", "y.rs", "")]);
+  assert.deepEqual(r, ["✗ Run tests", "Run tests", "Edited x.rs"]);
 });

@@ -4,7 +4,7 @@
   import { fly } from "svelte/transition";
   import Footer from "./Footer.svelte";
   import Refs from "./Refs.svelte";
-  import { detailView, pickSub, splitTodo, SUBS_SHOWN } from "./detail";
+  import { detailView, pickSub, recap, splitTodo, SUBS_SHOWN } from "./detail";
   import { md, plain } from "./md";
   import Icon from "./Icon.svelte";
   import Mic from "./Mic.svelte";
@@ -14,6 +14,7 @@
   import Ask from "./Ask.svelte";
   import Perm from "./Perm.svelte";
   import Todo from "./Todo.svelte";
+  import Steps from "./Steps.svelte";
   import Reply from "./Reply.svelte";
   import { nick } from "./names";
   import type { Session, State } from "./types";
@@ -34,6 +35,7 @@
   const parts = $derived(s.todo.length && said ? splitTodo(said) : null);
   const subs = $derived(allSubs ? s.subs : s.subs.slice(-SUBS_SHOWN));
   let historyOpen = $state(false);
+  const RECAP = 8;
   let now = $state(0);
   // The 1 s clock runs only while the bubble shows a running subagent's elapsed time.
   $effect(() => {
@@ -96,7 +98,7 @@
           {:else if v.bubble === "request"}
             {#if parts}{@render inline(parts)}{:else if v.context}<div class="md">{@html md(v.context)}</div>{/if}
           {:else if v.bubble === "step"}
-            <div>{plain(v.text)}</div>
+            {#if s.steps?.length}<Steps steps={s.steps} {fail} />{:else}<div>{plain(v.text)}</div>{/if}
           {:else}
             {#if v.context}<div class="caption">{plain(v.context)}</div>{/if}
             {#if parts}{@render inline(parts)}{:else}<div class="md">{@html md(v.text)}</div>{/if}
@@ -136,6 +138,21 @@
         {/each}
         {#if s.subs.length > subs.length}<button class="more" title="Show all subagents" onclick={() => (allSubs = true)}>+{s.subs.length - subs.length} more</button>{/if}
       </div>
+    {/if}
+    {#if s.steps?.length && !(v.bubble === "step" && !g)}
+      {@const what = recap(s.steps)}
+      <!-- The turn at a glance, from the steps' own sentences (no LLM); the full list folds below. -->
+      {#if what.length}
+        <div class="recap">
+          <div class="label">What it did</div>
+          <ul>{#each what.slice(0, RECAP) as l}<li class:bad={l.startsWith("✗")}>{l}</li>{/each}</ul>
+          {#if what.length > RECAP}<div class="label">+{what.length - RECAP} more in Steps</div>{/if}
+        </div>
+      {/if}
+      <details class="fold">
+        <summary>Steps ({s.steps.length})</summary>
+        <Steps steps={s.steps} {fail} />
+      </details>
     {/if}
     <details class="fold" bind:open={historyOpen}>
       <summary>History</summary>
@@ -237,6 +254,9 @@
   .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .completed .txt { color: var(--muted); }
   .fold { display: flex; flex-direction: column; gap: 4px; }
+  .recap ul { gap: 2px; padding-left: 4px; }
+  .recap li { display: list-item; list-style: "· " inside; font-size: 12px; color: var(--muted); }
+  .recap li.bad { color: #ff8a80; }
   .who { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; margin-top: 4px; }
   .who .copy { position: static; opacity: 0.6; }
   .said { user-select: text; white-space: pre-wrap; word-break: break-word; line-height: 1.45; }

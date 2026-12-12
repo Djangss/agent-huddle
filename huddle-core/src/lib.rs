@@ -48,6 +48,9 @@ pub struct Pending {
     /// The rule "Allow always" would add, e.g. `Bash(cargo test:*)`; only for plain permissions that carry a safe `permission_suggestions`.
     #[serde(default)]
     pub rule: Option<String>,
+    /// Claude's plain sentence for the call (Bash `description`), shown above the command.
+    #[serde(default)]
+    pub desc: Option<String>,
 }
 
 /// A non-dialog "needs you" signal (Notification, StopFailure, Elicitation). Cleared by the next prompt or tool event.
@@ -126,6 +129,32 @@ pub struct Sub {
     pub result: String,
 }
 
+/// One tool call of the current turn, as Claude Code lists it: `Bash(cmd)` then its output under it.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Step {
+    /// `tool_use_id`, to match PostToolUse to its PreToolUse when tools run in parallel.
+    pub id: String,
+    pub tool: String,
+    /// Command, file, pattern or URL, capped at STEP_ARG.
+    pub arg: String,
+    /// The plain sentence Claude gives a Bash call ("Run the test suite"); empty for other tools.
+    #[serde(default)]
+    pub desc: String,
+    /// None while running, then whether it succeeded.
+    pub ok: Option<bool>,
+    /// When it finished (unix secs); with `at`, its duration (a permission wait included).
+    #[serde(default)]
+    pub end: Option<u64>,
+    /// Last STEP_LINES lines of its output, or a count ("120 lines") for Read/Glob.
+    pub out: Vec<String>,
+    pub at: u64,
+}
+
+pub const STEPS: usize = 40;
+/// Output lines kept per step; the UI shows the last 3 until the step is opened.
+pub const STEP_LINES: usize = 20;
+pub const STEP_ARG: usize = 300;
+
 /// Finished subagents stay listed this long.
 pub const SUB_KEEP_SECS: u64 = 600;
 
@@ -198,6 +227,9 @@ pub struct Session {
     /// Tool started by PreToolUse and not yet finished: (name, unix secs).
     #[serde(default)]
     pub running: Option<(String, u64)>,
+    /// Tool calls of the current turn, oldest first, at most STEPS. Cleared by the next prompt.
+    #[serde(default)]
+    pub steps: Vec<Step>,
     #[serde(default)]
     pub compacting: bool,
     #[serde(default)]
@@ -306,7 +338,8 @@ fn out_text(v: &Value, buf: &mut String) {
 fn tool_subtitle(name: &str, input: &Value) -> String {
     let file = || s(input, "file_path").map(base).unwrap_or("file").to_string();
     match name {
-        "Bash" => format!("Running {}", short(s(input, "command").unwrap_or("command"), 40)),
+        // Claude's own sentence for the call reads better than a command cut at 40 chars.
+        "Bash" => s(input, "description").filter(|d| !d.trim().is_empty()).map_or_else(|| format!("Running {}", short(s(input, "command").unwrap_or("command"), 40)), |d| short(d, 60)),
         "Read" => format!("Reading {}", file()),
         "Edit" | "MultiEdit" | "NotebookEdit" => format!("Editing {}", file()),
         "Write" => format!("Writing {}", file()),
@@ -315,6 +348,48 @@ fn tool_subtitle(name: &str, input: &Value) -> String {
         "Task" | "Agent" => "Running a subagent".into(),
         "TodoWrite" => "Planning".into(),
         n => format!("Using {n}"),
+    }
+}
+
+fn step_arg(name: &str, input: &Value) -> String {
+    let k = match name {
+        "Bash" => "command",
+        "Read" | "Edit" | "MultiEdit" | "Write" => "file_path",
+        "NotebookEdit" => "notebook_path",
+        "Grep" | "Glob" => "pattern",
+        "WebFetch" => "url",
+        "WebSearch" => "query",
+        "Task" | "Agent" => "description",
+        _ => "",
+    };
+    let a = s(input, k).unwrap_or("");
+    let a = if k.ends_with("path") { base(a) } else { a };
+    // Multi-line commands on one line, like Claude Code's header.
+    let a = a.split_whitespace().collect::<Vec<_>>().join(" ");
+    if a.chars().count() <= STEP_ARG { a } else { format!("{}…", a.chars().take(STEP_ARG).collect::<String>()) }
+}
+
+/// Step output: a count for tools whose content is noise, else the last STEP_LINES lines.
+fn step_out(tool: &str, buf: &str) -> Vec<String> {
+    let n = buf.lines().filter(|l| !l.trim().is_empty()).count();
+    match tool {
+        "Read" => vec![format!("{n} lines")],
+        "Glob" => vec![format!("{n} files")],
+        _ => {
+            let mut out: Vec<String> = buf.lines().rev().map(str::trim_end).filter(|l| !l.is_empty()).take(STEP_LINES).map(|l| l.chars().take(OUT_COLS).collect()).collect();
+            out.reverse();
+            out
+        }
+    }
+}
+
+/// Close the step of this event: by `tool_use_id`, else the oldest running one of the same tool.
+fn step_end(steps: &mut [Step], ev: &Value, tool: &str, ok: bool, out: Vec<String>, now: u64) {
+    let id = s(ev, "tool_use_id").unwrap_or("");
+    if let Some(st) = steps.iter_mut().find(|x| x.ok.is_none() && if id.is_empty() { x.tool == tool } else { x.id == id }) {
+        st.ok = Some(ok);
+        st.out = out;
+        st.end = Some(now);
     }
 }
 
@@ -520,7 +595,7 @@ impl Session {
             id: id.into(), cwd: String::new(), dir: String::new(), task: None, renamed: false,
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, todo: vec![], pending: None, alert: None, chips: vec![], mode: String::new(),
-            denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], stopped: false, running: None,
+            denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], stopped: false, running: None, steps: vec![],
             compacting: false, ctx_pct: None, model: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
@@ -774,7 +849,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         "PreToolUse" if !sub && holds(ev) => {
             let q = ev.pointer("/tool_input/questions").filter(|q| q.is_array()).cloned();
             let head = q.as_ref().and_then(|q| s(&q[0], "header")).unwrap_or("question");
-            x.pending = Some(Pending { tool: "AskUserQuestion".into(), detail: short(head, 200), questions: q, kind: "choice".into(), plan: None, rule: None });
+            x.pending = Some(Pending { tool: "AskUserQuestion".into(), detail: short(head, 200), questions: q, kind: "choice".into(), plan: None, rule: None, desc: None });
             x.state = State::Waiting;
         }
         "PermissionRequest" if s(ev, "tool_name") == Some("AskUserQuestion") => x.state = State::Waiting,
@@ -786,7 +861,8 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             let kind = if tool == "ExitPlanMode" { "plan" } else if tool == "Bash" && has_any(s(input, "command").unwrap_or(""), &RISKY) { "risky" } else { "perm" };
             let detail = plan.as_deref().map_or(detail, |p| short(p.trim_start_matches(['#', ' ']), 200));
             let rule = (kind == "perm").then(|| ev.get("permission_suggestions").and_then(always_rule)).flatten();
-            x.pending = Some(Pending { tool: tool.into(), detail, questions: None, kind: kind.into(), plan, rule });
+            let desc = s(input, "description").filter(|d| !d.trim().is_empty()).map(|d| short(d, 200));
+            x.pending = Some(Pending { tool: tool.into(), detail, questions: None, kind: kind.into(), plan, rule, desc });
             x.running = None; // the wait for the answer is not run time
             x.state = State::Waiting;
         }
@@ -808,6 +884,9 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             x.fails += 1;
             x.fail_run = if x.fail_tool == tool { x.fail_run + 1 } else { 1 };
             x.fail_tool = tool.into();
+            let mut buf = String::new();
+            out_text(ev.get("error").unwrap_or(&Value::Null), &mut buf);
+            step_end(&mut x.steps, ev, tool, false, step_out("Bash", &buf), now);
             if tool == "Bash" && ev.get("is_interrupt") != Some(&Value::Bool(true)) && has_any(s(ev.get("tool_input").unwrap_or(&Value::Null), "command").unwrap_or(""), &TESTS) {
                 x.tests = Some(false);
             }
@@ -827,6 +906,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 }
                 x.state = State::Working;
                 x.exchanges.push(Exchange { prompt: cap(p), reply: None, at: now });
+                x.steps.clear();
                 x.exchanges.drain(..x.exchanges.len().saturating_sub(EXCHANGES));
                 x.stopped = false;
                 x.question = None;
@@ -847,10 +927,15 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             } else if name == "PreToolUse" {
                 x.last_tool = Some(tool_subtitle(tool, input));
                 x.running = Some((tool.into(), now));
+                if tool != "TodoWrite" {
+                    x.steps.push(Step { id: s(ev, "tool_use_id").unwrap_or("").into(), tool: tool.into(), arg: step_arg(tool, input), desc: if tool == "Bash" { short(s(input, "description").unwrap_or(""), 120) } else { String::new() }, ok: None, end: None, out: vec![], at: now });
+                    x.steps.drain(..x.steps.len().saturating_sub(STEPS));
+                }
             } else if let Some(r) = ev.get("tool_response") {
                 let mut buf = String::new();
                 out_text(r, &mut buf);
                 push_tail(&mut x.output, &buf);
+                step_end(&mut x.steps, ev, tool, true, step_out(tool, &buf), now);
                 if tool == "Bash" && s(input, "command").is_some_and(|c| c.contains("gh pr create")) {
                     x.pr_url = pr_url(&buf).or(x.pr_url.take());
                     if let Some(u) = &x.pr_url {

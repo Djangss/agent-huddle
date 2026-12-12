@@ -13,7 +13,7 @@ Target setup: CachyOS (Arch), KDE Plasma on Wayland. Terminal: Konsole. Claude C
 - **One card per session:**
   - A little square robot mascot on the left (SVG, 2 eyes and a mouth). Each session gets a stable colour hashed from its session id: blue, pink, orange, purple, green or teal. The mascot's face changes with state: working (eyes blink, slight bob), waiting for me (eyes up, "!" bubble), asking (a "?"), done (happy face), error (x eyes), idle (sleepy).
   - **Title** in bold: `<project dir name> · <short task name>`. The task name comes from the first user prompt, summarised to 2–3 words, or from the `/rename` name.
-  - **Subtitle:** the current activity, taken from the in-progress todo's `activeForm` (e.g. "Rendering animations"). If there are no todos, use the last tool, e.g. "Running render.py" or "Reading style-sheet.md".
+  - **Subtitle:** the current activity, taken from the in-progress todo's `activeForm` (e.g. "Rendering animations"). If there are no todos, use the last tool, e.g. "Running render.py" or "Reading style-sheet.md"; a Bash call shows its own `description` sentence instead when it has one.
   - **Progress line:** `5/7 Animations` with the counter in lime, then a thin lime progress bar showing completed/total todos.
   - On the right, two icon buttons: **open/jump** (↗) to focus that session's terminal, and **✕** to close. Clicking ✕ turns it into a red "Close" button; a second click kills the session.
 - **Attention states:** the card gets a lime 1.5px border, and its subtitle turns lime ("needs permission", "asks a question").

@@ -1,4 +1,4 @@
-import type { Session, Sub } from "./types";
+import type { Session, Step, Sub } from "./types";
 
 export const SUBS_SHOWN = 6; // mini mascots under the bubble before a "+N" chip
 
@@ -18,6 +18,18 @@ export function detailView(s: Session): DetailView {
   if (s.state === "waiting") return { bubble: "request", context: said ?? s.subtitle, text: "", reply, voice };
   if (s.state === "working" || !said) return { bubble: "step", context: null, text: s.subtitle, reply, voice };
   return { bubble: "reply", context: s.subtitle, text: said, reply, voice };
+}
+
+/** What a finished turn did, one line per step sentence (repeats merged), edited files on one line, failures marked. */
+export function recap(steps: Step[]): string[] {
+  const out: string[] = [];
+  const files = [...new Set(steps.filter((x) => /^(Edit|MultiEdit|Write|NotebookEdit)$/.test(x.tool) && x.ok).map((x) => x.arg))];
+  for (const x of steps) {
+    const line = x.desc && (x.ok === false ? `✗ ${x.desc}` : x.desc);
+    if (line && out.at(-1) !== line) out.push(line);
+  }
+  if (files.length) out.push(`Edited ${files.join(", ")}`);
+  return out;
 }
 
 /** The subagent shown in the bubble, or null (none picked, or it is gone): the bubble then falls back to the session. */

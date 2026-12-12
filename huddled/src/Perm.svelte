@@ -24,6 +24,7 @@
   {#if plan}
     <div class="cmd plan">{s.pending.plan ?? s.pending.detail}</div>
   {:else}
+    {#if s.pending.desc}<div class="desc">{s.pending.desc}</div>{/if}
     <div class="cmd" class:risky>{s.pending.tool}: {s.pending.detail}</div>
     {#if s.pending.rule}<div class="rule">Always adds <code>{s.pending.rule}</code></div>{/if}
   {/if}
@@ -43,6 +44,8 @@
     word-break: break-all; max-height: 4.2em; overflow: hidden; user-select: text;
   }
   .cmd.risky { border: 1px solid #d33; }
+  .desc { margin-top: 8px; font-weight: 600; }
+  .desc + .cmd { margin-top: 4px; }
   .cmd.plan { white-space: pre-wrap; max-height: 11em; overflow-y: auto; scrollbar-width: thin; }
   .rule { margin-top: 4px; font-size: 11px; color: var(--muted); }
   .pills { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }

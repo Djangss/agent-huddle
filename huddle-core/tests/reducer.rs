@@ -472,7 +472,7 @@ fn real(n: usize) -> Vec<Session> {
 fn real_parallel_pair_gets_descriptions_activity_and_reports() {
     let v = real(11); // both started, parent Stop already seen
     let g: Vec<_> = v[0].subs.iter().map(|g| (g.id.as_str(), g.desc.as_str(), g.tool.as_str(), g.tools, g.background)).collect();
-    assert_eq!(g, [("agent-a", "Find python files", "Running find . -type f -name '*.py' | sed 's|^\\.…", 1, true), ("agent-b", "Read the readme", "Reading README.md", 1, true)]);
+    assert_eq!(g, [("agent-a", "Find python files", "...", 1, true), ("agent-b", "Read the readme", "Reading README.md", 1, true)]);
     assert_eq!(v[0].subtitle, "2 subagents working");
     let v = real(17); // agent-b reported, agent-a still running
     assert_eq!((v[0].subs[1].ended_at.is_some(), v[0].subs[1].result.starts_with("The README.md exists")), (true, true));
@@ -845,4 +845,33 @@ fn huddle_todo_parser_cases() {
     let many: String = (0..20).map(|i| format!("- i{i}\n")).collect();
     let s = stop_with(&format!("```\n<huddle-todo>\n- fake\n</huddle-todo>\n```\n<huddle-todo>\n- {long}\n{many}</huddle-todo>"));
     assert_eq!((s.todo.len(), s.todo[0].chars().count()), (8, 121));
+}
+
+#[test]
+fn steps_keep_each_call_and_its_output() {
+    let mut v = vec![];
+    let ev = |e: &str, id: &str, tool: &str, extra: Value| {
+        let mut j = serde_json::json!({"session_id": "s", "event": e, "tool_use_id": id, "tool_name": tool, "tool_input": {"command": "cargo\n  test", "file_path": "/a/lib.rs", "description": "Run tests"}});
+        j.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        j
+    };
+    apply(&mut v, &serde_json::json!({"session_id": "s", "event": "UserPromptSubmit", "prompt": "go"}), 1);
+    // Two tools in parallel; the second finishes first.
+    apply(&mut v, &ev("PreToolUse", "t1", "Bash", serde_json::json!({})), 2);
+    assert_eq!(v[0].subtitle, "Run tests");
+    apply(&mut v, &ev("PreToolUse", "t2", "Read", serde_json::json!({})), 2);
+    assert_eq!((v[0].steps[0].arg.as_str(), v[0].steps[0].desc.as_str()), ("cargo test", "Run tests"));
+    assert_eq!(v[0].steps[0].ok, None);
+    assert_eq!(v[0].subtitle, "Reading lib.rs");
+    apply(&mut v, &ev("PostToolUse", "t2", "Read", serde_json::json!({"tool_response": {"file": {"content": "a\nb\n"}}})), 3);
+    assert_eq!((v[0].steps[0].ok, v[0].steps[1].ok, v[0].steps[1].arg.as_str()), (None, Some(true), "lib.rs"));
+    assert_eq!(v[0].steps[1].out, ["2 lines"]);
+    let err: String = (1..=25).map(|i| format!("{i}\n")).collect();
+    apply(&mut v, &ev("PostToolUseFailure", "t1", "Bash", serde_json::json!({"error": err})), 4);
+    assert_eq!((v[0].steps[0].ok, v[0].steps[0].end, v[0].steps[0].out.len(), v[0].steps[0].out[0].as_str()), (Some(false), Some(4), STEP_LINES, "6"));
+    // TodoWrite is not a step; the next prompt starts a fresh list.
+    apply(&mut v, &ev("PreToolUse", "t3", "TodoWrite", serde_json::json!({})), 5);
+    assert_eq!(v[0].steps.len(), 2);
+    apply(&mut v, &serde_json::json!({"session_id": "s", "event": "UserPromptSubmit", "prompt": "again"}), 6);
+    assert!(v[0].steps.is_empty());
 }
