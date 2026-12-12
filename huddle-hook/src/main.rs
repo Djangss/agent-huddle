@@ -3,9 +3,49 @@ use huddle_core::config;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
-use std::{env, process, sync::mpsc, thread, time::Duration};
+use std::{env, process, sync::mpsc, thread, time::{Duration, Instant}};
 
 const TIMEOUT: Duration = Duration::from_millis(50);
+/// How long a blocking hook waits for a restarted daemon before the terminal prompt shows.
+const RESTART_GRACE: Duration = Duration::from_secs(30);
+/// Daemon drops survived per request: a daemon that keeps dying on it must not hold the prompt forever.
+const MAX_DROPS: u32 = 5;
+
+enum Try {
+    Reply(String),
+    /// Sent with nothing to wait for, or the wait ran out.
+    Done,
+    /// No daemon to connect to.
+    Unreachable,
+    /// Connected, then the socket closed without a reply line.
+    Dropped,
+}
+
+/// One connection: send the event and, for a blocking hook, read the reply line until `deadline`.
+fn attempt(path: &str, line: &[u8], perm: bool, deadline: Instant) -> Try {
+    let Ok(mut s) = UnixStream::connect(path) else { return Try::Unreachable };
+    if s.set_write_timeout(Some(TIMEOUT)).is_err() || s.write_all(line).is_err() {
+        return Try::Unreachable;
+    }
+    if !perm {
+        return Try::Done;
+    }
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() || s.set_read_timeout(Some(left)).is_err() {
+        return Try::Done;
+    }
+    read_reply(BufReader::new(s))
+}
+
+fn read_reply(mut r: impl BufRead) -> Try {
+    let mut line = String::new();
+    match r.read_line(&mut line) {
+        Ok(0) => Try::Dropped,
+        Ok(_) => Try::Reply(line),
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => Try::Done,
+        Err(_) => Try::Dropped,
+    }
+}
 
 // shortcut: cap every string at 8KB (keep the tail) so a huge tool output can't blow the 50ms write; arrays/maps uncapped.
 fn trim(v: &mut Value) {
@@ -160,17 +200,28 @@ fn main() {
     // Separate thread: connect() itself can block on a full backlog.
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let reply = UnixStream::connect(format!("{dir}/huddle.sock")).ok().and_then(|mut s| {
-            s.set_write_timeout(Some(TIMEOUT)).ok()?;
-            s.write_all(&line).ok()?;
-            if !perm {
-                return None;
+        let deadline = Instant::now() + wait;
+        let (mut down_since, mut drops) = (None::<Instant>, 0);
+        let reply = loop {
+            match attempt(&format!("{dir}/huddle.sock"), &line, perm, deadline) {
+                Try::Reply(r) => break Some(r),
+                Try::Done => break None,
+                // No daemon from the start: fail open at once.
+                Try::Unreachable if drops == 0 => break None,
+                t => {
+                    // The daemon died or restarted while holding us (a deliberate release sends a line): send the request again.
+                    if matches!(t, Try::Dropped) {
+                        drops += 1;
+                        down_since = None;
+                    }
+                    let since = *down_since.get_or_insert_with(Instant::now);
+                    if drops > MAX_DROPS || since.elapsed() > RESTART_GRACE || Instant::now() >= deadline {
+                        break None;
+                    }
+                    thread::sleep(Duration::from_millis(250));
+                }
             }
-            s.set_read_timeout(Some(wait)).ok()?;
-            let mut r = String::new();
-            BufReader::new(s).read_line(&mut r).ok()?;
-            Some(r)
-        });
+        };
         let _ = tx.send(reply);
     });
     let reply = rx.recv_timeout(if perm { wait + Duration::from_secs(1) } else { TIMEOUT * 2 }).ok().flatten();
@@ -183,6 +234,13 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn eof_without_a_line_means_the_daemon_dropped_us() {
+        assert!(matches!(read_reply(&b""[..]), Try::Dropped));
+        assert!(matches!(read_reply(&b"\n"[..]), Try::Reply(l) if l == "\n")); // deliberate release: no decision, no retry
+        assert!(matches!(read_reply(&b"allow\n"[..]), Try::Reply(l) if l == "allow\n"));
+    }
 
     #[test]
     fn standing_instruction_is_prompt_context() {

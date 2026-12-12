@@ -184,22 +184,48 @@ fn permission_timeout_is_no_output() {
     assert!(t < Duration::from_millis(1400), "{t:?}");
 }
 
-#[test]
-fn permission_daemon_closes_connection() {
-    let dir = rt("p-eof");
+/// Run a blocking PermissionRequest hook against `serve`, which plays the daemon on `l`.
+fn held(name: &str, serve: impl FnOnce(UnixListener) + Send + 'static) -> (String, Duration) {
+    let dir = rt(name);
     let l = UnixListener::bind(format!("{dir}/huddle.sock")).unwrap();
-    std::thread::spawn(move || drop(l.accept())); // accept, drop: EOF
+    std::thread::spawn(move || serve(l));
     let t = Instant::now();
     let mut c = Command::new(env!("CARGO_BIN_EXE_huddle-hook"))
         .arg("PermissionRequest")
         .env("XDG_RUNTIME_DIR", &dir)
+        .env("HUDDLE_PERMISSION_TIMEOUT", "10")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let _ = c.stdin.take().unwrap().write_all(br#"{"session_id":"s"}"#);
+    let _ = c.stdin.take().unwrap().write_all(br#"{"session_id":"s","tool_name":"Bash"}"#);
     let out = c.wait_with_output().unwrap();
-    assert!(out.stdout.is_empty() && t.elapsed() < Duration::from_secs(2));
+    (String::from_utf8(out.stdout).unwrap(), t.elapsed())
+}
+
+#[test]
+fn permission_daemon_releases_connection() {
+    // Answered elsewhere: the daemon sends an empty line, the terminal prompt shows at once.
+    let (out, t) = held("p-release", |l| {
+        let (mut c, _) = l.accept().unwrap();
+        writeln!(c).unwrap();
+    });
+    assert!(out.is_empty() && t < Duration::from_secs(2), "{out:?} {t:?}");
+}
+
+#[test]
+fn permission_survives_daemon_restart() {
+    // A bare EOF means the daemon died: the hook sends the request again and takes the next daemon's answer.
+    let (out, _) = held("p-restart", |l| {
+        drop(l.accept().unwrap());
+        let (mut c, _) = l.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(c.try_clone().unwrap()).read_line(&mut line).unwrap();
+        assert!(line.contains("PermissionRequest"));
+        writeln!(c, "allow").unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+    });
+    assert!(out.contains(r#""behavior":"allow""#), "{out:?}");
 }
 
 #[test]

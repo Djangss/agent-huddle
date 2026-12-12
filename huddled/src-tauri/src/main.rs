@@ -422,6 +422,12 @@ fn drop_waiting(w: &Waiting, id: &str) -> Option<UnixStream> {
     w.lock().unwrap().remove(id).map(|(_, c)| c)
 }
 
+/// Let a held hook go with no decision. The line matters: a bare EOF tells the hook the daemon died, and it would retry.
+fn release(mut c: UnixStream) {
+    let _ = writeln!(c);
+    let _ = c.shutdown(Shutdown::Both);
+}
+
 /// Send the hook its reply line and clear the card's dialog. "always" needs a rule the card offered.
 fn reply_to(app: &AppHandle, id: &str, choice: &str) {
     let shared = app.state::<Shared>();
@@ -792,7 +798,7 @@ fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waitin
         let pid = x.ppid.and_then(|p| act::claude_pid(p, act::parent_of, act::proc_comm)).ok_or("can't find claude process")?;
         act::run(Command::new("kill").args(["-TERM", &pid.to_string()]))?;
     }
-    drop_waiting(&w, &id);
+    drop_waiting(&w, &id).map(release);
     record_ended(&app, x); // SessionEnd will find no card by then
     let mut s = s.lock().unwrap();
     end_session(&mut s, &id);
@@ -831,13 +837,13 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 // Same rule as the reducer: subagent events and Notification do not answer the dialog.
                 if !holds(&ev) && name != "PermissionRequest" && name != "Notification" && ev.get("agent_id").is_none() {
                     if let Some(c) = drop_waiting(&waiting, sid) {
-                        let _ = c.shutdown(Shutdown::Both);
+                        release(c);
                     }
                 } else if holds(&ev) {
                     if let (Ok(c), Some(rid)) = (&clone, ev["request_id"].as_str()) {
                         if let Ok(c) = c.try_clone() {
                             if let Some((_, old)) = waiting.lock().unwrap().insert(sid.into(), (rid.into(), c)) {
-                                let _ = old.shutdown(Shutdown::Both);
+                                release(old);
                             }
                             mine = Some((sid.into(), rid.into()));
                         }
