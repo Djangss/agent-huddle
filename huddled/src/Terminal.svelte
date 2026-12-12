@@ -14,6 +14,21 @@
   let big = $state(false);
   let ctrl = $state(false); // phone key bar: the next key is sent with Ctrl
   let send: (d: string) => void = () => {};
+  let picked: () => string = () => "";
+  let copied = $state(false);
+  // The selection if there is one (Shift+drag: tmux takes plain drags), else the tab's history from tmux.
+  // The text goes in as a promise so Safari still counts the click as the gesture once tmux answers.
+  async function copy() {
+    const sel = picked();
+    const text = sel ? Promise.resolve(sel) : invoke<string>("term_copy", { name: active });
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then((t) => new Blob([t], { type: "text/plain" })) })]);
+    } catch {
+      await navigator.clipboard.writeText(await text).catch(fail);
+    }
+    copied = true;
+    setTimeout(() => (copied = false), 1200);
+  }
 
   const fresh = () => { let n = 1; while (tabs.includes(`${n}`)) n++; return `${n}`; };
   const add = () => { const t = fresh(); tabs.push(t); active = t; };
@@ -43,6 +58,9 @@
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el);
+    picked = () => term.getSelection();
+    // Ctrl+Shift+C copies the selection (Ctrl+C stays the shell's interrupt).
+    term.attachCustomKeyEventHandler((e) => !(e.type === "keydown" && e.ctrlKey && e.shiftKey && e.code === "KeyC" && (e.preventDefault(), copy(), true)));
     fit.fit();
     const enc = new TextEncoder();
     let ws: WebSocket | null = null, gone = false, tries = 0;
@@ -92,6 +110,7 @@
     {/each}
     <button title="New shell" aria-label="New shell" onclick={add}><Icon name="plus" size={14} /></button>
     <span class="sp"></span>
+    {#if active}<button title="Copy the selection, or the whole shell output if nothing is selected (Shift+drag to select)" aria-label="Copy output" onclick={copy}><Icon name={copied ? "check" : "clipboard-document"} size={14} /></button>{/if}
     {#if !full}<button title={big ? "Restore" : "Maximize"} aria-label={big ? "Restore" : "Maximize"} onclick={() => (big = !big)}><Icon name={big ? "chevron-down" : "chevron-up"} size={14} /></button>{/if}
     <button title="Hide the terminal (shells keep running)" aria-label="Hide the terminal" onclick={close}><Icon name="x-mark" size={14} /></button>
   </div>

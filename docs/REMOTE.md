@@ -51,7 +51,7 @@ The web page gets a terminal (xterm.js): a bottom panel with tabs on a computer,
 
 **This is a full shell on your PC, as your user**, behind the same locks as the rest (secret, user allowlist, origin check). Turn it on only with a sign-in you trust, as you would SSH.
 
-Each tab is a tmux session named `huddle-web-<tab>`, started in the folder of the open agent (else `root`, else home), so a dropped connection or a sleeping phone leaves the shell running and the page re-attaches. Closing a tab, or `exit`, ends its session. The socket is `GET /api/term?name=<tab>` (404 while `terminal` is off).
+Each tab is a tmux session named `huddle-web-<tab>`, started in the folder of the open agent (else `root`, else home), so a dropped connection or a sleeping phone leaves the shell running and the page re-attaches. Closing a tab, or `exit`, ends its session. The clipboard button copies the selection, or else the tab's history (last 1000 lines, read with `tmux capture-pane`): tmux has the mouse, so select with Shift+drag; Ctrl+Shift+C copies the selection too. The socket is `GET /api/term?name=<tab>` (404 while `terminal` is off).
 
 ## Recipe 1: only your PC and your phone (Tailscale)
 

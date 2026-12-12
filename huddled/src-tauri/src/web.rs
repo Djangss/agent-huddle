@@ -222,10 +222,15 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
             Ok(Value::Null)
         }
         "term_enabled" => ok(conf(app).remote.terminal),
-        "term_list" | "term_close" if !conf(app).remote.terminal => Err("remote.terminal is off".into()),
+        "term_list" | "term_close" | "term_copy" if !conf(app).remote.terminal => Err("remote.terminal is off".into()),
         // Tabs are the tmux sessions with our prefix: they outlive the page, so a reload finds them again.
         "term_list" => ok(act::tmux(&["list-sessions", "-F", "#{session_name}"]).unwrap_or_default().lines().filter_map(|l| l.strip_prefix(remote::TERM_PREFIX)).map(str::to_string).collect::<Vec<_>>()),
         "term_close" => ok(act::tmux(&["kill-session", "-t", &format!("={}", remote::term_name(&arg::<String>(a, "name")?)?)]).map(|_| ())?),
+        // The tab's text for the clipboard: its scrollback (TERM_COPY lines) and screen, wrapped lines joined, trailing blanks dropped.
+        "term_copy" => {
+            let out = act::tmux(&["capture-pane", "-p", "-J", "-S", TERM_COPY, "-t", &format!("={}:", remote::term_name(&arg::<String>(a, "name")?)?)])?;
+            ok(out.trim_end().to_string())
+        }
         "set_instruction" => ok(set_instruction(arg(a, "text")?)?),
         _ => Err(format!("{cmd}: not wired")),
     }
@@ -306,6 +311,8 @@ struct TermQuery {
     cols: Option<u16>,
     rows: Option<u16>,
 }
+
+const TERM_COPY: &str = "-1000";
 
 /// A shell on the PC for the web terminal: a PTY running `tmux new-session -A`, so a dropped socket or a sleeping
 /// phone leaves the shell alive and the next connect re-attaches. Binary frames carry the bytes both ways;
