@@ -31,6 +31,10 @@ function webInvoke<T>(cmd: string, args?: unknown, opts?: { headers?: Record<str
 const listeners = new Map<string, Set<(e: { payload: any }) => void>>();
 const status = new Set<(up: boolean) => void>();
 let socket: WebSocket | null = null;
+let retry: ReturnType<typeof setTimeout> | undefined;
+let downTimer: ReturnType<typeof setTimeout> | undefined;
+/** How long the socket may stay down before the banner shows, in ms. */
+const DOWN_GRACE = 3000;
 
 /** Calls `cb` with false when the events socket drops and true when it is back. Web only; returns the unsubscribe. */
 export function watchOnline(cb: (up: boolean) => void) {
@@ -42,6 +46,8 @@ function connect(attempt = 0, dropped = false) {
   const ws = (socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/events`));
   ws.onopen = () => {
     attempt = 0;
+    clearTimeout(downTimer);
+    downTimer = undefined;
     status.forEach((f) => f(true));
     // Events carry full snapshots, so a missed one is fixed by fetching the list again.
     if (dropped) webInvoke("get_sessions").then((p) => listeners.get("sessions")?.forEach((f) => f({ payload: p })), () => {});
@@ -53,9 +59,21 @@ function connect(attempt = 0, dropped = false) {
     } catch { /* malformed frame: ignore */ }
   };
   ws.onclose = () => {
-    status.forEach((f) => f(false));
-    setTimeout(() => connect(attempt + 1, true), backoff(attempt));
+    // A phone drops the socket whenever the PWA sleeps: only a drop that outlasts the grace shows the banner.
+    downTimer ??= setTimeout(() => status.forEach((f) => f(false)), DOWN_GRACE);
+    retry = setTimeout(() => connect(attempt + 1, true), backoff(attempt));
   };
+}
+
+/** Back in the foreground or online again: retry now instead of waiting out a backoff grown while asleep. */
+function wake() {
+  if (!socket || socket.readyState < WebSocket.CLOSING || document.visibilityState !== "visible") return;
+  clearTimeout(retry);
+  connect(0, true);
+}
+if (web) {
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("online", wake);
 }
 
 function webListen<T>(event: string, cb: (e: { payload: T }) => void): Promise<() => void> {

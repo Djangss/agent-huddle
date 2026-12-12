@@ -104,8 +104,11 @@ async fn events(State(w): State<Web>, ws: WebSocketUpgrade) -> Response {
 }
 
 async fn pump(mut s: WebSocket, mut rx: broadcast::Receiver<String>) {
+    // A ping keeps a quiet socket alive through NATs and proxies with idle timeouts; the browser answers it itself.
+    let mut ping = tokio::time::interval(std::time::Duration::from_secs(30));
     loop {
         tokio::select! {
+            _ = ping.tick() => if s.send(Message::Ping(Default::default())).await.is_err() { break },
             m = rx.recv() => match m {
                 Ok(t) => if s.send(Message::Text(t.into())).await.is_err() { break },
                 Err(broadcast::error::RecvError::Lagged(_)) => {} // the next sessions event is a full snapshot
