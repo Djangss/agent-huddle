@@ -7,9 +7,17 @@ export const NAMES = [
   "Bloop", "Dumpling", "Fizz", "Jelly", "Lumi", "Marbles", "Nori", "Pongo", "Quill", "Remy", "Sesame", "Yuzu",
 ];
 
-/** FNV-1a over the id, then a pick from NAMES. */
-export function nick(id: string): string {
+/** FNV-1a over the id. */
+function hash(id: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193) >>> 0;
-  return NAMES[h % NAMES.length];
+  return h;
+}
+
+export const nick = (id: string): string => NAMES[hash(id) % NAMES.length];
+
+/** Fixed temperament of an agent: tempo 0.85-1.15 and movement size 0.8-1.2. */
+export function character(id: string): { tempo: number; amp: number } {
+  const h = hash(id);
+  return { tempo: 0.85 + ((h & 0xffff) / 0xffff) * 0.3, amp: 0.8 + ((h >>> 16) / 0xffff) * 0.4 };
 }

@@ -80,3 +80,15 @@ Wayland clients cannot force their own stacking. Add a window rule: System Setti
 **Changes** (detail view) is `git diff` from the merge-base with the remote's default branch to the working tree, plus untracked files: at most 100 files, 400 lines each, shown as plain text. It never writes to the repo (no index update, no optional locks) and runs no external diff or textconv program.
 
 **Loose ends** (project header) lists worktrees with uncommitted files, branches with commits on no remote, and pushed branches with no PR (asks `gh`; without it that last check is skipped). Not listed: the default branch, branches with a PR in any state and nothing unpushed, branches whose upstream is gone, and local `test-*` and `worktree-agent-*` branches. Read when an agent of the project starts or ends a turn (cached 30 s) and when you open the list. Only projects with a listed session are read. × hides a line (`loose_hidden.json` in the state dir, shared by the widget and the phone) until its file count or last commit changes; it never touches git.
+
+## Mascot movements
+
+`huddled/src/mood.ts` holds the rules and `Mascot.svelte` plays them. Everything comes from fields the session already carries; nothing here needs a hook of its own.
+
+- **Activity** (while working): `running`, else the last open entry of `steps`, gives read, search, edit, run, web, delegate or think. Each one has its own body loop and eye path, and stays at least 1.5 s because many tools end within milliseconds. A command running for more than 30 s bounces at half speed.
+- **Results** (once each): a new failure flinches, a push or `gh pr create` launches, passing tests puff, any other finished tool exhales (at most every 2 s). A loop or three failures tremble every 4 s.
+- **Input**: typing in Reply leans in, a sent message is gulped, dictation tilts the head, given files are swallowed.
+- **Surroundings**: the others glance for 1 s at an agent that fails or finishes. Context over 80 % makes one heavier and slower. Idle agents fall asleep after 5 min, 1 min from 23:00 to 07:00.
+- **Character**: tempo and movement size come from a hash of the session id (`names.ts`). Idle and done agents fidget every 20 to 60 s.
+
+An agent that needs you always wins: it stares at you and the others look at its card. Body loops are `translate`, `scale` and `rotate` on a wrapper outside the SVG, so the GPU composites them. Reactions are `transform` on the outer element, so both play together. Reduced motion, a hidden widget and game mode stop all of it; mascots under 24 px never move.

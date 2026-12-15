@@ -6,6 +6,15 @@
   import { untrack } from "svelte";
   let { s, fail, focus = false, hint = "Reply…" }: { s: Session; fail: (e: unknown) => void; focus?: boolean; hint?: string } = $props();
   let typed = $state("");
+  let focused = $state(false);
+  // Its mascot leans in while you write; leaving the field, emptying it or closing it lets go.
+  const writing = $derived(focused && !!typed);
+  $effect(() => {
+    const id = s.id;
+    if (!writing) return;
+    ui.typing = id;
+    return () => { if (ui.typing === id) ui.typing = null; };
+  });
   const send = () => {
     const text = typed;
     typed = ""; // cleared before the call so Enter + Send cannot send it twice
@@ -16,6 +25,7 @@
   // Attachments go in as paths: Claude Code reads the file itself. Quoted when they hold a space (tested in a live pane).
   let field: HTMLInputElement;
   const insert = (paths: string[]) => {
+    ui.fed = { id: s.id, seq: ui.fed.seq + 1 };
     const at = field?.selectionStart ?? typed.length, end = field?.selectionEnd ?? at;
     const add = paths.map((p) => (/[\s'"]/.test(p) ? `'${p.replaceAll("'", "'\\''")}'` : p)).join(" ");
     const pre = typed.slice(0, at), post = typed.slice(end);
@@ -65,7 +75,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
 <form class="reply" onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
-  <input bind:this={field} bind:value={typed} onpaste={paste} placeholder={hint} title={hint} onkeydown={(e) => e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last))} {@attach (el) => { if (focus) el.focus(); }} />
+  <input bind:this={field} bind:value={typed} onpaste={paste} onfocus={() => (focused = true)} onblur={() => (focused = false)} placeholder={hint} title={hint} onkeydown={(e) => e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last))} {@attach (el) => { if (focus) el.focus(); }} />
   {#if web}<label class="attach" title="Attach photos or files" aria-label="Attach photos or files"><Icon name="paper-clip" size={18} /><input type="file" multiple onchange={pick} /></label>{/if}
   <button disabled={!typed.trim()}>Send</button>
 </form>

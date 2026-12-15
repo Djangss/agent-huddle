@@ -6,8 +6,10 @@
   import "blobatar/gaze.css";
   import { idleSeeds } from "blobatar/idle";
   import { solid } from "./icons";
-  import { cue, mood, motion } from "./mood";
+  import { activity, cue, fidgetDelay, mood, motion, reaction, sleepAfter, slow, type Act } from "./mood";
+  import { character } from "./names";
   import "./tick";
+  import { untrack } from "svelte";
   import { quiet } from "./pop";
   import { ui } from "./ui.svelte";
   import type { Session, State } from "./types";
@@ -15,20 +17,82 @@
    *  follow: eyes track the pointer whatever the state (otherwise only while waiting on you).
    *  s: the session, for the emotions its chips call for. flash: the answer just given ("Allowed", "Denied"...).
    *  bye: the card is leaving. shy: the detail view just opened. title: name shown on hover (the wide/big/huge rail). */
-  let { id, state: st, need = "", size = 36, follow = false, s, flash = "", bye = false, shy = false, title }: { id: string; state: State; need?: string; size?: number; follow?: boolean; s?: Session; flash?: string; bye?: boolean; shy?: boolean; title?: string } = $props();
+  let { id: rawId, state: rawSt, need = "", size = 36, follow = false, s, flash = "", bye = false, shy = false, title }: { id: string; state: State; need?: string; size?: number; follow?: boolean; s?: Session; flash?: string; bye?: boolean; shy?: boolean; title?: string } = $props();
+
+  // Every event replaces all the sessions. Derived, so an effect reading these restarts its timers only on a real change.
+  const id = $derived(rawId);
+  const st = $derived(rawSt);
 
   const FACE = { working: thinking, waiting: surprised, done: happy, idle: sleepy, ended: idle, error: sad };
   const FACES = { mad, wink, smug, unsure, scared, love, shy: shyFace, sick };
   // Minis (< 24px) render static: no idle motion, no gaze, no reactions, so subagent strips add no idle CPU.
   // The driver idles between pointer moves and switches itself off under reduced motion or without a fine pointer.
   const live = $derived(size >= 24);
-  const eyes = gaze({ travel: 3 });
+  const eyes = gaze({ travel: 7 });
   // Breathe and bob run on .w, outside the <svg>, as a GPU transform; Blobatar's seeded offsets keep the crowd out of step.
   const seed = $derived(idleSeeds(id));
+  // Its own temperament; a nearly full context makes it heavier and slower.
+  const own = $derived(character(id));
+  const heavy = $derived((s?.ctx_pct ?? 0) > 80);
+  const tempo = $derived(heavy ? own.tempo / 1.4 : own.tempo);
+  const amp = $derived(heavy ? own.amp * 0.7 : own.amp);
+  // What the agent does sets its movement. Tools often last milliseconds: each activity stays at least 1.5 s.
+  let act = $state<Act>("think");
+  let actAt = 0;
+  const want = $derived(st === "working" && s ? activity(s) : "think");
+  $effect(() => {
+    if (!live) return;
+    const next = want;
+    const t = setTimeout(() => {
+      if (act !== next) (act = next), (actAt = Date.now());
+    }, untrack(() => act) === "think" ? 0 : Math.max(0, 1500 - (Date.now() - actAt))); // thinking gives way at once, or a short tool is missed
+    return () => clearTimeout(t);
+  });
+  let long = $state(false);
+  const since = $derived(s?.running?.[0] === "Bash" ? s.running[1] : 0);
+  $effect(() => {
+    long = false;
+    if (!live || !since) return;
+    const t = setTimeout(() => (long = slow({ running: ["Bash", since] }, Date.now() / 1000)), Math.max(0, (since + 31) * 1000 - Date.now()));
+    return () => clearTimeout(t);
+  });
+  // Where the eyes go per activity, in mascot sizes from its centre, and how long each stop lasts (ms). run: own glance.
+  const LOOK: Partial<Record<Act, { ms: number; at: [number, number][] }>> = {
+    read: { ms: 700, at: [[-2, 0.8], [0, 0.8], [2, 0.8]] },
+    search: { ms: 900, at: [[-3, 0], [3, 0]] },
+    edit: { ms: 0, at: [[0, 3]] },
+    web: { ms: 0, at: [[0, -3]] },
+    delegate: { ms: 0, at: [[0, 3]] },
+  };
+  const look = (x: number, y: number) => {
+    const r = root.getBoundingClientRect();
+    eyes.lookAt({ x: r.left + r.width * (0.5 + x), y: r.top + r.height * (0.5 + y) });
+  };
+  /** Eyes follow the activity until the returned cleanup runs. */
+  function scan(a: Act) {
+    const l = LOOK[a];
+    if (a !== "think" && !l) return void eyes.lookAt(null);
+    if (l && !l.ms) return void look(...l.at[0]);
+    let i = 0, t: ReturnType<typeof setTimeout>;
+    const go = () => {
+      if (!quiet()) l ? look(...l.at[i++ % l.at.length]) : look(Math.random() * 6 - 3, Math.random() * 4 - 2);
+      t = setTimeout(go, l ? l.ms / tempo : 2000 + Math.random() * 2000);
+    };
+    go();
+    return () => clearTimeout(t);
+  }
+  const writing = $derived(ui.typing === id);
+  let aside = $state(0); // idle fidget: a look to the left (-1) or the right (1)
   // Waiting agents stare at you; ended ones park their eyes; the rest keep blobatar's idle glance.
   // While another session needs you (the oldest one, as the global shortcut picks), everyone else looks at its card.
   $effect(() => {
+    if (!live) return;
     const card = ui.attn && ui.attn !== id && st !== "ended" ? document.querySelector(`[data-sid="${CSS.escape(ui.attn)}"]`) : null;
+    if (!card && writing && document.activeElement) return void eyes.lookAt(document.activeElement);
+    const other = ui.glance && ui.glance !== id && st !== "waiting" && st !== "ended" ? document.querySelector(`[data-drop="${CSS.escape(ui.glance)}"]`) : null;
+    if (!card && other) return void eyes.lookAt(other);
+    if (!card && aside) return look(aside * 4, 0);
+    if (!card && st === "working" && !follow) return scan(act);
     eyes.lookAt(card ?? (st === "ended" ? "rest" : follow || st === "waiting" ? "pointer" : null));
   });
 
@@ -63,24 +127,60 @@
   const sticky = $derived(s ? mood(s) : null);
   const face = $derived((blip || sticky ? FACES[(blip || sticky) as keyof typeof FACES] : FACE[st]));
   const brief = $derived(s ? cue(s) : null);
-  let prev: { st: State; brief: string | null; flash: string; sub?: string } | undefined; // not reactive: only read by the effect below
-  let nodAt = 0;
+  let prev: { st: State; brief: string | null; flash: string; out?: Session } | undefined; // not reactive: only read by the effect below
+  let exhaleAt = 0;
   $effect(() => {
-    const now = { st, brief, flash, sub: s?.subtitle };
+    const now = { st, brief, flash, out: s };
     if (live && prev) {
-      if (st !== prev.st) anim = st === "done" ? "hop" : st === "error" ? "shake" : prev.st === "idle" && st === "working" ? "stretch" : "";
+      if (st !== prev.st && untrack(() => anim) !== "gulp") anim = st === "done" ? "hop" : st === "error" ? "shake" : prev.st === "idle" && st === "working" ? "stretch" : "";
       if (brief && brief !== prev.brief) blink(brief);
-      // One tool call = one subtitle change: nod, at most every 2 s, so a stuck agent visibly stops.
-      if (st === "working" && prev.st === "working" && now.sub !== prev.sub && Date.now() - nodAt >= 2000 && !quiet()) (anim = "nod"), (nodAt = Date.now());
-      if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash && pet();
+      // What just came out. A finished tool exhales at most every 2 s, and never over another reaction.
+      const shot = s && !quiet() ? reaction(prev.out, s) : null;
+      if (shot === "exhale") st === "working" && !untrack(() => anim) && Date.now() - exhaleAt >= 2000 && ((anim = shot), (exhaleAt = Date.now()));
+      else if (shot) anim = shot;
+      if (s && !quiet() && (shot === "flinch" || (st === "done" && prev.st !== "done"))) {
+        ui.glance = id;
+        setTimeout(() => ui.glance === id && (ui.glance = null), 1000);
+      }
+      if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash === "Sent" || flash === "Queued" ? quiet() || (anim = "gulp") : flash && pet();
     }
+    // A sent message can turn its card into a row: the new mascot finishes the gulp.
+    if (live && !prev && (flash === "Sent" || flash === "Queued") && !quiet()) anim = "gulp";
     if (st !== prev?.st) {
-      // Long idle: sleepy deepens to Zzz after 5 min, once; any state change wakes it.
+      // Long idle: sleepy deepens to Zzz after 5 min (1 at night), once; any state change wakes it.
       asleep = false;
       clearTimeout(sleepT);
-      if (live && st === "idle") sleepT = setTimeout(() => (asleep = true), 300_000);
+      if (live && st === "idle") sleepT = setTimeout(() => (asleep = true), sleepAfter(new Date().getHours()));
     }
     prev = now;
+  });
+  // Stuck in a loop or failing again and again: a tense tremble every 4 s while it lasts.
+  $effect(() => {
+    if (!live || st !== "working" || sticky !== "mad") return;
+    const t = setInterval(() => !anim && !quiet() && (anim = "tremble"), 4000);
+    return () => clearInterval(t);
+  });
+  // Files given to its session: swallowed.
+  let seenFed = ui.fed.seq;
+  $effect(() => {
+    if (ui.fed.seq === seenFed) return;
+    seenFed = ui.fed.seq;
+    if (live && ui.fed.id === id && !quiet()) anim = "swallow";
+  });
+  // Idle or done: still, with one small random fidget now and then, until it falls asleep.
+  $effect(() => {
+    if (!live || asleep || (st !== "idle" && st !== "done")) return;
+    let t: ReturnType<typeof setTimeout>;
+    const next = () => (t = setTimeout(fidget, fidgetDelay(Math.random())));
+    const fidget = () => {
+      const r = Math.random();
+      if (quiet() || anim) return void next();
+      if (r < 0.6) return (anim = r < 0.3 ? "stretch" : "wiggle"), void next();
+      aside = r < 0.8 ? -1 : 1;
+      t = setTimeout(() => ((aside = 0), next()), 1000);
+    };
+    next();
+    return () => (clearTimeout(t), (aside = 0));
   });
   // Collective rest: nothing needs you any more, everyone yawns once. Mounting mid-session does not replay it.
   let seenRest = ui.rest;
@@ -98,7 +198,10 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <span
   bind:this={root}
-  class="m {anim}"
+  class="m {anim} {live && st === "working" ? `act-${act}` : ""}"
+  class:long
+  class:writing={live && writing}
+  class:listening={live && ui.rec === id}
   {title}
   class:dim={st === "ended"}
   class:bye
@@ -109,12 +212,14 @@
   class:asleep
   style:width="{size}px"
   style:height="{size}px"
-  onanimationend={(e) => e.target === e.currentTarget && (anim = "")}
+  style:--tempo={tempo}
+  style:--amp={amp}
+  onanimationend={(e) => e.target === e.currentTarget && (anim = anim === "gulp" ? "stretch" : "")}
   onpointerenter={() => live && !blip && blink("wink", 700)}
   onclick={(e) => live && !e.currentTarget.closest(".list.split") && (e.stopPropagation(), pet())}
 >
   {#if live}
-    <span class="w" style:animation-delay="-{seed.phase}ms, -{seed.bob}ms, -{seed.phase + seed.bob}ms"><Blobatar {@attach eyes} name={id} {size} animate="always" expression={face} background={false} /></span>
+    <span class="w" style:animation-delay={act === "search" ? "0s" : `-${seed.phase}ms, -${seed.bob}ms, -${seed.phase + seed.bob}ms`}><Blobatar {@attach eyes} name={id} {size} animate="always" expression={face} background={false} /></span>
   {:else}
     <Blobatar name={id} {size} expression={face} background={false} />
   {/if}
@@ -129,7 +234,9 @@
 </span>
 
 <style>
-  .m { position: relative; display: inline-block; flex: none; line-height: 0; transition: opacity 150ms ease-out; }
+  .m { position: relative; display: inline-block; flex: none; line-height: 0; transition: opacity 150ms ease-out, rotate 200ms ease-out; }
+  .writing { rotate: 6deg; }
+  .listening { rotate: -10deg; }
   /* Idle loops cost WebKit CPU: calm states keep only the blink (tick.ts). An mo-shake loop with no shake is pure waste. */
   .m.still :global(.mo-root) { animation: none; }
   /* in-SVG idle loops are driven by tick.ts at 15 fps, not by the browser at the display rate */
@@ -140,6 +247,15 @@
   /* bottom-centre origin: it squashes onto its base and sways from it, like a little body, not a pulsing icon */
   .w { display: block; width: 100%; height: 100%; transform-origin: 50% 90%; }
   .m.loop:not(.calm) > .w, .m.loop:hover > .w { animation: breathe 1.6s ease-in-out infinite alternate, bob 2.2s ease-in-out infinite alternate, sway 3.1s ease-in-out infinite alternate; will-change: transform, scale, translate, rotate; }
+  /* One loop per activity, on the same composited .w: longer selector than the default loop above, so it wins. */
+  .m.loop.act-read:not(.calm) > .w { animation: read calc(2.4s / var(--tempo)) ease-in-out infinite alternate; }
+  .m.loop.act-search:not(.calm) > .w { animation: search calc(1.8s / var(--tempo)) ease-in-out infinite; }
+  .m.loop.act-edit:not(.calm) > .w { animation: edit calc(1.2s / var(--tempo)) ease-out infinite; }
+  .m.loop.act-run:not(.calm) > .w { animation: run calc(0.7s / var(--tempo)) ease-in-out infinite; }
+  .m.loop.act-run.long:not(.calm) > .w { animation-duration: calc(1.4s / var(--tempo)); }
+  .m.loop.act-web:not(.calm) > .w { animation: web calc(3s / var(--tempo)) ease-in-out infinite alternate; }
+  .m.loop.act-delegate:not(.calm) > .w { animation: delegate calc(2s / var(--tempo)) ease-in-out infinite alternate; }
+  .m.loop.act-think:not(.calm) > .w { animation: think calc(3.6s / var(--tempo)) ease-in-out infinite alternate; }
   .dim { opacity: 0.45; }
   .asleep { opacity: 0.7; }
   .pet { cursor: pointer; }
@@ -152,13 +268,28 @@
   .heart { position: fixed; z-index: 50; color: #ff5c8a; pointer-events: none; animation: float 900ms ease-out forwards; }
   .slump { animation: slump 500ms ease-out; }
   .stretch { animation: stretch 500ms ease-out; }
-  .nod { animation: nod 350ms ease-out; }
+  .flinch { animation: flinch 350ms ease-out; }
+  .launch { animation: launch 700ms cubic-bezier(.3, .7, .4, 1); }
+  .puff { animation: puff 800ms ease-in-out; }
+  .exhale { animation: exhale 350ms ease-out; }
+  .wiggle { animation: wiggle 500ms ease-in-out; }
+  .gulp { animation: gulp 600ms ease-in-out; }
+  .swallow { animation: swallow 700ms ease-in-out; }
+  .tremble { animation: tremble 400ms linear; }
   .yawn { animation: yawn 1100ms ease-in-out; }
   .bye { animation: wave 400ms ease-in-out; }
   /* Blobatar's amplitudes: the bob is 1.1 units of its 100-unit viewBox */
   @keyframes breathe { from { scale: 1.06 0.93; } to { scale: 0.96 1.06; } }
   @keyframes bob { to { translate: 0 -9%; } }
   @keyframes sway { from { rotate: -5deg; } to { rotate: 5deg; } }
+  @keyframes read { from { rotate: calc(5deg * var(--amp)); translate: 0 3%; scale: 1.02 0.98; } to { rotate: calc(5deg * var(--amp)); translate: 0 1%; scale: 0.99 1.02; } }
+  /* Starts on the left, like the eyes in LOOK.search. */
+  @keyframes search { 0%, 40% { rotate: calc(-6deg * var(--amp)); translate: -4% 0; } 50%, 90% { rotate: calc(6deg * var(--amp)); translate: 4% 0; } 100% { rotate: calc(-6deg * var(--amp)); translate: -4% 0; } }
+  @keyframes edit { 0%, 16%, 32%, 48%, 100% { translate: 0 0; scale: 1; } 8%, 24%, 40% { translate: 0 calc(5% * var(--amp)); scale: 1.03 0.95; } }
+  @keyframes run { 0%, 100% { translate: 0 0; scale: 1.05 0.94; } 50% { translate: 0 calc(-7% * var(--amp)); scale: 0.97 1.04; } }
+  @keyframes web { from { translate: 0 calc(-8% - 2% * var(--amp)); rotate: -2deg; } to { translate: 0 calc(-8% + 2% * var(--amp)); rotate: 2deg; } }
+  @keyframes delegate { from { rotate: calc(3deg * var(--amp)); scale: 1.03 0.97; } to { rotate: calc(3deg * var(--amp)); scale: 0.98 1.03; } }
+  @keyframes think { from { rotate: calc(-4deg * var(--amp)); scale: 1.02 0.98; } to { rotate: calc(4deg * var(--amp)); scale: 0.98 1.02; } }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
   @keyframes hop { 15% { transform: scale(1.12, 0.88); } 45% { transform: translateY(-45%) scale(0.92, 1.1); } 75% { transform: translateY(0) scale(1.15, 0.85); } 90% { transform: scale(0.97, 1.03); } }
   @keyframes shake { 20%, 60% { transform: translateX(-15%) rotate(-8deg); } 40%, 80% { transform: translateX(15%) rotate(8deg); } }
@@ -166,10 +297,18 @@
   @keyframes float { from { transform: translateY(0) scale(0.4); opacity: 0; } 25% { opacity: 1; transform: translateY(-40%) scale(1); } to { transform: translateY(-160%) scale(0.9); opacity: 0; } }
   @keyframes slump { 30% { transform: translateY(12%) scale(1.05, 0.9); } 70% { transform: translateY(10%) scale(1.04, 0.92); } }
   @keyframes stretch { 40% { transform: scaleY(1.15) translateY(-6%); } }
-  @keyframes nod { 40% { transform: translateY(8%) scale(1.03, 0.95); } }
+  @keyframes flinch { 30% { transform: translateX(-8%) scale(0.88, 1.06) rotate(-6deg); } 60% { transform: translateX(-4%) scale(1.06, 0.92); } }
+  @keyframes launch { 20% { transform: translateY(6%) scale(1.16, 0.8); } 50% { transform: translateY(-50%) scale(0.88, 1.16); } 80% { transform: translateY(0) scale(1.12, 0.88); } }
+  @keyframes puff { 35%, 70% { transform: scale(1.12) translateY(-3%); } }
+  @keyframes exhale { 40% { transform: translateY(4%) scale(1.03, 0.95); } }
+  @keyframes wiggle { 20%, 60% { transform: rotate(-5deg); } 40%, 80% { transform: rotate(5deg); } }
+  @keyframes gulp { 25% { transform: scale(1.12, 0.9); } 50% { transform: translateY(6%) scale(0.92, 1.08); } 75% { transform: translateY(-8%) scale(0.97, 1.05); } }
+  @keyframes swallow { 25% { transform: scale(0.94, 1.15) translateY(-5%); } 55% { transform: translateY(6%) scale(1.15, 0.85); } 80% { transform: scale(0.98, 1.03); } }
+  @keyframes tremble { 20%, 60% { transform: translateX(-2%); } 40%, 80% { transform: translateX(2%); } }
   @keyframes yawn { 35%, 65% { transform: scale(0.94, 1.12) translateY(-4%); } }
   @keyframes wave { 25% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } 75% { transform: rotate(-10deg); } }
   @media (prefers-reduced-motion: reduce) {
     .m, .m * { animation: none !important; transition: none !important; }
+    .writing, .listening { rotate: none; }
   }
 </style>

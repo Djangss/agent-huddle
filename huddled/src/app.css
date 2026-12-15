@@ -56,7 +56,6 @@ header { position: relative;
 .need-count { color: var(--lime); font-size: 12px; font-weight: 600; }
 header button.need-count { color: var(--lime); font-size: 12px; font-weight: 600; padding: 0; cursor: pointer; }
 header button.need-count.pill { padding: 1px 8px; background: color-mix(in srgb, var(--lime) 18%, transparent); border-radius: 999px; cursor: pointer; }
-.zone-label { color: var(--muted); font-size: 11px; padding: 4px 2px 0; text-transform: uppercase; letter-spacing: 0.05em; }
 .spacer { flex: 1; }
 header button {
   background: none; border: 0; color: var(--muted); cursor: pointer;
@@ -91,7 +90,6 @@ header button.on { color: var(--lime); }
 .list.split { flex: none; width: 84px; } /* fits the 64 px card mascots */
 .list.split :is(.card, .row) { justify-content: center; padding: 6px 0; }
 .list.split :is(.card, .row) > :not(.m) { display: none; }
-.list.split .zone-label { display: none; }
 .list.split .section { font-size: 0; justify-content: center; gap: 0; padding-inline: 0; }
 .list.split .section > :not(svg:first-child) { display: none; }
 .main > .detail { flex: 1; min-width: 0; border-left: 1px solid #2e2e2e; padding-top: 4px; }

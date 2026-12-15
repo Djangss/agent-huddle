@@ -57,7 +57,7 @@
   let held = $state<string | null>(null);
   const cur = $derived(sessions.find((x) => x.id === (triage ? (held ?? triage[0]) : sel)));
   let flash = $state<Record<string, string>>({});
-  // A sent reply: the mascot thanks you (any flash but "Denied" is a pet) and the card says what happened.
+  // A sent reply: the mascot gulps it down and the card says what happened.
   $effect(() => {
     const m = ui.sent;
     if (!m) return;
@@ -86,9 +86,8 @@
   const isNeed = (x: Session) => x.chips[0]?.family === "need";
   const shownSessions = $derived(needsOnly ? view.filter(isNeed) : view);
   const terminals = $derived(shownSessions.filter((x) => !x.voice));
-  // One section per project once there are two or more; a folded one still shows what needs you.
+  // One section per project, even a single one; a folded one still shows what needs you.
   const groups = $derived(byProject(terminals, isNeed));
-  const multi = $derived(groups.length > 1);
   // Work left behind per repo: asked when a project appears and when one of its agents starts or ends a turn (the daemon caches 30 s).
   let loose = $state<Record<string, LooseView>>({});
   let looseOpen = $state<string | null>(null);
@@ -98,7 +97,7 @@
     for (const [repo] of JSON.parse(turns) as [string, number][]) readLoose(repo).catch(() => {}); // only a hint: no toast when git fails
   });
   let folded = $state<string[]>((() => { try { return JSON.parse(localStorage.getItem("folded") ?? "[]"); } catch { return []; } })());
-  const shut = (key: string) => multi && folded.includes(key);
+  const shut = (key: string) => folded.includes(key);
   function fold(key: string) {
     folded = folded.includes(key) ? folded.filter((k) => k !== key) : [...folded, key];
     try { localStorage.setItem("folded", JSON.stringify(folded)); } catch {}
@@ -374,22 +373,19 @@
       {#each groups as g (g.key)}
         {@const left = loose[g.key]}
         {@const ends = left?.list ?? []}
-        {#if multi || ends.length || left?.hidden}
           <div class="section-row">
-            <button class="section" class:need={g.need.length > 0} title={g.key} onclick={() => multi && fold(g.key)}>
+            <button class="section" class:need={g.need.length > 0} title={g.key} onclick={() => fold(g.key)}>
               <Icon name="folder-open" size={14} /> {g.name} <span class="count">{g.need.length + g.rest.length}</span>
-              <span class="spacer"></span>{#if multi}<Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />{/if}
+              <span class="spacer"></span><Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />
             </button>
             {#if ends.length || left?.hidden}<button class="sec-act ends" aria-label="Loose ends" title="Work left behind: uncommitted, not pushed or without a PR" aria-expanded={looseOpen === g.key} onclick={() => ((looseOpen = looseOpen === g.key ? null : g.key), looseOpen && readLoose(g.key, true).catch(fail))}><Icon name="link-slash" size={14} /> {ends.length ? `${ends.length} loose end${ends.length === 1 ? "" : "s"}` : ""}</button>{/if}
             <button class="sec-act" title="New session in {g.name}" aria-label="New session in {g.name}" onclick={() => invoke("new_session", { dir: g.key, model: "", prompt: "" }).catch(fail)}><Icon name="plus" size={14} /></button>
             {#if !web || ui.term.on}<button class="sec-act" title="Terminal here" aria-label="Terminal here" onclick={() => termHere((g.need[0] ?? g.rest[0]).id)}><Icon name="command-line" size={14} /></button>{/if}
           </div>
-        {/if}
         {#if left && (ends.length || left.hidden) && looseOpen === g.key && !(split && (!desk || slimList))}<Loose view={left} hide={(item) => invoke("hide_loose", { repo: g.key, item }).then(() => readLoose(g.key)).catch(fail)} />{/if}
         {#each g.need as s (s.id)}
           <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
         {/each}
-        {#if !multi && g.need.length && g.rest.length && !needsOnly}<div class="zone-label">Others</div>{/if}
         {#if !shut(g.key)}
           {#each g.rest as s (s.id)}
             <Row {s} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
