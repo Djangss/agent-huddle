@@ -312,6 +312,7 @@
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
+    {#if desk && split && !focus}<button class="slim-list" class:rail={slimList} title="{slimList ? "Expand" : "Compact"} the agents list (l)" aria-label="{slimList ? "Expand" : "Compact"} the agents list" aria-expanded={!slimList} onclick={() => (slimList = keep("slimList", !slimList))}><Icon name={slimList ? "chevron-double-right" : "chevron-double-left"} size={14} /></button>{/if}
     <!-- beside the sidebar, which shows the name, the header names the view -->
     <span class="title" data-tauri-drag-region>{focus && cur ? `${nick(cur.id)} · ${cur.dir}` : desk ? (picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : telling ? "Tell all agents" : triage ? "Needs you" : "Agents") : "Agent Huddle"}</span>
     {#if needN}<button class="need-count" class:pill={needN > 1} title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}>{needN} need{needN === 1 ? "s" : ""} you</button>{/if}
@@ -398,7 +399,6 @@
           {/each}
         {/if}
       {/if}
-      {#if desk && split}<button class="slim-list" title="{slimList ? "Expand" : "Compact"} the agents list (l)" aria-expanded={!slimList} onclick={() => (slimList = keep("slimList", !slimList))}><Icon name={slimList ? "chevron-double-right" : "chevron-double-left"} size={16} />{#if !slimList} Compact{/if}</button>{/if}
     </div>
     {#if split && cur}{#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}{:else if desk}<div class="pick">Pick an agent on the left, or use ↑ ↓ and Enter</div>{/if}
     </div>
@@ -435,10 +435,10 @@
   .side .need { color: var(--lime); }
   .side .count { margin-left: auto; color: var(--muted); font-size: 12px; }
   .side .spacer { flex: 1; }
-  /* stays at the bottom of the column while the list scrolls under it */
-  .slim-list { position: sticky; bottom: 0; margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--bg); border: 0; color: var(--muted); font: inherit; cursor: pointer; }
-  .slim-list:hover { color: var(--text); }
-  .list.split .slim-list { justify-content: center; }
+  /* In the header, over the top right corner of the list (its 8 px padding + its width); over the rail it follows the back arrow. */
+  .desk header { position: relative; }
+  .desk header .slim-list { min-width: 28px; min-height: 28px; padding: 0; justify-content: center; }
+  .desk header .slim-list:not(.rail) { position: absolute; left: calc(8px + var(--list) - 28px); }
   .side.slim { width: 64px; }
   .side.slim .lbl { display: none; }
   .side.slim .brand { justify-content: center; }

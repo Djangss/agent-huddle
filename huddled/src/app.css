@@ -142,8 +142,8 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 .web input[type="checkbox"] { width: 20px; height: 20px; }
 .web header .family { display: none; }
 /* The web page on a computer (App sets .desk at >= 900 px): sidebar | list | detail. */
-.web .panel.desk { flex-direction: row; }
-.desk .main > .list { flex: none; width: clamp(320px, 30vw, 440px); } /* no room: it sat on top of the title */
+.web .panel.desk { flex-direction: row; --list: clamp(320px, 30vw, 440px); }
+.desk .main > .list { flex: none; width: var(--list); } /* no room: it sat on top of the title */
 .desk .main > .list.split { width: 84px; }
 .desk .list.split .section > .icon:first-child { display: inline-flex; } /* the folder marks where a project starts */
 .main.focus > .list { display: none; } /* hidden, not removed: it keeps its scroll */
