@@ -13,8 +13,8 @@ export type DetailView = {
 export function detailView(s: Session): DetailView {
   const voice = !!s.voice;
   const said = s.exchanges.at(-1)?.reply ?? null;
-  // Reply: at its prompt, after an error, or working (the daemon queues it); ended never gets it.
-  const reply = !s.voice && !!s.tmux_pane && !s.pending && (!!s.question || s.state === "working" || s.state === "idle" || s.state === "done" || s.state === "error");
+  // Reply: always there in tmux; the daemon queues it while the agent works or a dialog is open. Ended never gets it.
+  const reply = !s.voice && !!s.tmux_pane && s.state !== "ended";
   if (s.state === "waiting") return { bubble: "request", context: said ?? s.subtitle, text: "", reply, voice };
   if (s.state === "working" || !said) return { bubble: "step", context: null, text: s.subtitle, reply, voice };
   return { bubble: "reply", context: s.subtitle, text: said, reply, voice };

@@ -113,8 +113,6 @@
       {/if}
     </div>
     {#if s.todo.length && !parts}{@render todo()}{/if}
-    {#if v.reply}<Reply {s} fail={(e) => fail?.(e)} focus={ui.reply === s.id} hint={s.state === "working" ? "Working: sent when this turn ends" : "Reply…"} />{/if}
-    <Queued {s} {fail} />
     {#if v.voice}
       <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
         <Mic {s} fail={(e) => fail?.(e)} />
@@ -192,11 +190,17 @@
       {/if}
     </details>
   </div>
-  <Footer {s} {fail} refs={false} />
+  <!-- Pinned: never scrolls away. One row with the model when there is room, else the field sits above it. -->
+  <div class="waiting"><Queued {s} {fail} /></div>
+  <div class="bottom">
+    <!-- keyed: a draft must not follow you to another agent -->
+    {#if v.reply}{#key s.id}<Reply {s} fail={(e) => fail?.(e)} focus={ui.reply === s.id} hint={s.pending ? "Request open above: sent when this turn ends" : s.state === "working" ? "Working: sent when this turn ends" : "Reply…"} />{/key}{/if}
+    <div class="info"><Footer {s} {fail} refs={false} /></div>
+  </div>
 </div>
 
 {#snippet todo()}
-  {#key s.todo.join("\n")}<Todo {s} can={v.reply} fail={(e) => fail?.(e)} />{/key}
+  {#key s.todo.join("\n")}<Todo {s} can={v.reply && !s.pending} fail={(e) => fail?.(e)} />{/key}
 {/snippet}
 
 {#snippet inline([before, after]: [string, string])}
@@ -219,6 +223,11 @@
   .jump:hover { color: var(--text); background: #333; }
   .refs { max-width: 100%; display: flex; justify-content: center; } /* the issue and PR it works on, under its name */
   .name { max-width: 100%; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .waiting { flex: none; max-height: 20vh; overflow-y: auto; scrollbar-width: thin; }
+  .bottom { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding-top: 6px; }
+  .bottom :global(.reply) { flex: 1 1 340px; min-width: 0; margin-top: 0; }
+  .info { flex: 0 0 auto; margin-left: auto; }
+  .info :global(.footer) { margin-top: 0; }
   .mid { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 8px; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
   .mid > * { flex: none; }
   .flash { color: var(--lime); text-align: center; }
