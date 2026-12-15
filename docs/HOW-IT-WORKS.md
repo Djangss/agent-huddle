@@ -74,3 +74,15 @@ Wayland clients cannot force their own stacking. Add a window rule: System Setti
 ## Tell all agents
 
 ⋯ → **Tell all agents** has two fields. **Send to all** types one message into every session that is at its prompt (in tmux, `Session::takes_broadcast`, the same rule as Reply). Busy sessions are skipped and counted, not queued: after a permission timeout or a "terminal" answer the card says Working while the terminal still shows the dialog, and the Enter we type would confirm it. Same path as Reply (`send-keys -l`, one line, no control characters) and the same Game mode guard. **Standing instruction** saves `instruction.md` (see `UserPromptSubmit` above); Clear deletes it. It is how a working agent gets told: at its next prompt.
+
+## Mascot movements
+
+`huddled/src/mood.ts` holds the rules and `Mascot.svelte` plays them. Everything comes from fields the session already carries; nothing here needs a hook of its own.
+
+- **Activity** (while working): `running`, else the last open entry of `steps`, gives read, search, edit, run, web, delegate or think. Each one has its own body loop and eye path, and stays at least 1.5 s because many tools end within milliseconds. A command running for more than 30 s bounces at half speed.
+- **Results** (once each): a new failure flinches, a push or `gh pr create` launches, passing tests puff, any other finished tool exhales (at most every 2 s). A loop or three failures tremble every 4 s.
+- **Input**: typing in Reply leans in, a sent message is gulped, dictation tilts the head, given files are swallowed.
+- **Surroundings**: the others glance for 1 s at an agent that fails or finishes. Context over 80 % makes one heavier and slower. Idle agents fall asleep after 5 min, 1 min from 23:00 to 07:00.
+- **Character**: tempo and movement size come from a hash of the session id (`names.ts`). Idle and done agents fidget every 20 to 60 s.
+
+An agent that needs you always wins: it stares at you and the others look at its card. Body loops are `translate`, `scale` and `rotate` on a wrapper outside the SVG, so the GPU composites them. Reactions are `transform` on the outer element, so both play together. Reduced motion, a hidden widget and game mode stop all of it; mascots under 24 px never move.

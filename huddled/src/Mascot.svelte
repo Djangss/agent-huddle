@@ -24,7 +24,7 @@
   // Minis (< 24px) render static: no idle motion, no gaze, no reactions, so subagent strips add no idle CPU.
   // The driver idles between pointer moves and switches itself off under reduced motion or without a fine pointer.
   const live = $derived(size >= 24);
-  const eyes = gaze({ travel: 3 });
+  const eyes = gaze({ travel: 7 });
   // Breathe and bob run on .w, outside the <svg>, as a GPU transform; Blobatar's seeded offsets keep the crowd out of step.
   const seed = $derived(idleSeeds(id));
   // Its own temperament; a nearly full context makes it heavier and slower.
