@@ -25,7 +25,8 @@ A throwaway session, one run unless noted:
 2. `/model` in a conversation that already has a turn opens a "Switch model?" dialog with "Yes" selected (two runs). Text sent meanwhile goes into the dialog.
 3. `/model` saves to `model`. `/effort` saves to `modelSettings.<model id>.effortLevel`, not to a top-level `effortLevel`.
 4. Effort is per model: switching from Opus to Sonnet also moved the effort from medium to Sonnet's saved low.
-5. Unexplained: in one run on Haiku the session exited at `/effort low`. Reproduce this before building the UI.
+5. In one run on Haiku the session exited at `/effort low`, after a message had been typed into the open dialog. A second run on Haiku (`/effort low`, `high`, `high`) did not reproduce it. Cause unknown.
+6. Each command prints its result under the typed line: `Set model to …`, `Set effort level to …`, or `Kept model as …` when the dialog is cancelled.
 
 ## Daemon
 One command, `set_model(id, model?, effort?)`, with exactly one of the two set:
