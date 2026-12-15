@@ -76,7 +76,7 @@
     <!-- Capture phase: the mascot stops its own click (petting), and clicking it also brings its own words back. -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <span class="hero" onclickcapture={() => (picked = null)}>
-      <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} shy size={96} />
+      {#key s.id}<Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} shy size={96} />{/key}
     </span>
     {#if !web}<button class="jump" title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={() => invoke("jump", { id: s.id }).catch((e) => fail?.(e))}><Icon name="arrow-top-right-on-square" /></button>{/if}
   </div>

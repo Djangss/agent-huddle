@@ -17,7 +17,11 @@
    *  follow: eyes track the pointer whatever the state (otherwise only while waiting on you).
    *  s: the session, for the emotions its chips call for. flash: the answer just given ("Allowed", "Denied"...).
    *  bye: the card is leaving. shy: the detail view just opened. title: name shown on hover (the wide/big/huge rail). */
-  let { id, state: st, need = "", size = 36, follow = false, s, flash = "", bye = false, shy = false, title }: { id: string; state: State; need?: string; size?: number; follow?: boolean; s?: Session; flash?: string; bye?: boolean; shy?: boolean; title?: string } = $props();
+  let { id: rawId, state: rawSt, need = "", size = 36, follow = false, s, flash = "", bye = false, shy = false, title }: { id: string; state: State; need?: string; size?: number; follow?: boolean; s?: Session; flash?: string; bye?: boolean; shy?: boolean; title?: string } = $props();
+
+  // Every event replaces all the sessions. Derived, so an effect reading these restarts its timers only on a real change.
+  const id = $derived(rawId);
+  const st = $derived(rawSt);
 
   const FACE = { working: thinking, waiting: surprised, done: happy, idle: sleepy, ended: idle, error: sad };
   const FACES = { mad, wink, smug, unsure, scared, love, shy: shyFace, sick };
@@ -41,7 +45,7 @@
     const next = want;
     const t = setTimeout(() => {
       if (act !== next) (act = next), (actAt = Date.now());
-    }, Math.max(0, 1500 - (Date.now() - actAt)));
+    }, untrack(() => act) === "think" ? 0 : Math.max(0, 1500 - (Date.now() - actAt))); // thinking gives way at once, or a short tool is missed
     return () => clearTimeout(t);
   });
   let long = $state(false);
@@ -68,10 +72,11 @@
   function scan(a: Act) {
     const l = LOOK[a];
     if (a !== "think" && !l) return void eyes.lookAt(null);
+    if (l && !l.ms) return void look(...l.at[0]);
     let i = 0, t: ReturnType<typeof setTimeout>;
     const go = () => {
       if (!quiet()) l ? look(...l.at[i++ % l.at.length]) : look(Math.random() * 6 - 3, Math.random() * 4 - 2);
-      if (!l || l.ms) t = setTimeout(go, l ? l.ms / tempo : 2000 + Math.random() * 2000);
+      t = setTimeout(go, l ? l.ms / tempo : 2000 + Math.random() * 2000);
     };
     go();
     return () => clearTimeout(t);
@@ -127,7 +132,7 @@
   $effect(() => {
     const now = { st, brief, flash, out: s };
     if (live && prev) {
-      if (st !== prev.st) anim = st === "done" ? "hop" : st === "error" ? "shake" : prev.st === "idle" && st === "working" ? "stretch" : "";
+      if (st !== prev.st && untrack(() => anim) !== "gulp") anim = st === "done" ? "hop" : st === "error" ? "shake" : prev.st === "idle" && st === "working" ? "stretch" : "";
       if (brief && brief !== prev.brief) blink(brief);
       // What just came out. A finished tool exhales at most every 2 s, and never over another reaction.
       const shot = s && !quiet() ? reaction(prev.out, s) : null;
@@ -139,6 +144,8 @@
       }
       if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash === "Sent" || flash === "Queued" ? quiet() || (anim = "gulp") : flash && pet();
     }
+    // A sent message can turn its card into a row: the new mascot finishes the gulp.
+    if (live && !prev && (flash === "Sent" || flash === "Queued") && !quiet()) anim = "gulp";
     if (st !== prev?.st) {
       // Long idle: sleepy deepens to Zzz after 5 min (1 at night), once; any state change wakes it.
       asleep = false;
@@ -207,7 +214,7 @@
   style:height="{size}px"
   style:--tempo={tempo}
   style:--amp={amp}
-  onanimationend={(e) => e.target === e.currentTarget && (anim = "")}
+  onanimationend={(e) => e.target === e.currentTarget && (anim = anim === "gulp" ? "stretch" : "")}
   onpointerenter={() => live && !blip && blink("wink", 700)}
   onclick={(e) => live && !e.currentTarget.closest(".list.split") && (e.stopPropagation(), pet())}
 >
