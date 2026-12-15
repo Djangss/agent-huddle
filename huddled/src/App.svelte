@@ -201,6 +201,11 @@
   }
   let toast = $state("");
   let down = $state(false); // web: the events socket to the PC is down
+  /** A shell in the session's folder: a web terminal tab in the browser, a terminal window on the desktop. */
+  function termHere(id: string) {
+    if (web) (ui.term.req = { cmd: "", go: false, id }), (ui.term.open = true);
+    else invoke("open_shell", { id, cmd: null, go: false }).catch(fail);
+  }
   function fail(e: unknown) {
     toast = String(e);
     setTimeout(() => (toast = ""), 3000);
@@ -339,10 +344,14 @@
     <div class="list" class:split={split && !desk}>
       {#each groups as g (g.key)}
         {#if multi}
-          <button class="section" class:need={g.need.length > 0} title={g.key} onclick={() => fold(g.key)}>
-            <Icon name="folder-open" size={14} /> {g.name} <span class="count">{g.need.length + g.rest.length}</span>
-            <span class="spacer"></span><Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />
-          </button>
+          <div class="section-row">
+            <button class="section" class:need={g.need.length > 0} title={g.key} onclick={() => fold(g.key)}>
+              <Icon name="folder-open" size={14} /> {g.name} <span class="count">{g.need.length + g.rest.length}</span>
+              <span class="spacer"></span><Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />
+            </button>
+            <button class="sec-act" title="New session in {g.name}" aria-label="New session in {g.name}" onclick={() => invoke("new_session", { dir: g.key, model: "", prompt: "" }).catch(fail)}><Icon name="plus" size={14} /></button>
+            {#if !web || ui.term.on}<button class="sec-act" title="Terminal here" aria-label="Terminal here" onclick={() => termHere((g.need[0] ?? g.rest[0]).id)}><Icon name="command-line" size={14} /></button>{/if}
+          </div>
         {/if}
         {#each g.need as s (s.id)}
           <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
