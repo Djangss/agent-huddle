@@ -56,7 +56,7 @@
   let held = $state<string | null>(null);
   const cur = $derived(sessions.find((x) => x.id === (triage ? (held ?? triage[0]) : sel)));
   let flash = $state<Record<string, string>>({});
-  // A sent reply: the mascot thanks you (any flash but "Denied" is a pet) and the card says what happened.
+  // A sent reply: the mascot gulps it down and the card says what happened.
   $effect(() => {
     const m = ui.sent;
     if (!m) return;

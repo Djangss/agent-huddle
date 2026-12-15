@@ -72,11 +72,13 @@
     go();
     return () => clearTimeout(t);
   }
+  const writing = $derived(ui.typing === id);
   // Waiting agents stare at you; ended ones park their eyes; the rest keep blobatar's idle glance.
   // While another session needs you (the oldest one, as the global shortcut picks), everyone else looks at its card.
   $effect(() => {
     if (!live) return;
     const card = ui.attn && ui.attn !== id && st !== "ended" ? document.querySelector(`[data-sid="${CSS.escape(ui.attn)}"]`) : null;
+    if (!card && writing && document.activeElement) return void eyes.lookAt(document.activeElement);
     if (!card && st === "working" && !follow) return scan(act);
     eyes.lookAt(card ?? (st === "ended" ? "rest" : follow || st === "waiting" ? "pointer" : null));
   });
@@ -123,7 +125,7 @@
       const shot = s && !quiet() ? reaction(prev.out, s) : null;
       if (shot === "exhale") st === "working" && !untrack(() => anim) && Date.now() - exhaleAt >= 2000 && ((anim = shot), (exhaleAt = Date.now()));
       else if (shot) anim = shot;
-      if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash && pet();
+      if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash === "Sent" || flash === "Queued" ? quiet() || (anim = "gulp") : flash && pet();
     }
     if (st !== prev?.st) {
       // Long idle: sleepy deepens to Zzz after 5 min, once; any state change wakes it.
@@ -138,6 +140,13 @@
     if (!live || st !== "working" || sticky !== "mad") return;
     const t = setInterval(() => !anim && !quiet() && (anim = "tremble"), 4000);
     return () => clearInterval(t);
+  });
+  // Files given to its session: swallowed.
+  let seenFed = ui.fed.seq;
+  $effect(() => {
+    if (ui.fed.seq === seenFed) return;
+    seenFed = ui.fed.seq;
+    if (live && ui.fed.id === id && !quiet()) anim = "swallow";
   });
   // Collective rest: nothing needs you any more, everyone yawns once. Mounting mid-session does not replay it.
   let seenRest = ui.rest;
@@ -157,6 +166,8 @@
   bind:this={root}
   class="m {anim} {live && st === "working" ? `act-${act}` : ""}"
   class:long
+  class:writing={live && writing}
+  class:listening={live && ui.rec === id}
   {title}
   class:dim={st === "ended"}
   class:bye
@@ -189,7 +200,9 @@
 </span>
 
 <style>
-  .m { position: relative; display: inline-block; flex: none; line-height: 0; transition: opacity 150ms ease-out; }
+  .m { position: relative; display: inline-block; flex: none; line-height: 0; transition: opacity 150ms ease-out, rotate 200ms ease-out; }
+  .writing { rotate: 6deg; }
+  .listening { rotate: -10deg; }
   /* Idle loops cost WebKit CPU: calm states keep only the blink (tick.ts). An mo-shake loop with no shake is pure waste. */
   .m.still :global(.mo-root) { animation: none; }
   /* in-SVG idle loops are driven by tick.ts at 15 fps, not by the browser at the display rate */
@@ -225,6 +238,8 @@
   .launch { animation: launch 700ms cubic-bezier(.3, .7, .4, 1); }
   .puff { animation: puff 800ms ease-in-out; }
   .exhale { animation: exhale 350ms ease-out; }
+  .gulp { animation: gulp 600ms ease-in-out; }
+  .swallow { animation: swallow 700ms ease-in-out; }
   .tremble { animation: tremble 400ms linear; }
   .yawn { animation: yawn 1100ms ease-in-out; }
   .bye { animation: wave 400ms ease-in-out; }
@@ -251,6 +266,8 @@
   @keyframes launch { 20% { transform: translateY(6%) scale(1.16, 0.8); } 50% { transform: translateY(-50%) scale(0.88, 1.16); } 80% { transform: translateY(0) scale(1.12, 0.88); } }
   @keyframes puff { 35%, 70% { transform: scale(1.12) translateY(-3%); } }
   @keyframes exhale { 40% { transform: translateY(4%) scale(1.03, 0.95); } }
+  @keyframes gulp { 25% { transform: scale(1.12, 0.9); } 50% { transform: translateY(6%) scale(0.92, 1.08); } 75% { transform: translateY(-8%) scale(0.97, 1.05); } }
+  @keyframes swallow { 25% { transform: scale(0.94, 1.15) translateY(-5%); } 55% { transform: translateY(6%) scale(1.15, 0.85); } 80% { transform: scale(0.98, 1.03); } }
   @keyframes tremble { 20%, 60% { transform: translateX(-2%); } 40%, 80% { transform: translateX(2%); } }
   @keyframes yawn { 35%, 65% { transform: scale(0.94, 1.12) translateY(-4%); } }
   @keyframes wave { 25% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } 75% { transform: rotate(-10deg); } }
