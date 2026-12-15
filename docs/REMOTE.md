@@ -47,6 +47,18 @@ In the detail view, tap the model name at the bottom to change the session's **m
 
 Browser requests whose `Origin` does not match `X-Forwarded-Host` (or `Host`) get 403, a guard against cross-site requests. The proxy must keep `Host` or set `X-Forwarded-Host`; Caddy does both by default. Otherwise the app's own calls fail with 403.
 
+## On a computer
+
+From 900 px wide the page shows a sidebar, the list and the open agent side by side. To give the agent more room:
+
+| Key | Button | What it does |
+|---|---|---|
+| `b` | **Compact**, at the bottom of the sidebar | The sidebar shrinks to icons and counts. |
+| `l` | Double chevron, top right of the list | While an agent is open, the list shrinks to its mascots. |
+| `z` | Arrows in the header | Focus: only the open agent. `Esc` leaves focus, a second `Esc` closes the agent. |
+
+The browser remembers the first two; focus always starts off.
+
 ## Terminal (`terminal = true`)
 
 The web page gets a terminal (xterm.js): a bottom panel with tabs on a computer, full screen with a key bar (Ctrl, Esc, Tab, arrows, ^C) on a phone, from **Terminal** in the sidebar or the menu. The Run and Play buttons of one-line code blocks open a new tab with the command typed, or run. `sudo` and anything interactive work.
