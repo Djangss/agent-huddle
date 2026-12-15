@@ -319,7 +319,6 @@
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
     {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x.id)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
     {#if desk && split}
-      {#if !focus}<button title="{slimList ? "Expand" : "Compact"} the agents list (l)" aria-expanded={!slimList} onclick={() => (slimList = keep("slimList", !slimList))}><Icon name={slimList ? "chevron-double-right" : "chevron-double-left"} /></button>{/if}
       <button title={focus ? "Leave focus (z or Esc)" : "Focus on this agent (z)"} aria-pressed={focus} class:on={focus} onclick={() => (zoom = !zoom)}><Icon name={focus ? "arrows-pointing-in" : "arrows-pointing-out"} /></button>
     {/if}
     {#if !desk}<Menu
@@ -399,6 +398,7 @@
           {/each}
         {/if}
       {/if}
+      {#if desk && split}<button class="slim-list" title="{slimList ? "Expand" : "Compact"} the agents list (l)" aria-expanded={!slimList} onclick={() => (slimList = keep("slimList", !slimList))}><Icon name={slimList ? "chevron-double-right" : "chevron-double-left"} size={16} />{#if !slimList} Compact{/if}</button>{/if}
     </div>
     {#if split && cur}{#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}{:else if desk}<div class="pick">Pick an agent on the left, or use ↑ ↓ and Enter</div>{/if}
     </div>
@@ -435,6 +435,10 @@
   .side .need { color: var(--lime); }
   .side .count { margin-left: auto; color: var(--muted); font-size: 12px; }
   .side .spacer { flex: 1; }
+  /* stays at the bottom of the column while the list scrolls under it */
+  .slim-list { position: sticky; bottom: 0; margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--bg); border: 0; color: var(--muted); font: inherit; cursor: pointer; }
+  .slim-list:hover { color: var(--text); }
+  .list.split .slim-list { justify-content: center; }
   .side.slim { width: 64px; }
   .side.slim .lbl { display: none; }
   .side.slim .brand { justify-content: center; }

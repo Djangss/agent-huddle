@@ -52,7 +52,7 @@ From 900 px wide the page shows a sidebar, the list and the open agent side by s
 | Key | Button | What it does |
 |---|---|---|
 | `b` | **Compact**, at the bottom of the sidebar | The sidebar shrinks to icons and counts. |
-| `l` | Double chevron in the header | While an agent is open, the list shrinks to its mascots. |
+| `l` | **Compact**, at the bottom of the list | While an agent is open, the list shrinks to its mascots. |
 | `z` | Arrows in the header | Focus: only the open agent. `Esc` leaves focus, a second `Esc` closes the agent. |
 
 The browser remembers the first two; focus always starts off.
