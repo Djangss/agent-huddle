@@ -60,3 +60,9 @@ export function reaction(prev: Out | undefined, next: Out): Shot | null {
   const last = (o: Out) => Math.max(0, ...(o.steps ?? []).map((x) => (x.ok ? (x.end ?? 0) : 0)));
   return last(next) > last(prev) ? "exhale" : null;
 }
+
+/** How long an idle agent stays up before it falls asleep (ms): 5 min, 1 min from 23:00 to 07:00. */
+export const sleepAfter = (hour: number) => (hour >= 23 || hour < 7 ? 60_000 : 300_000);
+
+/** Wait before the next idle fidget (ms), `r` from 0 to 1. */
+export const fidgetDelay = (r: number) => 20_000 + r * 40_000;

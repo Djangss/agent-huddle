@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { State } from "./types.ts";
-import { activity, cue, mood, motion, oldestNeed, reaction, settled, slow } from "./mood.ts";
+import { activity, cue, fidgetDelay, mood, motion, oldestNeed, reaction, settled, sleepAfter, slow } from "./mood.ts";
 
 const s = (labels: string[], ctx_pct: number | null = null) => ({ chips: labels.map((label) => ({ icon: "", label, tone: "", family: "status" as const, url: null })), ctx_pct });
 
@@ -85,4 +85,13 @@ test("one reaction per new result", () => {
   assert.equal(reaction(out({ steps: [step("Read", null)] }), out({ steps: [step("Read", true, 5)] })), "exhale");
   assert.equal(reaction(out({ steps: [step("Read", null)] }), out({ steps: [step("Read", false, 5)] })), null);
   assert.equal(reaction({}, {}), null);
+});
+
+test("drowsy sooner at night", () => {
+  for (const h of [23, 0, 6]) assert.equal(sleepAfter(h), 60_000);
+  for (const h of [7, 12, 22]) assert.equal(sleepAfter(h), 300_000);
+});
+
+test("a fidget every 20 to 60 s", () => {
+  assert.deepEqual([fidgetDelay(0), fidgetDelay(1)], [20_000, 60_000]);
 });

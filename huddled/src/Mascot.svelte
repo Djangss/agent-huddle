@@ -6,7 +6,7 @@
   import "blobatar/gaze.css";
   import { idleSeeds } from "blobatar/idle";
   import { solid } from "./icons";
-  import { activity, cue, mood, motion, reaction, slow, type Act } from "./mood";
+  import { activity, cue, fidgetDelay, mood, motion, reaction, sleepAfter, slow, type Act } from "./mood";
   import { character } from "./names";
   import "./tick";
   import { untrack } from "svelte";
@@ -27,7 +27,11 @@
   const eyes = gaze({ travel: 3 });
   // Breathe and bob run on .w, outside the <svg>, as a GPU transform; Blobatar's seeded offsets keep the crowd out of step.
   const seed = $derived(idleSeeds(id));
-  const { tempo, amp } = $derived(character(id));
+  // Its own temperament; a nearly full context makes it heavier and slower.
+  const own = $derived(character(id));
+  const heavy = $derived((s?.ctx_pct ?? 0) > 80);
+  const tempo = $derived(heavy ? own.tempo / 1.4 : own.tempo);
+  const amp = $derived(heavy ? own.amp * 0.7 : own.amp);
   // What the agent does sets its movement. Tools often last milliseconds: each activity stays at least 1.5 s.
   let act = $state<Act>("think");
   let actAt = 0;
@@ -73,12 +77,16 @@
     return () => clearTimeout(t);
   }
   const writing = $derived(ui.typing === id);
+  let aside = $state(0); // idle fidget: a look to the left (-1) or the right (1)
   // Waiting agents stare at you; ended ones park their eyes; the rest keep blobatar's idle glance.
   // While another session needs you (the oldest one, as the global shortcut picks), everyone else looks at its card.
   $effect(() => {
     if (!live) return;
     const card = ui.attn && ui.attn !== id && st !== "ended" ? document.querySelector(`[data-sid="${CSS.escape(ui.attn)}"]`) : null;
     if (!card && writing && document.activeElement) return void eyes.lookAt(document.activeElement);
+    const other = ui.glance && ui.glance !== id && st !== "waiting" && st !== "ended" ? document.querySelector(`[data-drop="${CSS.escape(ui.glance)}"]`) : null;
+    if (!card && other) return void eyes.lookAt(other);
+    if (!card && aside) return look(aside * 4, 0);
     if (!card && st === "working" && !follow) return scan(act);
     eyes.lookAt(card ?? (st === "ended" ? "rest" : follow || st === "waiting" ? "pointer" : null));
   });
@@ -125,13 +133,17 @@
       const shot = s && !quiet() ? reaction(prev.out, s) : null;
       if (shot === "exhale") st === "working" && !untrack(() => anim) && Date.now() - exhaleAt >= 2000 && ((anim = shot), (exhaleAt = Date.now()));
       else if (shot) anim = shot;
+      if (s && !quiet() && (shot === "flinch" || (st === "done" && prev.st !== "done"))) {
+        ui.glance = id;
+        setTimeout(() => ui.glance === id && (ui.glance = null), 1000);
+      }
       if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash === "Sent" || flash === "Queued" ? quiet() || (anim = "gulp") : flash && pet();
     }
     if (st !== prev?.st) {
-      // Long idle: sleepy deepens to Zzz after 5 min, once; any state change wakes it.
+      // Long idle: sleepy deepens to Zzz after 5 min (1 at night), once; any state change wakes it.
       asleep = false;
       clearTimeout(sleepT);
-      if (live && st === "idle") sleepT = setTimeout(() => (asleep = true), 300_000);
+      if (live && st === "idle") sleepT = setTimeout(() => (asleep = true), sleepAfter(new Date().getHours()));
     }
     prev = now;
   });
@@ -147,6 +159,21 @@
     if (ui.fed.seq === seenFed) return;
     seenFed = ui.fed.seq;
     if (live && ui.fed.id === id && !quiet()) anim = "swallow";
+  });
+  // Idle or done: still, with one small random fidget now and then, until it falls asleep.
+  $effect(() => {
+    if (!live || asleep || (st !== "idle" && st !== "done")) return;
+    let t: ReturnType<typeof setTimeout>;
+    const next = () => (t = setTimeout(fidget, fidgetDelay(Math.random())));
+    const fidget = () => {
+      const r = Math.random();
+      if (quiet() || anim) return void next();
+      if (r < 0.6) return (anim = r < 0.3 ? "stretch" : "wiggle"), void next();
+      aside = r < 0.8 ? -1 : 1;
+      t = setTimeout(() => ((aside = 0), next()), 1000);
+    };
+    next();
+    return () => (clearTimeout(t), (aside = 0));
   });
   // Collective rest: nothing needs you any more, everyone yawns once. Mounting mid-session does not replay it.
   let seenRest = ui.rest;
@@ -238,6 +265,7 @@
   .launch { animation: launch 700ms cubic-bezier(.3, .7, .4, 1); }
   .puff { animation: puff 800ms ease-in-out; }
   .exhale { animation: exhale 350ms ease-out; }
+  .wiggle { animation: wiggle 500ms ease-in-out; }
   .gulp { animation: gulp 600ms ease-in-out; }
   .swallow { animation: swallow 700ms ease-in-out; }
   .tremble { animation: tremble 400ms linear; }
@@ -266,6 +294,7 @@
   @keyframes launch { 20% { transform: translateY(6%) scale(1.16, 0.8); } 50% { transform: translateY(-50%) scale(0.88, 1.16); } 80% { transform: translateY(0) scale(1.12, 0.88); } }
   @keyframes puff { 35%, 70% { transform: scale(1.12) translateY(-3%); } }
   @keyframes exhale { 40% { transform: translateY(4%) scale(1.03, 0.95); } }
+  @keyframes wiggle { 20%, 60% { transform: rotate(-5deg); } 40%, 80% { transform: rotate(5deg); } }
   @keyframes gulp { 25% { transform: scale(1.12, 0.9); } 50% { transform: translateY(6%) scale(0.92, 1.08); } 75% { transform: translateY(-8%) scale(0.97, 1.05); } }
   @keyframes swallow { 25% { transform: scale(0.94, 1.15) translateY(-5%); } 55% { transform: translateY(6%) scale(1.15, 0.85); } 80% { transform: scale(0.98, 1.03); } }
   @keyframes tremble { 20%, 60% { transform: translateX(-2%); } 40%, 80% { transform: translateX(2%); } }
