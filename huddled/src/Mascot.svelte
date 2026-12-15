@@ -148,7 +148,7 @@
     prev = now;
   });
   // Stuck in a loop or failing again and again: a tense tremble every 4 s while it lasts.
-  (() => {
+  $effect(() => {
     if (!live || st !== "working" || sticky !== "mad") return;
     const t = setInterval(() => !anim && !quiet() && (anim = "tremble"), 4000);
     return () => clearInterval(t);
@@ -302,5 +302,6 @@
   @keyframes wave { 25% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } 75% { transform: rotate(-10deg); } }
   @media (prefers-reduced-motion: reduce) {
     .m, .m * { animation: none !important; transition: none !important; }
+    .writing, .listening { rotate: none; }
   }
 </style>
