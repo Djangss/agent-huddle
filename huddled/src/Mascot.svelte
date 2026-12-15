@@ -6,7 +6,8 @@
   import "blobatar/gaze.css";
   import { idleSeeds } from "blobatar/idle";
   import { solid } from "./icons";
-  import { cue, mood, motion } from "./mood";
+  import { activity, cue, mood, motion, slow, type Act } from "./mood";
+  import { character } from "./names";
   import "./tick";
   import { quiet } from "./pop";
   import { ui } from "./ui.svelte";
@@ -25,10 +26,57 @@
   const eyes = gaze({ travel: 3 });
   // Breathe and bob run on .w, outside the <svg>, as a GPU transform; Blobatar's seeded offsets keep the crowd out of step.
   const seed = $derived(idleSeeds(id));
+  const { tempo, amp } = $derived(character(id));
+  // What the agent does sets its movement. Tools often last milliseconds: each activity stays at least 1.5 s.
+  let act = $state<Act>("think");
+  let actAt = 0;
+  const want = $derived(st === "working" && s ? activity(s) : "think");
+  $effect(() => {
+    if (!live) return;
+    const next = want;
+    const t = setTimeout(() => {
+      if (act !== next) (act = next), (actAt = Date.now());
+    }, Math.max(0, 1500 - (Date.now() - actAt)));
+    return () => clearTimeout(t);
+  });
+  let long = $state(false);
+  const since = $derived(s?.running?.[0] === "Bash" ? s.running[1] : 0);
+  $effect(() => {
+    long = false;
+    if (!live || !since) return;
+    const t = setTimeout(() => (long = slow({ running: ["Bash", since] }, Date.now() / 1000)), Math.max(0, (since + 31) * 1000 - Date.now()));
+    return () => clearTimeout(t);
+  });
+  // Where the eyes go per activity, in mascot sizes from its centre, and how long each stop lasts (ms). run: own glance.
+  const LOOK: Partial<Record<Act, { ms: number; at: [number, number][] }>> = {
+    read: { ms: 700, at: [[-2, 0.8], [0, 0.8], [2, 0.8]] },
+    search: { ms: 900, at: [[-3, 0], [3, 0]] },
+    edit: { ms: 0, at: [[0, 3]] },
+    web: { ms: 0, at: [[0, -3]] },
+    delegate: { ms: 0, at: [[0, 3]] },
+  };
+  const look = (x: number, y: number) => {
+    const r = root.getBoundingClientRect();
+    eyes.lookAt({ x: r.left + r.width * (0.5 + x), y: r.top + r.height * (0.5 + y) });
+  };
+  /** Eyes follow the activity until the returned cleanup runs. */
+  function scan(a: Act) {
+    const l = LOOK[a];
+    if (a !== "think" && !l) return void eyes.lookAt(null);
+    let i = 0, t: ReturnType<typeof setTimeout>;
+    const go = () => {
+      if (!quiet()) l ? look(...l.at[i++ % l.at.length]) : look(Math.random() * 6 - 3, Math.random() * 4 - 2);
+      if (!l || l.ms) t = setTimeout(go, l ? l.ms / tempo : 2000 + Math.random() * 2000);
+    };
+    go();
+    return () => clearTimeout(t);
+  }
   // Waiting agents stare at you; ended ones park their eyes; the rest keep blobatar's idle glance.
   // While another session needs you (the oldest one, as the global shortcut picks), everyone else looks at its card.
   $effect(() => {
+    if (!live) return;
     const card = ui.attn && ui.attn !== id && st !== "ended" ? document.querySelector(`[data-sid="${CSS.escape(ui.attn)}"]`) : null;
+    if (!card && st === "working" && !follow) return scan(act);
     eyes.lookAt(card ?? (st === "ended" ? "rest" : follow || st === "waiting" ? "pointer" : null));
   });
 
@@ -98,7 +146,8 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <span
   bind:this={root}
-  class="m {anim}"
+  class="m {anim} {live && st === "working" ? `act-${act}` : ""}"
+  class:long
   {title}
   class:dim={st === "ended"}
   class:bye
@@ -109,12 +158,14 @@
   class:asleep
   style:width="{size}px"
   style:height="{size}px"
+  style:--tempo={tempo}
+  style:--amp={amp}
   onanimationend={(e) => e.target === e.currentTarget && (anim = "")}
   onpointerenter={() => live && !blip && blink("wink", 700)}
   onclick={(e) => live && !e.currentTarget.closest(".list.split") && (e.stopPropagation(), pet())}
 >
   {#if live}
-    <span class="w" style:animation-delay="-{seed.phase}ms, -{seed.bob}ms, -{seed.phase + seed.bob}ms"><Blobatar {@attach eyes} name={id} {size} animate="always" expression={face} background={false} /></span>
+    <span class="w" style:animation-delay={act === "search" ? "0s" : `-${seed.phase}ms, -${seed.bob}ms, -${seed.phase + seed.bob}ms`}><Blobatar {@attach eyes} name={id} {size} animate="always" expression={face} background={false} /></span>
   {:else}
     <Blobatar name={id} {size} expression={face} background={false} />
   {/if}
@@ -140,6 +191,15 @@
   /* bottom-centre origin: it squashes onto its base and sways from it, like a little body, not a pulsing icon */
   .w { display: block; width: 100%; height: 100%; transform-origin: 50% 90%; }
   .m.loop:not(.calm) > .w, .m.loop:hover > .w { animation: breathe 1.6s ease-in-out infinite alternate, bob 2.2s ease-in-out infinite alternate, sway 3.1s ease-in-out infinite alternate; will-change: transform, scale, translate, rotate; }
+  /* One loop per activity, on the same composited .w: longer selector than the default loop above, so it wins. */
+  .m.loop.act-read:not(.calm) > .w { animation: read calc(2.4s / var(--tempo)) ease-in-out infinite alternate; }
+  .m.loop.act-search:not(.calm) > .w { animation: search calc(1.8s / var(--tempo)) ease-in-out infinite; }
+  .m.loop.act-edit:not(.calm) > .w { animation: edit calc(1.2s / var(--tempo)) ease-out infinite; }
+  .m.loop.act-run:not(.calm) > .w { animation: run calc(0.7s / var(--tempo)) ease-in-out infinite; }
+  .m.loop.act-run.long:not(.calm) > .w { animation-duration: calc(1.4s / var(--tempo)); }
+  .m.loop.act-web:not(.calm) > .w { animation: web calc(3s / var(--tempo)) ease-in-out infinite alternate; }
+  .m.loop.act-delegate:not(.calm) > .w { animation: delegate calc(2s / var(--tempo)) ease-in-out infinite alternate; }
+  .m.loop.act-think:not(.calm) > .w { animation: think calc(3.6s / var(--tempo)) ease-in-out infinite alternate; }
   .dim { opacity: 0.45; }
   .asleep { opacity: 0.7; }
   .pet { cursor: pointer; }
@@ -159,6 +219,14 @@
   @keyframes breathe { from { scale: 1.06 0.93; } to { scale: 0.96 1.06; } }
   @keyframes bob { to { translate: 0 -9%; } }
   @keyframes sway { from { rotate: -5deg; } to { rotate: 5deg; } }
+  @keyframes read { from { rotate: calc(5deg * var(--amp)); translate: 0 3%; scale: 1.02 0.98; } to { rotate: calc(5deg * var(--amp)); translate: 0 1%; scale: 0.99 1.02; } }
+  /* Starts on the left, like the eyes in LOOK.search. */
+  @keyframes search { 0%, 40% { rotate: calc(-6deg * var(--amp)); translate: -4% 0; } 50%, 90% { rotate: calc(6deg * var(--amp)); translate: 4% 0; } 100% { rotate: calc(-6deg * var(--amp)); translate: -4% 0; } }
+  @keyframes edit { 0%, 16%, 32%, 48%, 100% { translate: 0 0; scale: 1; } 8%, 24%, 40% { translate: 0 calc(5% * var(--amp)); scale: 1.03 0.95; } }
+  @keyframes run { 0%, 100% { translate: 0 0; scale: 1.05 0.94; } 50% { translate: 0 calc(-7% * var(--amp)); scale: 0.97 1.04; } }
+  @keyframes web { from { translate: 0 calc(-8% - 2% * var(--amp)); rotate: -2deg; } to { translate: 0 calc(-8% + 2% * var(--amp)); rotate: 2deg; } }
+  @keyframes delegate { from { rotate: calc(3deg * var(--amp)); scale: 1.03 0.97; } to { rotate: calc(3deg * var(--amp)); scale: 0.98 1.03; } }
+  @keyframes think { from { rotate: calc(-4deg * var(--amp)); scale: 1.02 0.98; } to { rotate: calc(4deg * var(--amp)); scale: 0.98 1.02; } }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
   @keyframes hop { 15% { transform: scale(1.12, 0.88); } 45% { transform: translateY(-45%) scale(0.92, 1.1); } 75% { transform: translateY(0) scale(1.15, 0.85); } 90% { transform: scale(0.97, 1.03); } }
   @keyframes shake { 20%, 60% { transform: translateX(-15%) rotate(-8deg); } 40%, 80% { transform: translateX(15%) rotate(8deg); } }

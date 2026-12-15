@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { State } from "./types.ts";
-import { cue, mood, motion, oldestNeed, settled } from "./mood.ts";
+import { activity, cue, mood, motion, oldestNeed, settled, slow } from "./mood.ts";
 
 const s = (labels: string[], ctx_pct: number | null = null) => ({ chips: labels.map((label) => ({ icon: "", label, tone: "", family: "status" as const, url: null })), ctx_pct });
 
@@ -52,4 +52,22 @@ test("settled only on the busy to calm transition", () => {
   assert.equal(settled(v("working"), v("waiting")), false);
   assert.equal(settled(v("idle"), v("done")), false);
   assert.equal(settled([], v("idle")), false);
+});
+
+const step = (tool: string, ok: boolean | null, end: number | null = null) => ({ id: tool, tool, arg: "", desc: "", ok, end, out: [], at: 0 });
+
+test("activity follows the running tool", () => {
+  for (const [tool, act] of [["Read", "read"], ["Grep", "search"], ["Glob", "search"], ["Edit", "edit"], ["MultiEdit", "edit"], ["NotebookEdit", "edit"], ["Write", "edit"], ["Bash", "run"], ["WebFetch", "web"], ["WebSearch", "web"], ["Task", "delegate"], ["Agent", "delegate"], ["TodoWrite", "think"]] as const)
+    assert.equal(activity({ running: [tool, 0] }), act);
+  assert.equal(activity({}), "think");
+  assert.equal(activity({ running: null, stopped: true }), "delegate");
+  // parallel tools: Read ended and cleared `running`, Bash is still open
+  assert.equal(activity({ running: null, steps: [step("Bash", null), step("Read", true)] }), "run");
+});
+
+test("a command is slow after 30 s", () => {
+  assert.equal(slow({ running: ["Bash", 100] }, 130), false);
+  assert.equal(slow({ running: ["Bash", 100] }, 131), true);
+  assert.equal(slow({ running: ["Read", 100] }, 500), false);
+  assert.equal(slow({}, 500), false);
 });

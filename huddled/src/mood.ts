@@ -34,3 +34,15 @@ export function settled(prev: { state: State }[], next: { state: State }[]): boo
   const busy = (v: { state: State }[]) => v.some((x) => x.state === "working" || x.state === "waiting");
   return busy(prev) && !busy(next);
 }
+
+export type Act = "read" | "search" | "edit" | "run" | "web" | "delegate" | "think";
+const ACTS: Record<string, Act> = { Read: "read", Grep: "search", Glob: "search", Edit: "edit", MultiEdit: "edit", NotebookEdit: "edit", Write: "edit", Bash: "run", WebFetch: "web", WebSearch: "web", Task: "delegate", Agent: "delegate" };
+
+/** What a working agent is doing. `running` empties when any of several parallel tools ends: the last open step then tells. */
+export function activity(s: Pick<Session, "running" | "stopped"> & { steps?: Session["steps"] }): Act {
+  const tool = s.running?.[0] ?? s.steps?.findLast((x) => x.ok === null)?.tool;
+  return tool ? (ACTS[tool] ?? "think") : s.stopped ? "delegate" : "think";
+}
+
+/** A command running for more than 30 s (`now` in unix seconds): the bounce slows down. */
+export const slow = (s: Pick<Session, "running">, now: number) => s.running?.[0] === "Bash" && now - s.running[1] > 30;

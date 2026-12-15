@@ -103,6 +103,16 @@ export interface Session {
   todos: Todo[];
   output: string[];
   steps: Step[];
+  /** tool started and not finished: name, unix s */
+  running?: [string, number] | null;
+  /** the turn is over but subagents still run */
+  stopped?: boolean;
+  // Counters of the current turn, reset by the next prompt.
+  fails?: number;
+  tests?: boolean | null;
+  pushed?: boolean;
+  /** set by `gh pr create` only, unlike `pr` */
+  pr_url?: string | null;
   subs: Sub[];
   exchanges: Exchange[];
   issue: Ref | null;
