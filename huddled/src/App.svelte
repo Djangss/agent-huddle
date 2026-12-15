@@ -85,11 +85,10 @@
   const isNeed = (x: Session) => x.chips[0]?.family === "need";
   const shownSessions = $derived(needsOnly ? view.filter(isNeed) : view);
   const terminals = $derived(shownSessions.filter((x) => !x.voice));
-  // One section per project once there are two or more; a folded one still shows what needs you.
+  // One section per project, even a single one; a folded one still shows what needs you.
   const groups = $derived(byProject(terminals, isNeed));
-  const multi = $derived(groups.length > 1);
   let folded = $state<string[]>((() => { try { return JSON.parse(localStorage.getItem("folded") ?? "[]"); } catch { return []; } })());
-  const shut = (key: string) => multi && folded.includes(key);
+  const shut = (key: string) => folded.includes(key);
   function fold(key: string) {
     folded = folded.includes(key) ? folded.filter((k) => k !== key) : [...folded, key];
     try { localStorage.setItem("folded", JSON.stringify(folded)); } catch {}
@@ -363,20 +362,17 @@
     <div class="main" class:focus>
     <div class="list" class:split={split && (!desk || slimList)}>
       {#each groups as g (g.key)}
-        {#if multi}
-          <div class="section-row">
-            <button class="section" class:need={g.need.length > 0} title={g.key} onclick={() => fold(g.key)}>
-              <Icon name="folder-open" size={14} /> {g.name} <span class="count">{g.need.length + g.rest.length}</span>
-              <span class="spacer"></span><Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />
-            </button>
-            <button class="sec-act" title="New session in {g.name}" aria-label="New session in {g.name}" onclick={() => invoke("new_session", { dir: g.key, model: "", prompt: "" }).catch(fail)}><Icon name="plus" size={14} /></button>
-            {#if !web || ui.term.on}<button class="sec-act" title="Terminal here" aria-label="Terminal here" onclick={() => termHere((g.need[0] ?? g.rest[0]).id)}><Icon name="command-line" size={14} /></button>{/if}
-          </div>
-        {/if}
+        <div class="section-row">
+          <button class="section" class:need={g.need.length > 0} title={g.key} onclick={() => fold(g.key)}>
+            <Icon name="folder-open" size={14} /> {g.name} <span class="count">{g.need.length + g.rest.length}</span>
+            <span class="spacer"></span><Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />
+          </button>
+          <button class="sec-act" title="New session in {g.name}" aria-label="New session in {g.name}" onclick={() => invoke("new_session", { dir: g.key, model: "", prompt: "" }).catch(fail)}><Icon name="plus" size={14} /></button>
+          {#if !web || ui.term.on}<button class="sec-act" title="Terminal here" aria-label="Terminal here" onclick={() => termHere((g.need[0] ?? g.rest[0]).id)}><Icon name="command-line" size={14} /></button>{/if}
+        </div>
         {#each g.need as s (s.id)}
           <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
         {/each}
-        {#if !multi && g.need.length && g.rest.length && !needsOnly}<div class="zone-label">Others</div>{/if}
         {#if !shut(g.key)}
           {#each g.rest as s (s.id)}
             <Row {s} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
