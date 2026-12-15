@@ -15,6 +15,8 @@
   import Perm from "./Perm.svelte";
   import Todo from "./Todo.svelte";
   import Steps from "./Steps.svelte";
+  import Changes from "./Changes.svelte";
+  import Queued from "./Queued.svelte";
   import Reply from "./Reply.svelte";
   import { nick } from "./names";
   import type { Session, State } from "./types";
@@ -111,7 +113,8 @@
       {/if}
     </div>
     {#if s.todo.length && !parts}{@render todo()}{/if}
-    {#if v.reply}<Reply {s} fail={(e) => fail?.(e)} focus={ui.reply === s.id} />{/if}
+    {#if v.reply}<Reply {s} fail={(e) => fail?.(e)} focus={ui.reply === s.id} hint={s.state === "working" ? "Working: sent when this turn ends" : "Reply…"} />{/if}
+    <Queued {s} {fail} />
     {#if v.voice}
       <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
         <Mic {s} fail={(e) => fail?.(e)} />
@@ -154,6 +157,7 @@
         <Steps steps={s.steps} {fail} />
       </details>
     {/if}
+    {#if s.repo}{#key s.id}<Changes {s} />{/key}{/if}
     <details class="fold" bind:open={historyOpen}>
       <summary>History</summary>
       {#if historyOpen}

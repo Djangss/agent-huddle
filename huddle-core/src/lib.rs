@@ -2,6 +2,7 @@
 pub mod act;
 pub mod config;
 pub mod demo;
+pub mod git;
 pub mod keys;
 pub mod launch;
 pub mod remote;
@@ -273,6 +274,15 @@ pub struct Session {
     /// Path of the session transcript (hook `transcript_path`); read for summaries.
     #[serde(default)]
     pub transcript: Option<String>,
+    /// Messages typed here while it was busy, oldest first; the daemon sends one at each turn end.
+    #[serde(default)]
+    pub queued: Vec<String>,
+    /// The last reply has a question near its end (`asks_near_end`, on the whole message). Holds the queue.
+    #[serde(default)]
+    pub asked: bool,
+    /// When the last queued message was typed, until its prompt event arrives: no second one goes out meanwhile.
+    #[serde(default, skip)]
+    pub queue_sent: Option<u64>,
     pub tmux_pane: Option<String>,
     pub term_program: Option<String>,
     pub ppid: Option<u64>,
@@ -283,6 +293,9 @@ pub struct Session {
 /// Seconds a tool may run before the "Bash 3m" chip, and silence before "Stalled".
 pub const LONG_RUN_SECS: u64 = 120;
 pub const STALL_SECS: u64 = 300;
+pub const QUEUE_MAX: usize = 10;
+/// A local slash command (/cost) raises no prompt event: the next queued message goes out after this long anyway.
+pub const QUEUE_GAP_SECS: u64 = 20;
 pub const OUT_LINES: usize = 5;
 pub const OUT_COLS: usize = 200;
 // shortcut: crashed sessions never send SessionEnd, so drop after 12h of silence.
@@ -290,6 +303,17 @@ pub const PRUNE_STALE_SECS: u64 = 12 * 3600;
 
 fn s<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
     v.get(k)?.as_str()
+}
+
+/// A line ending in "?" among the last 6 non-empty lines, code blocks and 💡 footers ("Did you know…?") left out. May hold a message back for nothing, never the reverse.
+fn asks_near_end(reply: &str) -> bool {
+    let mut code = false;
+    let lines: Vec<&str> = reply.lines().map(str::trim).filter(|l| {
+        let fence = l.starts_with("```");
+        code ^= fence;
+        !l.is_empty() && !fence && !code && !l.starts_with('💡')
+    }).collect();
+    lines.iter().rev().take(6).any(|l| l.trim_end_matches(['*', '_', '"', ')', '`']).ends_with('?'))
 }
 
 fn short(t: &str, n: usize) -> String {
@@ -593,6 +617,33 @@ impl Session {
         self.tmux_pane.is_some() && self.can_reply()
     }
 
+    /// A message for this session waits for the turn's end instead of being typed now: in tmux and busy.
+    /// Not after an API error: no turn end will come.
+    pub fn can_queue(&self) -> bool {
+        self.tmux_pane.is_some() && self.voice.is_none() && !self.can_reply() && !matches!(self.state, State::Error | State::Ended)
+    }
+
+    pub fn enqueue(&mut self, text: String) -> Result<(), String> {
+        if self.queued.len() >= QUEUE_MAX {
+            return Err(format!("{QUEUE_MAX} messages are already queued"));
+        }
+        self.queued.push(text);
+        Ok(())
+    }
+
+    /// The queued message to type now, removed from the queue. Only at a plain prompt: when Claude ended on a question,
+    /// a message written before it would be taken as the answer, so it stays queued. `question` only reads the last
+    /// sentence; text added after it (a hook's footer) hides the question, so look at the end of the reply too.
+    pub fn next_queued(&mut self, now: u64) -> Option<String> {
+        let free = matches!(self.state, State::Done | State::Idle) && self.question.is_none() && self.alert.as_ref().is_none_or(|a| a.kind == "waiting") && self.takes_broadcast()
+            && !self.asked;
+        if self.queued.is_empty() || !free || self.queue_sent.is_some_and(|t| now < t + QUEUE_GAP_SECS) {
+            return None;
+        }
+        self.queue_sent = Some(now);
+        Some(self.queued.remove(0))
+    }
+
     pub fn title(&self) -> String {
         if let Some(v) = &self.voice {
             return v.clone();
@@ -605,7 +656,7 @@ impl Session {
             id: id.into(), cwd: String::new(), dir: String::new(), task: None, renamed: false,
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, todo: vec![], pending: None, alert: None, chips: vec![], mode: String::new(),
-            denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], stopped: false, running: None, steps: vec![],
+            denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], queued: vec![], asked: false, queue_sent: None, stopped: false, running: None, steps: vec![],
             compacting: false, ctx_pct: None, model: None, effort: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
@@ -906,6 +957,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             x.alert = Some(Alert { kind: "form".into(), detail: short(s(ev, "message").unwrap_or("MCP form"), 120), url: s(ev, "url").map(Into::into) });
         }
         "UserPromptSubmit" => {
+            (x.queue_sent, x.asked) = (None, false);
             let p = s(ev, "prompt").unwrap_or("").trim();
             if let Some(n) = p.strip_prefix("/rename ") {
                 x.task = task_name(n).or(x.task.take());
@@ -988,6 +1040,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             x.state = State::Done;
             let msg = s(ev, "last_assistant_message");
             x.question = msg.and_then(question);
+            x.asked = msg.is_some_and(asks_near_end);
             x.todo = msg.map(todo).unwrap_or_default();
             x.reply = msg.map(|m| short(m, 120)).filter(|m| !m.is_empty());
             if let (Some(m), Some(e)) = (msg, x.exchanges.last_mut().filter(|e| e.reply.is_none())) {

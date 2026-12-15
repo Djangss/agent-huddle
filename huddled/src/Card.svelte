@@ -8,6 +8,7 @@
   import Mascot from "./Mascot.svelte";
   import Ask from "./Ask.svelte";
   import Todo from "./Todo.svelte";
+  import Queued from "./Queued.svelte";
   import Perm from "./Perm.svelte";
   import ReplySlot from "./ReplySlot.svelte";
   import StatePill from "./StatePill.svelte";
@@ -59,6 +60,7 @@
     <Perm {s} {answer} />
     <Ask {s} {answer} />
     {#if s.todo.length}{#key s.todo.join("\n")}<Todo {s} can={!s.pending && !!s.tmux_pane} {fail} />{/key}{/if}
+    <Queued {s} {fail} />
     <ReplySlot {s} {fail} {hover} />
     {#if s.total}
       <div class="prog"><span class="n">{s.done}/{s.total}</span> {s.progress_label}</div>

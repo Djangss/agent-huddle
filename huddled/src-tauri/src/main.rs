@@ -1,5 +1,6 @@
 use huddle_core::act::{self, Game, Target};
 use huddle_core::demo;
+use huddle_core::git;
 use huddle_core::keys;
 use huddle_core::config::{self, clamp_size, Config, Size};
 use huddle_core::launch;
@@ -587,18 +588,115 @@ async fn open_shell(app: AppHandle, id: Option<String>, cmd: Option<String>, go:
 }
 
 #[tauri::command]
-async fn say(app: AppHandle, id: String, text: String) -> Result<(), String> {
+async fn say(app: AppHandle, id: String, text: String) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let x = find(&app, &id)?;
+        if x.can_queue() && enqueue(&app, &id, &text)? {
+            return Ok(true);
+        }
         gate(&app)?;
         if let Some(name) = &x.voice {
-            return act::spawn_wait(&voice::agent_argv(name, false, Some(&text))?, 3000);
+            return act::spawn_wait(&voice::agent_argv(name, false, Some(&text))?, 3000).map(|_| false);
         }
         let pane = x.tmux_pane.as_deref().ok_or("not a tmux session or voice agent")?;
         if !x.can_reply() {
             return Err("session is busy or waiting on a dialog: answer it or wait".into());
         }
-        act::send_text(pane, &text)
+        act::send_text(pane, &text).map(|_| false)
+    }).await.map_err(|e| e.to_string())?
+}
+
+/// Queue `text` when the session is still busy under the lock; false when its turn just ended (type it now instead).
+fn enqueue(app: &AppHandle, id: &str, text: &str) -> Result<bool, String> {
+    let text = act::clean_reply(text)?;
+    let shared = app.state::<Shared>();
+    let mut s = shared.lock().unwrap();
+    let Some(x) = s.iter_mut().find(|x| x.id == id && x.can_queue()) else { return Ok(false) };
+    x.enqueue(text)?;
+    persist_and_emit(app, &s);
+    Ok(true)
+}
+
+/// Take one message out of the queue; `send` types it now, whatever the queue was waiting for. `text` must match: the
+/// queue may have moved since the click. Removed before it is typed, so the turn's end cannot send it a second time.
+#[tauri::command]
+async fn unqueue(app: AppHandle, id: String, index: usize, text: String, send: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let shared = app.state::<Shared>();
+        let pane = {
+            let mut s = shared.lock().unwrap();
+            let Some(x) = s.iter_mut().find(|x| x.id == id && x.queued.get(index) == Some(&text)) else { return Ok(()) };
+            if send && !x.takes_broadcast() {
+                return Err("session is busy or waiting on a dialog: answer it or wait".into());
+            }
+            x.queued.remove(index);
+            x.queue_sent = send.then(now).or(x.queue_sent);
+            let pane = x.tmux_pane.clone().filter(|_| send);
+            persist_and_emit(&app, &s);
+            pane
+        };
+        let Some(pane) = pane else { return Ok(()) };
+        act::send_text(&pane, &text).inspect_err(|_| requeue(&app, &id, text.clone()))
+    }).await.map_err(|e| e.to_string())?
+}
+
+/// A queued message that could not be typed goes back to the head of the queue.
+fn requeue(app: &AppHandle, id: &str, text: String) {
+    let shared = app.state::<Shared>();
+    let mut s = shared.lock().unwrap();
+    if let Some(x) = s.iter_mut().find(|x| x.id == id) {
+        x.queued.insert(0, text);
+    }
+    persist_and_emit(app, &s);
+}
+
+/// Type the next queued message of every session back at a plain prompt. Off the event thread, after a short wait: the Stop
+/// hook that brought us here is still running, and Claude Code shows its prompt only after it. The state is read again then.
+fn flush_queues(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(800));
+        let shared = app.state::<Shared>();
+        let due: Vec<_> = {
+            let mut s = shared.lock().unwrap();
+            let due: Vec<_> = s.iter_mut().filter_map(|x| Some((x.id.clone(), x.tmux_pane.clone()?, x.next_queued(now())?))).collect();
+            if !due.is_empty() {
+                persist_and_emit(&app, &s);
+            }
+            due
+        };
+        for (id, pane, text) in due {
+            if let Err(e) = act::send_text(&pane, &text) {
+                requeue(&app, &id, text); // the 30 s tick tries again
+                let _ = app.emit("toast", format!("Queued message not sent: {e}"));
+            }
+        }
+    });
+}
+
+/// What the session's folder holds that the default branch does not.
+#[tauri::command]
+async fn changes(app: AppHandle, id: String) -> Result<git::Changes, String> {
+    tauri::async_runtime::spawn_blocking(move || git::changes(&find(&app, &id)?.cwd)).await.map_err(|e| e.to_string())?
+}
+
+/// Loose ends per repo and when they were read.
+struct LooseCache(Mutex<HashMap<String, (u64, Vec<git::Loose>)>>);
+
+/// Work left behind in `repo`, which must be the repo of a listed session. At most 30 s old, or read now with `fresh`.
+#[tauri::command]
+async fn loose_ends(app: AppHandle, repo: String, fresh: bool) -> Result<Vec<git::Loose>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !app.state::<Shared>().lock().unwrap().iter().any(|x| x.repo.as_ref() == Some(&repo)) {
+            return Err("unknown project".into());
+        }
+        let cache = app.state::<LooseCache>();
+        if let Some((_, l)) = cache.0.lock().unwrap().get(&repo).filter(|c| !fresh && now() < c.0 + 30) {
+            return Ok(l.clone());
+        }
+        let l = git::loose_ends(&repo)?;
+        cache.0.lock().unwrap().insert(repo, (now(), l.clone()));
+        Ok(l)
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -621,32 +719,45 @@ fn set_model(app: &AppHandle, id: &str, model: Option<&str>, effort: Option<&str
     Ok(())
 }
 
-/// What a "send to all" reaches now: (session id, pane) of each one at its prompt, and how many tmux sessions are busy (skipped).
-fn reach(s: &[Session]) -> (Vec<(String, String)>, usize) {
+/// What a "send to all" reaches now: (session id, pane) of each one at its prompt, and the busy ones, which get it queued.
+fn reach(s: &[Session]) -> (Vec<(String, String)>, Vec<String>) {
     let to: Vec<_> = s.iter().filter(|x| x.takes_broadcast()).filter_map(|x| Some((x.id.clone(), x.tmux_pane.clone()?))).collect();
-    let busy = s.iter().filter(|x| x.tmux_pane.is_some()).count() - to.len();
-    (to, busy)
+    (to, s.iter().filter(|x| x.can_queue()).map(|x| x.id.clone()).collect())
 }
 
 /// `{to, busy}`: counts for the panel.
 #[tauri::command]
 fn broadcast_targets(s: tauri::State<Shared>) -> serde_json::Value {
     let (to, busy) = reach(&s.lock().unwrap());
-    serde_json::json!({"to": to.len(), "busy": busy})
+    serde_json::json!({"to": to.len(), "busy": busy.len()})
 }
 
-/// Type `text` into every session at its prompt (Reply's path and rule); busy ones are skipped, not queued.
-/// `{sent: [ids], busy, failed, error}`: error is the first failed send's.
+/// Type `text` into every session at its prompt (Reply's path and rule); busy ones get it at their turn's end.
+/// `{sent: [ids], queued, failed, error}`: error is the first failed send's.
 #[tauri::command]
 async fn say_all(app: AppHandle, text: String) -> Result<serde_json::Value, String> {
     act::clean_reply(&text)?; // a bad message fails once, not once per session
     tauri::async_runtime::spawn_blocking(move || {
         gate(&app)?;
         let (to, busy) = reach(&app.state::<Shared>().lock().unwrap());
-        if to.is_empty() {
-            return Err(format!("no session is at its prompt now ({busy} busy)"));
+        if to.is_empty() && busy.is_empty() {
+            return Err("no session can take it now".into());
         }
-        let (mut sent, mut failed, mut error) = (vec![], 0, None);
+        let (mut sent, mut queued, mut failed, mut error) = (vec![], 0, 0, None);
+        for id in busy {
+            match enqueue(&app, &id, &text) {
+                Ok(true) => queued += 1,
+                // its turn ended in between
+                Ok(false) => {
+                    failed += 1;
+                    error.get_or_insert("a session just became free: send again".to_string());
+                }
+                Err(e) => {
+                    failed += 1;
+                    error.get_or_insert(e);
+                }
+            }
+        }
         for (id, pane) in to {
             match act::send_text(&pane, &text) {
                 Ok(()) => sent.push(id),
@@ -656,10 +767,10 @@ async fn say_all(app: AppHandle, text: String) -> Result<serde_json::Value, Stri
                 }
             }
         }
-        if sent.is_empty() {
+        if sent.is_empty() && queued == 0 {
             return Err(error.unwrap_or_default());
         }
-        Ok(serde_json::json!({"sent": sent, "busy": busy, "failed": failed, "error": error}))
+        Ok(serde_json::json!({"sent": sent, "queued": queued, "failed": failed, "error": error}))
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -912,7 +1023,11 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                     .map(|x| (x.title(), x.pending.as_ref().map_or_else(|| x.subtitle.clone(), |p| format!("{}: {}", p.tool, p.detail))));
                 persist_and_emit(&app, &s);
                 let auto = (name == "Stop" && main_turn && conf(&app).auto_summary && !demo::on()).then(|| s.iter().find(|x| x.id == sid).cloned()).flatten();
+                let flush = s.iter().any(|x| !x.queued.is_empty());
                 drop(s);
+                if flush {
+                    flush_queues(&app);
+                }
                 if let Some(x) = ended {
                     record_ended(&app, x);
                 }
@@ -1077,6 +1192,7 @@ fn main() {
         .manage(Live(Mutex::new(cfg)))
         .manage(Mutex::new(Game::default()))
         .manage(Rec(Mutex::new(None)))
+        .manage(LooseCache(Mutex::new(HashMap::new())))
         .manage(Armed(Mutex::new(None)))
         .on_window_event(|w, e| {
             // Closing the widget hides it; the tray brings it back.
@@ -1095,7 +1211,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, changes, loose_ends, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
@@ -1161,6 +1277,11 @@ fn main() {
                 // Long-run / stalled chips depend on the clock, not on events: refresh them here instead of polling faster.
                 if tick(&mut s, now()) || s.len() != n {
                     persist_and_emit(&h, &s);
+                }
+                let flush = s.iter().any(|x| !x.queued.is_empty());
+                drop(s);
+                if flush {
+                    flush_queues(&h);
                 }
             });
             Ok(())

@@ -79,6 +79,27 @@ export interface Step {
   out: string[];
   at: number;
 }
+export interface FileDiff {
+  path: string;
+  add: number;
+  del: number;
+  lines: string[];
+  cut: boolean;
+}
+export interface Changes {
+  base: string;
+  files: FileDiff[];
+  cut: boolean;
+}
+/** Work left behind in a project. */
+export interface Loose {
+  kind: "dirty" | "local" | "nopr";
+  name: string;
+  text: string;
+  path: string | null;
+  /** last commit, unix seconds */
+  at: number | null;
+}
 export interface Session {
   id: string;
   dir: string;
@@ -117,6 +138,8 @@ export interface Session {
   effort: string | null;
   /** unix seconds of the last event */
   updated_at: number;
+  /** messages the daemon sends one by one, each at a turn's end */
+  queued: string[];
   tmux_pane: string | null;
   term_program: string | null;
 }

@@ -13,8 +13,7 @@
   const mouse = new MediaQuery("hover: hover");
   const can = $derived(!s.pending && (!!s.tmux_pane || (!!s.question && !!s.voice)));
   const show = $derived(can && (!!s.question || (hover && (!web || mouse.current)) || using || ui.reply === s.id));
-  $effect(() => void (s.state !== "working" && ui.queued[s.id] && delete ui.queued[s.id]));
-  const hint = $derived(ui.queued[s.id] ? "Queued: your message waits its turn (↑ recalls it)" : s.state === "working" ? "Working: your message waits its turn, nothing is interrupted" : "Reply… (↑ recalls your last message)");
+  const hint = $derived(s.state === "working" ? "Working: sent when this turn ends" : "Reply… (↑ recalls your last message)");
 </script>
 
 {#if can}

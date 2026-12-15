@@ -18,10 +18,10 @@
   const send = () => {
     const text = typed;
     typed = ""; // cleared before the call so Enter + Send cannot send it twice
-    invoke<{ sent: string[]; busy: number; failed: number; error: string | null }>("say_all", { text })
+    invoke<{ sent: string[]; queued: number; failed: number; error: string | null }>("say_all", { text })
       .then((r) => {
         ui.last = text;
-        note = [`Sent to ${plural(r.sent.length)}`, r.busy && `${r.busy} busy, skipped`, r.failed && `${r.failed} failed: ${r.error}`].filter(Boolean).join(" · ");
+        note = [`Sent to ${plural(r.sent.length)}`, r.queued && `queued for ${r.queued} busy`, r.failed && `${r.failed} failed: ${r.error}`].filter(Boolean).join(" · ");
       })
       .catch((e) => ((typed = text), fail(e)));
   };
@@ -34,11 +34,11 @@
 </script>
 
 <div class="broadcast">
-  <form class="item" onsubmit={(e) => (e.preventDefault(), typed.trim() && reach.to && send())}>
-    <span class="head"><span class="name"><Icon name="user-group" size={14} /> Send to all</span><span class="val">{plural(reach.to)}{reach.busy ? ` · ${reach.busy} busy` : ""}</span></span>
+  <form class="item" onsubmit={(e) => (e.preventDefault(), typed.trim() && reach.to + reach.busy && send())}>
+    <span class="head"><span class="name"><Icon name="user-group" size={14} /> Send to all</span><span class="val">{plural(reach.to)}{reach.busy ? ` · ${reach.busy} busy, sent later` : ""}</span></span>
     <div class="line">
-      <input bind:value={typed} placeholder="Message for every agent…" title="Typed into every session in tmux that is at its prompt. Busy ones (working, or a dialog open) are skipped: the standing instruction reaches them at their next prompt." onkeydown={(e) => e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last))} {@attach (el) => el.focus()} />
-      <button class="go" disabled={!typed.trim() || !reach.to}>Send</button>
+      <input bind:value={typed} placeholder="Message for every agent…" title="Typed into every session in tmux that is at its prompt. Busy ones (working, or a dialog open) get it when their turn ends." onkeydown={(e) => e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last))} {@attach (el) => el.focus()} />
+      <button class="go" disabled={!typed.trim() || !(reach.to + reach.busy)}>Send</button>
     </div>
     {#if note}<span class="note" aria-live="polite">{note}</span>{/if}
   </form>

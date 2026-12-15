@@ -3,6 +3,7 @@
   import Chips from "./Chips.svelte";
   import Footer from "./Footer.svelte";
   import Icon from "./Icon.svelte";
+  import Queued from "./Queued.svelte";
   import Mic from "./Mic.svelte";
   import Mascot from "./Mascot.svelte";
   import StatePill from "./StatePill.svelte";
@@ -45,6 +46,7 @@
       {#if web}<button class="go" title="Actions" onclick={(e) => (e.stopPropagation(), e.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: e.clientX, clientY: e.clientY })))}><Icon name="ellipsis-horizontal" size={16} /></button>{:else}<button class="go" class:danger={confirm} title={s.voice ? "Stop agent" : "Close session"} onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" size={16} />{/if}</button>{/if}
     </div>
     {#if live.length}<div class="subs">{#each live.slice(0, 4) as g (g.id)}<span title="{g.kind}: {g.desc}" in:pop out:hop><Mascot id={g.id} state="working" size={16} /></span>{/each}</div>{/if}
+    <Queued {s} {fail} />
     <Footer {s} {fail} />
     <ReplySlot {s} {fail} {hover} />
   </div>

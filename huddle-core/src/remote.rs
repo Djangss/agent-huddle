@@ -50,6 +50,8 @@ pub const COMMANDS: &[&str] = &[
     "push_key", "push_unsubscribe",
     // Model or effort of one session (#142): fixed names only, typed like `say`.
     "set_model",
+    // Message queue, diff (under `root` only) and loose ends (#146).
+    "unqueue", "changes", "loose_ends",
 ];
 
 /// tmux sessions behind the web terminal's tabs are named with this prefix.

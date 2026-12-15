@@ -14,9 +14,9 @@ test("waiting with exchanges: context is the last reply", () => {
   assert.equal(v.context, "r2");
 });
 test("waiting, no exchanges: context is the subtitle", () => assert.equal(detailView(mk({ state: "waiting" })).context, "sub"));
-test("working: step with the subtitle, no Reply", () => {
+test("working: step with the subtitle, and a Reply that queues", () => {
   const v = detailView(mk({ state: "working", exchanges: ex }));
-  assert.deepEqual([v.bubble, v.text, v.reply], ["step", "sub", false]);
+  assert.deepEqual([v.bubble, v.text, v.reply], ["step", "sub", true]);
 });
 test("done with a reply", () => {
   const v = detailView(mk({ exchanges: ex }));

@@ -171,6 +171,17 @@ fn ok<T: serde::Serialize>(v: T) -> Result<Value, String> {
 async fn call(app: AppHandle, cmd: &str, a: Value, body: &[u8], mime: &str) -> Result<Value, String> {
     match cmd {
         "say" => ok(say(app, arg(&a, "id")?, arg(&a, "text")?).await?),
+        "unqueue" => ok(unqueue(app, arg(&a, "id")?, arg(&a, "index")?, arg(&a, "text")?, arg(&a, "send")?).await?),
+        "changes" => {
+            // Under `root` like a download: the diff holds file contents, and the repo can start above the session's folder.
+            let id: String = arg(&a, "id")?;
+            let (app2, id2) = (app.clone(), id.clone());
+            tauri::async_runtime::spawn_blocking(move || {
+                remote::in_root(conf(&app2).remote.root.as_deref(), &git::top(&find(&app2, &id2)?.cwd)?).map(drop)
+            }).await.map_err(|e| e.to_string())??;
+            ok(changes(app, id).await?)
+        }
+        "loose_ends" => ok(loose_ends(app, arg(&a, "repo")?, arg(&a, "fresh")?).await?),
         "say_all" => say_all(app, arg(&a, "text")?).await,
         "summarize" => ok(summarize(app.state(), app.state(), app.state(), arg(&a, "id")?).await?),
         "digest" => ok(digest(app.state(), app.state(), arg(&a, "ids")?).await?),

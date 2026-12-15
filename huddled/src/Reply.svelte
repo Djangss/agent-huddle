@@ -9,9 +9,8 @@
   const send = () => {
     const text = typed;
     typed = ""; // cleared before the call so Enter + Send cannot send it twice
-    const queued = s.state === "working"; // Claude Code holds it until the current step ends
-    invoke("say", { id: s.id, text })
-      .then(() => ((ui.last = text), (ui.sent = { id: s.id, queued }), queued && (ui.queued[s.id] = true)))
+    invoke<boolean>("say", { id: s.id, text }) // true: queued until the turn ends
+      .then((queued) => ((ui.last = text), (ui.sent = { id: s.id, queued })))
       .catch((e) => ((typed = text), fail(e)));
   };
   // Attachments go in as paths: Claude Code reads the file itself. Quoted when they hold a space (tested in a live pane).

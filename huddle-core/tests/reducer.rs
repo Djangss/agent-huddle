@@ -882,3 +882,46 @@ fn steps_keep_each_call_and_its_output() {
     apply(&mut v, &serde_json::json!({"session_id": "s", "event": "UserPromptSubmit", "prompt": "again"}), 6);
     assert!(v[0].steps.is_empty());
 }
+
+#[test]
+fn queued_message_waits_for_a_plain_prompt() {
+    let mut v = run(2); // working, in tmux
+    assert!(v[0].can_queue());
+    v[0].enqueue("first".into()).unwrap();
+    v[0].enqueue("second".into()).unwrap();
+    assert_eq!(v[0].next_queued(2000), None); // mid-turn
+    let id = v[0].id.clone();
+    let ev = |name: &str, k: &str, t: &str| serde_json::json!({"session_id": id, "event": name, k: t});
+    apply(&mut v, &ev("Stop", "last_assistant_message", "Which colour do you want?"), 2001);
+    assert!(v[0].question.is_some());
+    assert_eq!(v[0].next_queued(2002), None); // it would answer the question
+    apply(&mut v, &ev("UserPromptSubmit", "prompt", "blue"), 2003);
+    apply(&mut v, &ev("Stop", "last_assistant_message", format!("{}\n\nShall I skip it?\n\n💡 [history] A fact.\n   Source: https://x.y", "long ".repeat(EXCHANGE_CAP)).as_str()), 2003);
+    assert!(v[0].question.is_none()); // the footer hides it from the card
+    assert_eq!(v[0].next_queued(2003), None); // not from the queue
+    apply(&mut v, &ev("UserPromptSubmit", "prompt", "yes"), 2003);
+    apply(&mut v, &ev("Stop", "last_assistant_message", "All done.\n\n💡 [did you know] Did you know that x?\n   Source: https://x.y"), 2004);
+    assert!(!v[0].can_queue());
+    assert_eq!(v[0].next_queued(2005).as_deref(), Some("first"));
+    assert_eq!(v[0].next_queued(2006), None); // "first" is on its way
+    apply(&mut v, &ev("UserPromptSubmit", "prompt", "first"), 2007);
+    assert_eq!(v[0].next_queued(2008), None);
+    apply(&mut v, &ev("Stop", "last_assistant_message", "All done."), 2009);
+    let idle = serde_json::json!({"session_id": id, "event": "Notification", "notification_type": "idle_prompt"});
+    apply(&mut v, &idle, 2009);
+    assert_eq!((v[0].state, v[0].alert.is_some()), (State::Idle, true)); // a minute idle is still a plain prompt
+    assert_eq!(v[0].next_queued(2010).as_deref(), Some("second"));
+    v[0].state = State::Error;
+    assert!(!v[0].can_queue());
+}
+
+#[test]
+fn queue_survives_a_restart_and_is_capped() {
+    let mut v = run(2);
+    for i in 0..QUEUE_MAX {
+        v[0].enqueue(i.to_string()).unwrap();
+    }
+    assert!(v[0].enqueue("one more".into()).is_err());
+    let back: Vec<Session> = serde_json::from_str(&serde_json::to_string(&v).unwrap()).unwrap();
+    assert_eq!(back[0].queued.len(), QUEUE_MAX);
+}
