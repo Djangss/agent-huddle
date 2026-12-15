@@ -363,6 +363,13 @@ fn long_run_and_stalled_come_from_timestamps_on_tick() {
 }
 
 #[test]
+fn effort_comes_from_the_last_assistant_line() {
+    let t = "cut\n{\"type\":\"assistant\",\"effort\":\"low\"}\n{\"type\":\"assistant\",\"effort\":\"high\"}\n{\"type\":\"user\"}\n";
+    assert_eq!(huddle_core::tail_effort(t).as_deref(), Some("high"));
+    assert_eq!(huddle_core::tail_effort("{\"type\":\"assistant\"}\n"), None);
+}
+
+#[test]
 fn transcript_tail_gives_model_and_context() {
     let t = "garbage cut line\n{\"type\":\"user\"}\n{\"type\":\"assistant\",\"message\":{\"model\":\"claude-opus-4-7\",\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":90000,\"cache_creation_input_tokens\":0,\"output_tokens\":5}}}\n{\"type\":\"system\"}\n";
     let (m, n) = tail_usage(t).unwrap();

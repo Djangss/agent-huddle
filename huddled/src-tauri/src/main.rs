@@ -5,7 +5,7 @@ use huddle_core::config::{self, clamp_size, Config, Size};
 use huddle_core::launch;
 use huddle_core::summarize::{self, Cache};
 use huddle_core::voice::{self, agents_path, Voices};
-use huddle_core::{push_recent, write_atomic, add_placeholder, apply, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_usage, tail_version, newer_than_checked, tick, Session, State};
+use huddle_core::{push_recent, write_atomic, add_placeholder, apply, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_effort, tail_usage, tail_version, newer_than_checked, tick, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
@@ -602,6 +602,25 @@ async fn say(app: AppHandle, id: String, text: String) -> Result<(), String> {
     }).await.map_err(|e| e.to_string())?
 }
 
+/// Model or effort of one session at its prompt (Reply's rule), from the web page. Waits for the result, a few seconds at most.
+fn set_model(app: &AppHandle, id: &str, model: Option<&str>, effort: Option<&str>) -> Result<(), String> {
+    let cmd = huddle_core::switch::command(model, effort)?;
+    let x = find(app, id)?;
+    gate(app)?;
+    let pane = x.tmux_pane.as_deref().filter(|_| x.voice.is_none()).ok_or("not a tmux session")?;
+    if !x.can_reply() {
+        return Err("session is busy or waiting on a dialog: answer it or wait".into());
+    }
+    let now = huddle_core::switch::switch(pane, &cmd)?;
+    let shared = app.state::<Shared>();
+    let mut s = shared.lock().unwrap();
+    if let Some(x) = s.iter_mut().find(|x| x.id == id) {
+        x.effort = now;
+    }
+    persist_and_emit(app, &s);
+    Ok(())
+}
+
 /// What a "send to all" reaches now: (session id, pane) of each one at its prompt, and how many tmux sessions are busy (skipped).
 fn reach(s: &[Session]) -> (Vec<(String, String)>, usize) {
     let to: Vec<_> = s.iter().filter(|x| x.takes_broadcast()).filter_map(|x| Some((x.id.clone(), x.tmux_pane.clone()?))).collect();
@@ -853,6 +872,7 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 let main_turn = ev.get("agent_id").is_none();
                 let tail = (main_turn && name == "Stop").then(|| ev["transcript_path"].as_str().and_then(|p| act::read_tail(p, 65536))).flatten();
                 let usage = tail.as_deref().and_then(tail_usage);
+                let effort = tail.as_deref().map(tail_effort);
                 if let Some(v) = tail.as_deref().and_then(tail_version) {
                     check_version(&app, &v);
                 }
@@ -866,6 +886,9 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 apply(&mut s, &ev, now());
                 if let Some((m, n)) = usage {
                     set_usage(&mut s, sid, &m, n);
+                }
+                if let (Some(e), Some(x)) = (effort, s.iter_mut().find(|x| x.id == sid)) {
+                    x.effort = e;
                 }
                 if let Some(g) = git {
                     let branch = g.clone().map(|g| g.0);

@@ -6,6 +6,7 @@ pub mod keys;
 pub mod launch;
 pub mod remote;
 pub mod summarize;
+pub mod switch;
 pub mod usage;
 pub use usage::{apply_statusline, Limit, Usage};
 pub mod voice;
@@ -236,6 +237,9 @@ pub struct Session {
     pub ctx_pct: Option<u32>,
     #[serde(default)]
     pub model: Option<String>,
+    /// Effort level: from the transcript on Stop, or from a switch made here.
+    #[serde(default)]
+    pub effort: Option<String>,
     /// When the status line last set `ctx_pct`/`model`; the transcript fallback stays out for FRESH_SECS after.
     #[serde(default)]
     pub ctx_exact_at: Option<u64>,
@@ -481,6 +485,12 @@ pub fn tail_usage(tail: &str) -> Option<(String, u64)> {
     })
 }
 
+/// Effort level of the last assistant line in a transcript tail; models without one write none.
+pub fn tail_effort(tail: &str) -> Option<String> {
+    let v = tail.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find(|v| v["type"] == "assistant")?;
+    v["effort"].as_str().map(Into::into)
+}
+
 /// Newest Claude Code version the hook payloads were checked on. Moves together with the "checked on" lines in docs/HOW-IT-WORKS.md.
 pub const CHECKED_VERSION: &str = "2.1.327";
 
@@ -596,7 +606,7 @@ impl Session {
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, todo: vec![], pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], stopped: false, running: None, steps: vec![],
-            compacting: false, ctx_pct: None, model: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
+            compacting: false, ctx_pct: None, model: None, effort: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
     }

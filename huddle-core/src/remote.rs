@@ -48,6 +48,8 @@ pub const COMMANDS: &[&str] = &[
     "term_enabled", "term_list", "term_close", "term_copy",
     // Web Push (#128); the subscription itself goes to POST /api/push_subscribe, which needs the Origin header.
     "push_key", "push_unsubscribe",
+    // Model or effort of one session (#142): fixed names only, typed like `say`.
+    "set_model",
 ];
 
 /// tmux sessions behind the web terminal's tabs are named with this prefix.

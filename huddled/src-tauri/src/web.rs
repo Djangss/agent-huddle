@@ -212,6 +212,7 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
             remote::in_root(root.as_deref(), &start_dir(&dir, resume.as_deref()))?; // after resume swaps the dir
             ok(new_session(app.clone(), app.state(), dir, arg(a, "model")?, arg(a, "prompt")?, resume)?)
         }
+        "set_model" => ok(set_model(app, &arg::<String>(a, "id")?, arg::<Option<String>>(a, "model")?.as_deref(), arg::<Option<String>>(a, "effort")?.as_deref())?),
         "close_session" => ok(close_session(app.clone(), app.state(), app.state(), arg(a, "id")?)?),
         "home_dir" => ok(home_dir()),
         "broadcast_targets" => ok(broadcast_targets(app.state())),
