@@ -685,19 +685,50 @@ struct LooseCache(Mutex<HashMap<String, (u64, Vec<git::Loose>)>>);
 
 /// Work left behind in `repo`, which must be the repo of a listed session. At most 30 s old, or read now with `fresh`.
 #[tauri::command]
-async fn loose_ends(app: AppHandle, repo: String, fresh: bool) -> Result<Vec<git::Loose>, String> {
+async fn loose_ends(app: AppHandle, repo: String, fresh: bool) -> Result<git::LooseView, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if !app.state::<Shared>().lock().unwrap().iter().any(|x| x.repo.as_ref() == Some(&repo)) {
             return Err("unknown project".into());
         }
         let cache = app.state::<LooseCache>();
         if let Some((_, l)) = cache.0.lock().unwrap().get(&repo).filter(|c| !fresh && now() < c.0 + 30) {
-            return Ok(l.clone());
+            return Ok(git::view(l, &loose_hidden(&repo)));
         }
         let l = git::loose_ends(&repo)?;
-        cache.0.lock().unwrap().insert(repo, (now(), l.clone()));
-        Ok(l)
+        let v = git::view(&l, &loose_hidden(&repo));
+        cache.0.lock().unwrap().insert(repo, (now(), l));
+        Ok(v)
     }).await.map_err(|e| e.to_string())?
+}
+
+/// Loose ends the user hid, per repo: `loose_hidden.json` in the state dir.
+fn loose_hidden_file() -> PathBuf {
+    state_file().with_file_name("loose_hidden.json")
+}
+
+fn loose_hidden_all() -> HashMap<String, Vec<git::Loose>> {
+    fs::read(loose_hidden_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn loose_hidden(repo: &str) -> Vec<git::Loose> {
+    loose_hidden_all().remove(repo).unwrap_or_default()
+}
+
+/// Hide one loose end from the list, or show all of the repo's again (`item` null). Git is never touched.
+#[tauri::command]
+fn hide_loose(repo: String, item: Option<git::Loose>) {
+    static LOCK: Mutex<()> = Mutex::new(()); // the phone and the widget can write at once
+    let _g = LOCK.lock().unwrap();
+    let mut all = loose_hidden_all();
+    match item {
+        Some(l) => {
+            let h = all.entry(repo).or_default();
+            h.retain(|x| (&x.kind, &x.name, &x.path) != (&l.kind, &l.name, &l.path)); // its older state
+            h.push(l);
+        }
+        None => drop(all.remove(&repo)),
+    }
+    write_atomic(&loose_hidden_file(), &serde_json::to_vec(&all).unwrap_or_default());
 }
 
 /// Model or effort of one session at its prompt (Reply's rule), from the web page. Waits for the result, a few seconds at most.
@@ -1211,7 +1242,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, changes, loose_ends, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

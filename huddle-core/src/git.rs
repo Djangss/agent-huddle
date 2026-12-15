@@ -1,5 +1,5 @@
 //! Read-only git facts about a project: what a session changed, and the work left behind in it.
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -25,7 +25,7 @@ pub struct Changes {
 }
 
 /// Work nobody is looking after. `kind`: "dirty" (worktree), "local" (commits on no remote) or "nopr" (pushed, no PR).
-#[derive(Serialize, Clone, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Loose {
     pub kind: String,
     pub name: String,
@@ -34,6 +34,19 @@ pub struct Loose {
     pub path: Option<String>,
     /// Unix secs of the branch's last commit.
     pub at: Option<u64>,
+}
+
+/// What the widget shows: the loose ends not hidden, and how many are.
+#[derive(Serialize, Clone, PartialEq, Debug)]
+pub struct LooseView {
+    pub list: Vec<Loose>,
+    pub hidden: usize,
+}
+
+/// A hidden loose end matches whole: a new commit or another number of files makes it a new one, shown again.
+pub fn view(all: &[Loose], hidden: &[Loose]) -> LooseView {
+    let list: Vec<_> = all.iter().filter(|l| !hidden.contains(l)).cloned().collect();
+    LooseView { hidden: all.len() - list.len(), list }
 }
 
 const MAX_FILES: usize = 100;
@@ -251,6 +264,13 @@ mod tests {
         let voice = ("24-voice-controls".to_string(), "local".to_string());
         assert_eq!(got(Some(&prs[..])), vec![("checked-2.1.346".into(), "nopr".into()), voice.clone()]);
         assert_eq!(got(None), vec![voice]); // no gh: never claim that a PR is missing
+    }
+
+    #[test]
+    fn hidden_until_it_changes() {
+        let l = |text: &str| Loose { kind: "dirty".into(), name: "film".into(), text: text.into(), path: None, at: None };
+        assert_eq!(view(&[l("1 new file"), l("x")], &[l("1 new file")]), LooseView { list: vec![l("x")], hidden: 1 });
+        assert_eq!(view(&[l("2 new files")], &[l("1 new file")]).list.len(), 1);
     }
 
     /// Real git in a throwaway repo: a commit, an edit and a new file all show, and the index is left alone.

@@ -100,6 +100,10 @@ export interface Loose {
   /** last commit, unix seconds */
   at: number | null;
 }
+export interface LooseView {
+  list: Loose[];
+  hidden: number;
+}
 export interface Session {
   id: string;
   dir: string;

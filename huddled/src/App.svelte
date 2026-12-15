@@ -24,7 +24,7 @@
   import Icon from "./Icon.svelte";
   import Terminal from "./Terminal.svelte";
   import Loose from "./Loose.svelte";
-  import type { Loose as LooseEnd, Session, Usage } from "./types";
+  import type { LooseView, Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
   import { skip, syncQueue } from "./triage";
   import { ui } from "./ui.svelte";
@@ -90,9 +90,9 @@
   const groups = $derived(byProject(terminals, isNeed));
   const multi = $derived(groups.length > 1);
   // Work left behind per repo: asked when a project appears and when one of its agents starts or ends a turn (the daemon caches 30 s).
-  let loose = $state<Record<string, LooseEnd[]>>({});
+  let loose = $state<Record<string, LooseView>>({});
   let looseOpen = $state<string | null>(null);
-  const readLoose = (repo: string, fresh = false) => invoke<LooseEnd[]>("loose_ends", { repo, fresh }).then((l) => (loose[repo] = l));
+  const readLoose = (repo: string, fresh = false) => invoke<LooseView>("loose_ends", { repo, fresh }).then((l) => (loose[repo] = l));
   const turns = $derived(JSON.stringify([...new Set(sessions.flatMap((x) => x.repo ?? []))].sort().map((r) => [r, sessions.filter((x) => x.repo === r && x.state === "working").length])));
   $effect(() => {
     for (const [repo] of JSON.parse(turns) as [string, number][]) readLoose(repo).catch(() => {}); // only a hint: no toast when git fails
@@ -372,19 +372,20 @@
     <div class="main" class:focus>
     <div class="list" class:split={split && (!desk || slimList)}>
       {#each groups as g (g.key)}
-        {@const ends = loose[g.key] ?? []}
-        {#if multi || ends.length}
+        {@const left = loose[g.key]}
+        {@const ends = left?.list ?? []}
+        {#if multi || ends.length || left?.hidden}
           <div class="section-row">
             <button class="section" class:need={g.need.length > 0} title={g.key} onclick={() => multi && fold(g.key)}>
               <Icon name="folder-open" size={14} /> {g.name} <span class="count">{g.need.length + g.rest.length}</span>
               <span class="spacer"></span>{#if multi}<Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />{/if}
             </button>
-            {#if ends.length}<button class="sec-act ends" title="Work left behind: uncommitted, not pushed or without a PR" aria-expanded={looseOpen === g.key} onclick={() => ((looseOpen = looseOpen === g.key ? null : g.key), looseOpen && readLoose(g.key, true).catch(fail))}><Icon name="link-slash" size={14} /> {ends.length} loose end{ends.length === 1 ? "" : "s"}</button>{/if}
+            {#if ends.length || left?.hidden}<button class="sec-act ends" aria-label="Loose ends" title="Work left behind: uncommitted, not pushed or without a PR" aria-expanded={looseOpen === g.key} onclick={() => ((looseOpen = looseOpen === g.key ? null : g.key), looseOpen && readLoose(g.key, true).catch(fail))}><Icon name="link-slash" size={14} /> {ends.length ? `${ends.length} loose end${ends.length === 1 ? "" : "s"}` : ""}</button>{/if}
             <button class="sec-act" title="New session in {g.name}" aria-label="New session in {g.name}" onclick={() => invoke("new_session", { dir: g.key, model: "", prompt: "" }).catch(fail)}><Icon name="plus" size={14} /></button>
             {#if !web || ui.term.on}<button class="sec-act" title="Terminal here" aria-label="Terminal here" onclick={() => termHere((g.need[0] ?? g.rest[0]).id)}><Icon name="command-line" size={14} /></button>{/if}
           </div>
         {/if}
-        {#if ends.length && looseOpen === g.key && !(split && (!desk || slimList))}<Loose list={ends} />{/if}
+        {#if left && (ends.length || left.hidden) && looseOpen === g.key && !(split && (!desk || slimList))}<Loose view={left} hide={(item) => invoke("hide_loose", { repo: g.key, item }).then(() => readLoose(g.key)).catch(fail)} />{/if}
         {#each g.need as s (s.id)}
           <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
         {/each}

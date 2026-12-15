@@ -216,6 +216,7 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
             answer(app.clone(), arg(a, "id")?, arg(a, "choice")?);
             Ok(Value::Null)
         },
+        "hide_loose" => ok(hide_loose(arg(a, "repo")?, arg(a, "item")?)),
         "recent_dirs" => ok(recent_dirs(app.state())),
         "complete_path" => ok(complete_path(arg(a, "typed")?).into_iter().filter(|p| remote::in_root(root.as_deref(), p).is_ok()).collect::<Vec<_>>()),
         "new_session" => {
