@@ -144,6 +144,10 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 /* The web page on a computer (App sets .desk at >= 900 px): sidebar | list | detail. */
 .web .panel.desk { flex-direction: row; }
 .desk .main > .list { flex: none; width: clamp(320px, 30vw, 440px); } /* no room: it sat on top of the title */
+.desk .main > .list.split { width: 84px; }
+.desk .list.split .section > .icon:first-child { display: inline-flex; } /* the folder marks where a project starts */
+.main.focus > .list { display: none; } /* hidden, not removed: it keeps its scroll */
+.main.focus > .detail { border-left: 0; padding-inline: max(12px, calc(50% - 450px)); } /* a readable column */
 @media (hover: none) { .md .code :is(.copy, .run) { opacity: 1; } } /* nothing to hover on a touch screen */
 .web .code button { min-height: 32px; }
 .web .code .run { display: none; } /* Run / Play open a terminal on the PC… */

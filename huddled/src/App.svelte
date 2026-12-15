@@ -136,6 +136,14 @@
   $effect(() => void document.documentElement.classList.toggle("term", ui.term.on));
   const home = () => ((sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (triage = null));
   const split = $derived((desk || ui.size === "wide" || ui.size === "big" || ui.size === "huge") && !!cur); // wide, big, huge: detail beside the list
+  // On a computer: the sidebar shrinks to icons and the list to the mascot rail (remembered), or one agent takes the page.
+  const kept = (k: string) => { try { return localStorage.getItem(k) === "1"; } catch { return false; } };
+  const keep = (k: string, on: boolean) => { try { localStorage.setItem(k, on ? "1" : "0"); } catch {} return on; };
+  let slimSide = $state(kept("slimSide"));
+  let slimList = $state(kept("slimList"));
+  let zoom = $state(false);
+  const focus = $derived(desk && zoom && !!cur && !picking && !recent && !digestIds && !settings && !telling);
+  $effect(() => { if (!cur) zoom = false; }); // the next agent opens beside the list again
   // Keyboard: `hi` is the card the arrows move over (shown as selected); the open detail, when any, is the target.
   let hi = $state<string | null>(null);
   const order = $derived([...groups.flatMap((g) => [...g.need, ...(shut(g.key) ? [] : g.rest)]), ...(voiceOff ? [] : shownVoices)]);
@@ -157,10 +165,17 @@
   }
   function key(e: KeyboardEvent) {
     if ((e.target as HTMLElement).closest?.(".xterm")) return; // every key belongs to the shell, Esc included
+    if (e.key === "Escape" && focus) return void ((ui.reply = null), (zoom = false)); // the next Esc closes the agent
     if (e.key === "Escape") return void ((ui.reply = null), (triage = null), (sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false), (telling = false));
     if (!web && e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
     const el = e.target as HTMLElement;
     if (e.ctrlKey || e.altKey || e.metaKey || el.closest("input, textarea, select, [contenteditable]") || picking || digestIds || recent || settings || telling) return;
+    if (desk && (e.key === "b" || ((e.key === "l" || e.key === "z") && cur))) {
+      if (e.key === "b") slimSide = keep("slimSide", !slimSide);
+      else if (e.key === "l") slimList = keep("slimList", !slimList);
+      else zoom = !zoom;
+      return void e.preventDefault();
+    }
     if (triage) {
       const s = held ? null : cur;
       const k = e.key;
@@ -274,19 +289,20 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="panel" class:desk oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
-  {#if desk}
+  {#if desk && !focus}
     {@const agents = !picking && !recent && !digestIds && !telling && !settings && !triage}
-    <nav class="side">
-      <div class="brand"><span class="dot"></span> Agent Huddle</div>
-      <button class:on={agents} onclick={home}><Icon name="rectangle-stack" size={16} /> Agents <span class="count">{sessions.length}</span></button>
-      <button class:on={!!triage} class:need={needN > 0} disabled={!needN} onclick={openTriage}><Icon name="bell" size={16} /> Needs you <span class="count">{needN}</span></button>
-      <button class:on={picking} onclick={() => (home(), (picking = true))}><Icon name="plus" size={16} /> New session</button>
-      <button class:on={recent} onclick={() => (home(), (recent = true))}><Icon name="clock" size={16} /> Recent</button>
-      <button class:on={!!digestIds} onclick={() => (home(), openDigest())}><Icon name="queue-list" size={16} /> Summarize all</button>
-      <button class:on={telling} onclick={() => (home(), (telling = true))}><Icon name="user-group" size={16} /> Tell all agents</button>
-      {#if ui.term.on}<button class:on={ui.term.open} onclick={() => (ui.term.open = !ui.term.open)}><Icon name="command-line" size={16} /> Terminal</button>{/if}
+    <nav class="side" class:slim={slimSide}>
+      <div class="brand"><span class="dot"></span> <span class="lbl">Agent Huddle</span></div>
+      <button title="Agents" class:on={agents} onclick={home}><Icon name="rectangle-stack" size={16} /> <span class="lbl">Agents</span> <span class="count">{sessions.length}</span></button>
+      <button title="Needs you" class:on={!!triage} class:need={needN > 0} disabled={!needN} onclick={openTriage}><Icon name="bell" size={16} /> <span class="lbl">Needs you</span> <span class="count">{needN}</span></button>
+      <button title="New session" class:on={picking} onclick={() => (home(), (picking = true))}><Icon name="plus" size={16} /> <span class="lbl">New session</span></button>
+      <button title="Recent" class:on={recent} onclick={() => (home(), (recent = true))}><Icon name="clock" size={16} /> <span class="lbl">Recent</span></button>
+      <button title="Summarize all" class:on={!!digestIds} onclick={() => (home(), openDigest())}><Icon name="queue-list" size={16} /> <span class="lbl">Summarize all</span></button>
+      <button title="Tell all agents" class:on={telling} onclick={() => (home(), (telling = true))}><Icon name="user-group" size={16} /> <span class="lbl">Tell all agents</span></button>
+      {#if ui.term.on}<button title="Terminal" class:on={ui.term.open} onclick={() => (ui.term.open = !ui.term.open)}><Icon name="command-line" size={16} /> <span class="lbl">Terminal</span></button>{/if}
       <span class="spacer"></span>
-      <button class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" size={16} /> Needs me only</button>
+      <button title="Needs me only" class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" size={16} /> <span class="lbl">Needs me only</span></button>
+      <button title="{slimSide ? "Expand" : "Compact"} the sidebar (b)" aria-expanded={!slimSide} onclick={() => (slimSide = keep("slimSide", !slimSide))}><Icon name={slimSide ? "chevron-double-right" : "chevron-double-left"} size={16} /> <span class="lbl">Compact</span></button>
     </nav>
   {/if}
   <div class="col">
@@ -297,11 +313,15 @@
       <span class="dot" data-tauri-drag-region></span>
     {/if}
     <!-- beside the sidebar, which shows the name, the header names the view -->
-    <span class="title" data-tauri-drag-region>{desk ? (picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : telling ? "Tell all agents" : triage ? "Needs you" : "Agents") : "Agent Huddle"}</span>
+    <span class="title" data-tauri-drag-region>{focus && cur ? `${nick(cur.id)} · ${cur.dir}` : desk ? (picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : telling ? "Tell all agents" : triage ? "Needs you" : "Agents") : "Agent Huddle"}</span>
     {#if needN}<button class="need-count" class:pill={needN > 1} title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}>{needN} need{needN === 1 ? "s" : ""} you</button>{/if}
     <span class="spacer" data-tauri-drag-region></span>
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
     {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x.id)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
+    {#if desk && split}
+      {#if !focus}<button title="{slimList ? "Expand" : "Compact"} the agents list (l)" aria-expanded={!slimList} onclick={() => (slimList = keep("slimList", !slimList))}><Icon name={slimList ? "chevron-double-right" : "chevron-double-left"} /></button>{/if}
+      <button title={focus ? "Leave focus (z or Esc)" : "Focus on this agent (z)"} aria-pressed={focus} class:on={focus} onclick={() => (zoom = !zoom)}><Icon name={focus ? "arrows-pointing-in" : "arrows-pointing-out"} /></button>
+    {/if}
     {#if !desk}<Menu
       {fail}
       {muted}
@@ -340,8 +360,8 @@
     {#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}
   {:else if !collapsed}
     {#if triage && cur}{@render strip(triage)}{/if}
-    <div class="main">
-    <div class="list" class:split={split && !desk}>
+    <div class="main" class:focus>
+    <div class="list" class:split={split && (!desk || slimList)}>
       {#each groups as g (g.key)}
         {#if multi}
           <div class="section-row">
@@ -384,7 +404,7 @@
     </div>
   {/if}
   {#if desk && ui.term.open}<Terminal id={cur?.id ?? null} {fail} close={() => (ui.term.open = false)} />{/if}
-  {#if !collapsed && !picking && !digestIds && !recent && !settings && !telling && !(cur && !split) && !(ui.term.open && !desk)}<UsageBar {usage} active={shown && docVisible} />{/if}
+  {#if !collapsed && !picking && !digestIds && !recent && !settings && !telling && !(cur && !split) && !focus && !(ui.term.open && !desk)}<UsageBar {usage} active={shown && docVisible} />{/if}
   {#if toast}<div class="toast">{toast}</div>{/if}
   {#if ctx && ctxS}<CardMenu s={ctxS} x={ctx.x} y={ctx.y} done={() => (ctx = null)} {fail} />{/if}
   </div>
@@ -415,6 +435,11 @@
   .side .need { color: var(--lime); }
   .side .count { margin-left: auto; color: var(--muted); font-size: 12px; }
   .side .spacer { flex: 1; }
+  .side.slim { width: 64px; }
+  .side.slim .lbl { display: none; }
+  .side.slim .brand { justify-content: center; }
+  .side.slim button { justify-content: center; gap: 5px; padding-inline: 4px; }
+  .side.slim .count { margin-left: 0; }
   .pick { flex: 1; display: grid; place-items: center; color: var(--muted); border-left: 1px solid #2e2e2e; }
   .clear { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--lime); font-weight: 600; }
 </style>

@@ -9,6 +9,9 @@ import BellO from "heroicons/24/outline/bell.svg?raw";
 import BellSlashO from "heroicons/24/outline/bell-slash.svg?raw";
 import ChevronUpO from "heroicons/24/outline/chevron-up.svg?raw";
 import ChevronDownO from "heroicons/24/outline/chevron-down.svg?raw";
+import ArrowsPointingInO from "heroicons/24/outline/arrows-pointing-in.svg?raw";
+import ChevronDoubleLeftO from "heroicons/24/outline/chevron-double-left.svg?raw";
+import ChevronDoubleRightO from "heroicons/24/outline/chevron-double-right.svg?raw";
 import ArrowLeftO from "heroicons/24/outline/arrow-left.svg?raw";
 import CommandLineO from "heroicons/24/outline/command-line.svg?raw";
 import PencilSquareO from "heroicons/24/outline/pencil-square.svg?raw";
@@ -74,6 +77,9 @@ export const outline: Record<string, string> = {
   "chevron-up": ChevronUpO,
   "chevron-down": ChevronDownO,
   play: PlayO,
+  "arrows-pointing-in": ArrowsPointingInO,
+  "chevron-double-left": ChevronDoubleLeftO,
+  "chevron-double-right": ChevronDoubleRightO,
   "arrow-left": ArrowLeftO,
   "command-line": CommandLineO,
   "pencil-square": PencilSquareO,
