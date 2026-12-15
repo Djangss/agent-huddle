@@ -41,6 +41,8 @@ Restart huddled after changing it.
 
 Only the commands the widget needs are served (`POST /api/<command>`); desktop-only ones (jump, open terminal, sounds, settings, voice) answer 404. Events arrive on the WebSocket `GET /api/events`. Pasted images are capped at 10 MiB; in the web page the paperclip next to Send picks photos or files. An image in another format (HEIC) or over the cap is re-encoded to JPEG first; any other file (`POST /api/save_upload`, up to 100 MiB) is saved under its own name in `~/.cache/agent-huddle/upload/<time>/`, and its path goes into the reply.
 
+In the detail view, tap the model name at the bottom to change the session's **model** or **effort** (`POST /api/set_model`, tmux sessions at their prompt only). The change is for that session: the default for new sessions is put back.
+
 `GET /api/file?id=<session>&path=<path>` downloads any regular file under `root` (a relative path starts in that session's folder), up to 200 MiB. In the web page, a file path in a message's inline code is underlined: tap it to download. The file is always sent as an attachment with `Content-Security-Policy: sandbox`, never shown inline, so an HTML or SVG file an agent wrote cannot run on this origin.
 
 Browser requests whose `Origin` does not match `X-Forwarded-Host` (or `Host`) get 403, a guard against cross-site requests. The proxy must keep `Host` or set `X-Forwarded-Host`; Caddy does both by default. Otherwise the app's own calls fail with 403.

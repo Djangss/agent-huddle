@@ -35,9 +35,9 @@
 - `restore(path: &Path, before: &Value, key: &str) -> Result<(), String>`
 - `switch(pane: &str, cmd: &str) -> Result<Option<String>, String>`: the effort now in use, when known
 
-- [ ] Tests: `only_known_names`, `reads_the_result_under_our_command`, `restores_only_its_key_through_a_symlink`
-- [ ] Run `cargo test -p huddle-core switch`: fails to compile
-- [ ] Implement, rerun: passes. Commit.
+- [x] Tests: `only_known_names`, `reads_the_result_under_our_command`, `restores_only_its_key_through_a_symlink`
+- [x] Run `cargo test -p huddle-core switch`: fails to compile
+- [x] Implement, rerun: passes. Commit.
 
 ### Task 2: Effort on the session, and the endpoint
 
@@ -45,15 +45,15 @@
 
 **Interfaces, produces:** `POST /api/set_model` with `{id, model}` or `{id, effort}`; `effort: string | null` on each session.
 
-- [ ] Test `effort_comes_from_the_last_assistant_line`
-- [ ] `set_model` uses `find`, `gate` and `can_reply` like `say`, then stores the returned effort
-- [ ] `cargo test --workspace --exclude huddled` passes and `cargo check -p huddled` is clean. Commit.
+- [x] Test `effort_comes_from_the_last_assistant_line`
+- [x] `set_model` uses `find`, `gate` and `can_reply` like `say`, then stores the returned effort
+- [x] `cargo test --workspace --exclude huddled` passes and `cargo check -p huddled` is clean. Commit.
 
 ### Task 3: The sheet
 
 **Files:** Create `huddled/src/ModelSheet.svelte`. Modify `huddled/src/Footer.svelte`, `huddled/src/Detail.svelte`, `huddled/src/types.ts`, `docs/REMOTE.md`, `docs/HOW-IT-WORKS.md`.
 
-- [ ] Sheet as in the mockup: tap sends a model, release sends an effort, an error puts the control back
-- [ ] The footer shows the effort; in the web detail view the model is the button that opens the sheet, for tmux sessions only
-- [ ] `node --test`, `pnpm check` and `pnpm build` pass. Commit.
-- [ ] Live check on a throwaway session: one model switch and one effort switch, `settings.json` unchanged afterwards
+- [x] Sheet as in the mockup: tap sends a model, release sends an effort, an error puts the control back
+- [x] The footer shows the effort; in the web detail view the model is the button that opens the sheet, for tmux sessions only
+- [x] `node --test`, `pnpm check` and `pnpm build` pass. Commit.
+- [x] Live check on a throwaway session: one model switch and one effort switch, `settings.json` unchanged afterwards

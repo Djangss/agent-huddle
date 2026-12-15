@@ -164,6 +164,19 @@ mod tests {
         assert_eq!(seen("Bash command\n rm -rf x\n Do you want to proceed?\n ❯ 1. Yes\n   2. No", "/model haiku"), Seen::Pending);
     }
 
+    /// Real switches in a throwaway session at its prompt: `HUDDLE_REAL_PANE=%N cargo test -p huddle-core real_switch -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn real_switch() {
+        let pane = std::env::var("HUDDLE_REAL_PANE").unwrap();
+        let before = read(&settings_path()).unwrap();
+        for (m, e) in [(Some("haiku"), None), (None, Some("high")), (Some("sonnet"), None), (None, Some("medium"))] {
+            let cmd = command(m, e).unwrap();
+            println!("{cmd}: {:?}", switch(&pane, &cmd).unwrap());
+            assert_eq!(read(&settings_path()).unwrap(), before);
+        }
+    }
+
     #[test]
     fn restores_only_its_key_through_a_symlink() {
         use std::os::unix::fs::PermissionsExt;

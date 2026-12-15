@@ -1,9 +1,13 @@
 <script lang="ts">
+  import { web } from "./transport";
+  import ModelSheet from "./ModelSheet.svelte";
   import Refs from "./Refs.svelte";
   import type { Session } from "./types";
   let { s, fail, refs = true }: { s: Session; fail?: (e: unknown) => void; refs?: boolean } = $props(); // refs: false in the detail view, which shows them at the top
   const modes: Record<string, string> = { plan: "plan", auto: "auto", acceptEdits: "accept", bypassPermissions: "bypass" };
   const mode = $derived(modes[s.mode]);
+  const uses = $derived([s.model, s.effort].filter(Boolean).join(" · "));
+  let sheet = $state(false); // model and effort, from the web detail view
   const blocks = $derived(s.ctx_pct == null ? 0 : Math.max(1, Math.round(s.ctx_pct / 25)));
 </script>
 
@@ -18,9 +22,12 @@
       </span>
     {/if}
     {#if mode}<span class:bypass={s.mode === "bypassPermissions"}>{mode}</span>{/if}
-    {#if s.model}<span>{s.model}</span>{/if}
+    {#if web && !refs && s.tmux_pane && !s.voice}
+      <span><button class="uses" aria-haspopup="dialog" title="Change model or effort" onclick={() => (sheet = true)}>{uses || "Model"}</button></span>
+    {:else if uses}<span>{uses}</span>{/if}
   </span>
 </div>
+{#if sheet}<ModelSheet {s} done={() => (sheet = false)} />{/if}
 
 <style>
   .footer { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--muted); min-width: 0; }
@@ -33,5 +40,6 @@
   .gauge b:last-of-type { margin-right: 4px; }
   .gauge.hot { color: #f5a623; }
   .gauge.hot b.on { background: #f5a623; }
+  .uses { min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
   .bypass { color: #ef5350; }
 </style>
