@@ -77,7 +77,7 @@ header button.on { color: var(--lime); }
 .sec-act { background: none; border: 0; padding: 6px 5px 0; color: var(--muted); cursor: pointer; display: flex; align-items: center; } /* same top padding as .section: icons line up */
 .sec-act:hover { color: var(--text); }
 @media (pointer: coarse) { .sec-act { padding: 6px 10px 0; } } /* a finger, not a mouse */
-.sec-act.ends { font: inherit; font-size: 11px; white-space: nowrap; }
+.sec-act.ends { gap: 4px; font: inherit; font-size: 11px; white-space: nowrap; }
 .sec-act.ends[aria-expanded="true"] { color: var(--text); }
 .list.split .sec-act { display: none; }
 .section.need { color: var(--lime); } /* a project with an agent that needs you */

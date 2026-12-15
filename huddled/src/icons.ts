@@ -1,5 +1,6 @@
 // Heroicons v2 (MIT, Tailwind Labs). Only the icons the UI uses are bundled; names are the Heroicons file names.
 import ArrowTopRightOnSquareO from "heroicons/24/outline/arrow-top-right-on-square.svg?raw";
+import LinkSlashO from "heroicons/24/outline/link-slash.svg?raw";
 import PlayO from "heroicons/24/outline/play.svg?raw";
 import PaperClipO from "heroicons/24/outline/paper-clip.svg?raw";
 import RectangleStackO from "heroicons/24/outline/rectangle-stack.svg?raw";
@@ -113,6 +114,7 @@ export const outline: Record<string, string> = {
   "code-bracket-square": CodeBracketSquareO,
   "arrow-up-tray": ArrowUpTrayO,
   "link": LinkO,
+  "link-slash": LinkSlashO,
   "folder-open": FolderOpenO,
   "document-duplicate": DocumentDuplicateO,
   "sparkles": SparklesO,

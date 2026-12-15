@@ -379,7 +379,7 @@
               <Icon name="folder-open" size={14} /> {g.name} <span class="count">{g.need.length + g.rest.length}</span>
               <span class="spacer"></span>{#if multi}<Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />{/if}
             </button>
-            {#if ends.length}<button class="sec-act ends" title="Work left behind: uncommitted, not pushed or without a PR" aria-expanded={looseOpen === g.key} onclick={() => ((looseOpen = looseOpen === g.key ? null : g.key), looseOpen && readLoose(g.key, true).catch(fail))}>{ends.length} loose end{ends.length === 1 ? "" : "s"}</button>{/if}
+            {#if ends.length}<button class="sec-act ends" title="Work left behind: uncommitted, not pushed or without a PR" aria-expanded={looseOpen === g.key} onclick={() => ((looseOpen = looseOpen === g.key ? null : g.key), looseOpen && readLoose(g.key, true).catch(fail))}><Icon name="link-slash" size={14} /> {ends.length} loose end{ends.length === 1 ? "" : "s"}</button>{/if}
             <button class="sec-act" title="New session in {g.name}" aria-label="New session in {g.name}" onclick={() => invoke("new_session", { dir: g.key, model: "", prompt: "" }).catch(fail)}><Icon name="plus" size={14} /></button>
             {#if !web || ui.term.on}<button class="sec-act" title="Terminal here" aria-label="Terminal here" onclick={() => termHere((g.need[0] ?? g.rest[0]).id)}><Icon name="command-line" size={14} /></button>{/if}
           </div>
