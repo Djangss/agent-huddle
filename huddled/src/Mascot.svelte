@@ -6,9 +6,10 @@
   import "blobatar/gaze.css";
   import { idleSeeds } from "blobatar/idle";
   import { solid } from "./icons";
-  import { activity, cue, mood, motion, slow, type Act } from "./mood";
+  import { activity, cue, mood, motion, reaction, slow, type Act } from "./mood";
   import { character } from "./names";
   import "./tick";
+  import { untrack } from "svelte";
   import { quiet } from "./pop";
   import { ui } from "./ui.svelte";
   import type { Session, State } from "./types";
@@ -111,15 +112,17 @@
   const sticky = $derived(s ? mood(s) : null);
   const face = $derived((blip || sticky ? FACES[(blip || sticky) as keyof typeof FACES] : FACE[st]));
   const brief = $derived(s ? cue(s) : null);
-  let prev: { st: State; brief: string | null; flash: string; sub?: string } | undefined; // not reactive: only read by the effect below
-  let nodAt = 0;
+  let prev: { st: State; brief: string | null; flash: string; out?: Session } | undefined; // not reactive: only read by the effect below
+  let exhaleAt = 0;
   $effect(() => {
-    const now = { st, brief, flash, sub: s?.subtitle };
+    const now = { st, brief, flash, out: s };
     if (live && prev) {
       if (st !== prev.st) anim = st === "done" ? "hop" : st === "error" ? "shake" : prev.st === "idle" && st === "working" ? "stretch" : "";
       if (brief && brief !== prev.brief) blink(brief);
-      // One tool call = one subtitle change: nod, at most every 2 s, so a stuck agent visibly stops.
-      if (st === "working" && prev.st === "working" && now.sub !== prev.sub && Date.now() - nodAt >= 2000 && !quiet()) (anim = "nod"), (nodAt = Date.now());
+      // What just came out. A finished tool exhales at most every 2 s, and never over another reaction.
+      const shot = s && !quiet() ? reaction(prev.out, s) : null;
+      if (shot === "exhale") st === "working" && !untrack(() => anim) && Date.now() - exhaleAt >= 2000 && ((anim = shot), (exhaleAt = Date.now()));
+      else if (shot) anim = shot;
       if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash && pet();
     }
     if (st !== prev?.st) {
@@ -129,6 +132,12 @@
       if (live && st === "idle") sleepT = setTimeout(() => (asleep = true), 300_000);
     }
     prev = now;
+  });
+  // Stuck in a loop or failing again and again: a tense tremble every 4 s while it lasts.
+  (() => {
+    if (!live || st !== "working" || sticky !== "mad") return;
+    const t = setInterval(() => !anim && !quiet() && (anim = "tremble"), 4000);
+    return () => clearInterval(t);
   });
   // Collective rest: nothing needs you any more, everyone yawns once. Mounting mid-session does not replay it.
   let seenRest = ui.rest;
@@ -212,7 +221,11 @@
   .heart { position: fixed; z-index: 50; color: #ff5c8a; pointer-events: none; animation: float 900ms ease-out forwards; }
   .slump { animation: slump 500ms ease-out; }
   .stretch { animation: stretch 500ms ease-out; }
-  .nod { animation: nod 350ms ease-out; }
+  .flinch { animation: flinch 350ms ease-out; }
+  .launch { animation: launch 700ms cubic-bezier(.3, .7, .4, 1); }
+  .puff { animation: puff 800ms ease-in-out; }
+  .exhale { animation: exhale 350ms ease-out; }
+  .tremble { animation: tremble 400ms linear; }
   .yawn { animation: yawn 1100ms ease-in-out; }
   .bye { animation: wave 400ms ease-in-out; }
   /* Blobatar's amplitudes: the bob is 1.1 units of its 100-unit viewBox */
@@ -234,7 +247,11 @@
   @keyframes float { from { transform: translateY(0) scale(0.4); opacity: 0; } 25% { opacity: 1; transform: translateY(-40%) scale(1); } to { transform: translateY(-160%) scale(0.9); opacity: 0; } }
   @keyframes slump { 30% { transform: translateY(12%) scale(1.05, 0.9); } 70% { transform: translateY(10%) scale(1.04, 0.92); } }
   @keyframes stretch { 40% { transform: scaleY(1.15) translateY(-6%); } }
-  @keyframes nod { 40% { transform: translateY(8%) scale(1.03, 0.95); } }
+  @keyframes flinch { 30% { transform: translateX(-8%) scale(0.88, 1.06) rotate(-6deg); } 60% { transform: translateX(-4%) scale(1.06, 0.92); } }
+  @keyframes launch { 20% { transform: translateY(6%) scale(1.16, 0.8); } 50% { transform: translateY(-50%) scale(0.88, 1.16); } 80% { transform: translateY(0) scale(1.12, 0.88); } }
+  @keyframes puff { 35%, 70% { transform: scale(1.12) translateY(-3%); } }
+  @keyframes exhale { 40% { transform: translateY(4%) scale(1.03, 0.95); } }
+  @keyframes tremble { 20%, 60% { transform: translateX(-2%); } 40%, 80% { transform: translateX(2%); } }
   @keyframes yawn { 35%, 65% { transform: scale(0.94, 1.12) translateY(-4%); } }
   @keyframes wave { 25% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } 75% { transform: rotate(-10deg); } }
   @media (prefers-reduced-motion: reduce) {

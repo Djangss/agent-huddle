@@ -46,3 +46,17 @@ export function activity(s: Pick<Session, "running" | "stopped"> & { steps?: Ses
 
 /** A command running for more than 30 s (`now` in unix seconds): the bounce slows down. */
 export const slow = (s: Pick<Session, "running">, now: number) => s.running?.[0] === "Bash" && now - s.running[1] > 30;
+
+type Out = Partial<Pick<Session, "fails" | "tests" | "pushed" | "pr_url" | "steps">>;
+export type Shot = "flinch" | "launch" | "puff" | "exhale";
+
+/** One-shot movement for a result that just came in, or null. No `prev` (first sight of the session): nothing replays. */
+export function reaction(prev: Out | undefined, next: Out): Shot | null {
+  if (!prev) return null;
+  if ((next.fails ?? 0) > (prev.fails ?? 0)) return "flinch";
+  if ((next.pushed && !prev.pushed) || (next.pr_url && next.pr_url !== prev.pr_url)) return "launch";
+  if (next.tests && !prev.tests) return "puff";
+  // The newest success, not their count: the list is capped, so the count stops growing.
+  const last = (o: Out) => Math.max(0, ...(o.steps ?? []).map((x) => (x.ok ? (x.end ?? 0) : 0)));
+  return last(next) > last(prev) ? "exhale" : null;
+}

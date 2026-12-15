@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { State } from "./types.ts";
-import { activity, cue, mood, motion, oldestNeed, settled, slow } from "./mood.ts";
+import { activity, cue, mood, motion, oldestNeed, reaction, settled, slow } from "./mood.ts";
 
 const s = (labels: string[], ctx_pct: number | null = null) => ({ chips: labels.map((label) => ({ icon: "", label, tone: "", family: "status" as const, url: null })), ctx_pct });
 
@@ -70,4 +70,19 @@ test("a command is slow after 30 s", () => {
   assert.equal(slow({ running: ["Bash", 100] }, 131), true);
   assert.equal(slow({ running: ["Read", 100] }, 500), false);
   assert.equal(slow({}, 500), false);
+});
+
+const out = (o = {}) => ({ fails: 0, tests: null, pushed: false, pr_url: null, steps: [], ...o });
+
+test("one reaction per new result", () => {
+  assert.equal(reaction(undefined, out({ fails: 2, tests: true })), null); // widget opened mid-session
+  assert.equal(reaction(out(), out({ fails: 1 })), "flinch");
+  assert.equal(reaction(out({ fails: 1 }), out({ fails: 1 })), null);
+  assert.equal(reaction(out({ fails: 3, tests: true, pushed: true, steps: [step("Bash", true, 5)] }), out()), null); // new prompt
+  assert.equal(reaction(out(), out({ tests: true })), "puff");
+  assert.equal(reaction(out(), out({ pushed: true, tests: true })), "launch");
+  assert.equal(reaction(out(), out({ pr_url: "https://x/pull/1" })), "launch");
+  assert.equal(reaction(out({ steps: [step("Read", null)] }), out({ steps: [step("Read", true, 5)] })), "exhale");
+  assert.equal(reaction(out({ steps: [step("Read", null)] }), out({ steps: [step("Read", false, 5)] })), null);
+  assert.equal(reaction({}, {}), null);
 });
