@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Models: `haiku`, `sonnet`, `opus`, `fable`. Efforts: `low`, `medium`, `high`, `xhigh`, `max`. Nothing else is ever typed.
+- Models: `haiku`, `sonnet`, `opus` (Fable dropped, see the spec). Efforts: `low`, `medium`, `high`, `xhigh`, `max`. Nothing else is ever typed.
 - Only the "Switch model?" dialog is confirmed, once, and only for a model switch.
 - `settings.json` can be a symlink: write to its target, keep its mode.
 - Web page only; the desktop widget gets no sheet.

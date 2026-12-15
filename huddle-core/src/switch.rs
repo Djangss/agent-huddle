@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-pub const MODELS: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
+/// No Fable: without usage credits `/model fable` opens a billing dialog, which nobody can answer from the sheet.
+pub const MODELS: [&str; 3] = ["haiku", "sonnet", "opus"];
 pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 const TIMEOUT: Duration = Duration::from_secs(6);
 
@@ -136,7 +137,7 @@ mod tests {
         for e in EFFORTS {
             assert_eq!(command(None, Some(e)), Ok(format!("/effort {e}")));
         }
-        for bad in ["", "Opus", "opus\n", "opus; ls", "claude-opus-5-5"] {
+        for bad in ["", "Opus", "opus\n", "opus; ls", "claude-opus-5-5", "fable"] {
             assert!(command(Some(bad), None).is_err() && command(None, Some(bad)).is_err(), "{bad:?}");
         }
         assert!(command(None, None).is_err() && command(Some("opus"), Some("low")).is_err());
@@ -170,7 +171,7 @@ mod tests {
     fn real_switch() {
         let pane = std::env::var("HUDDLE_REAL_PANE").unwrap();
         let before = read(&settings_path()).unwrap();
-        for (m, e) in [(Some("haiku"), None), (None, Some("high")), (Some("sonnet"), None), (None, Some("medium"))] {
+        for (m, e) in MODELS.map(|m| (Some(m), None)).into_iter().chain(EFFORTS.map(|e| (None, Some(e)))) {
             let cmd = command(m, e).unwrap();
             println!("{cmd}: {:?}", switch(&pane, &cmd).unwrap());
             assert_eq!(read(&settings_path()).unwrap(), before);

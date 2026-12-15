@@ -14,7 +14,7 @@ Switching while busy, switching all sessions at once, the desktop widget.
 
 ## Interface
 - The model name in the detail view's footer becomes a button, `Opus 5.5 · medium`, that opens a bottom sheet.
-- Model: four buttons (Haiku, Sonnet, Opus, Fable). Switches on tap.
+- Model: three buttons (Haiku, Sonnet, Opus). Switches on tap. Fable was planned and dropped: without usage credits `/model fable` opens a billing dialog, which would leave the session stuck.
 - Effort: native range input with five stops (low, medium, high, xhigh, max). Switches on release (`change`, not `input`).
 - Disabled while the session is busy or waiting on a dialog. No sheet for voice agents or sessions outside tmux.
 - On failure the control goes back to its previous value and the sheet shows the error.

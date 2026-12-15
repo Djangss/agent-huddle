@@ -7,7 +7,7 @@
   import type { Session } from "./types";
   // Web: model (buttons, on tap) and effort (slider, on release) of this session. The names match huddle-core's switch.rs.
   let { s, done }: { s: Session; done: () => void } = $props();
-  const MODELS = ["haiku", "sonnet", "opus", "fable"], EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+  const MODELS = ["haiku", "sonnet", "opus"], EFFORTS = ["low", "medium", "high", "xhigh", "max"];
   let want = $state<{ model?: string; effort?: string } | null>(null); // being sent
   let drag = $state<number | null>(null); // slider position while the finger is down
   let note = $state<{ text: string; tone: "ok" | "bad" } | null>(null);
@@ -62,7 +62,7 @@
   fieldset:disabled * { cursor: default; }
   .lab { display: flex; justify-content: space-between; margin: 10px 0 8px; font-size: 15px; font-weight: 600; }
   output { color: var(--lime); }
-  .models { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .models { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .models button { min-height: 52px; border: 0; border-radius: 12px; background: #333; font-size: 15px; font-weight: 500; padding: 0; }
   .models button[aria-pressed="true"] { background: var(--lime); color: #111; font-weight: 700; }
   input { appearance: none; display: block; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; touch-action: pan-y; }
