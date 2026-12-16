@@ -682,7 +682,7 @@ static ONE_GH: Mutex<()> = Mutex::new(());
 fn check_prs(app: &AppHandle) {
     let app = app.clone();
     thread::spawn(move || {
-        let _g = ONE_GH.lock().unwrap();
+        let Ok(_g) = ONE_GH.try_lock() else { return }; // still due: the next event or the 30 s tick asks
         let urls = pr::due(&mut app.state::<Shared>().lock().unwrap(), now());
         if urls.is_empty() || demo::on() {
             return;
