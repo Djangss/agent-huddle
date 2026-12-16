@@ -39,13 +39,6 @@
   const way = $derived(stages(s, turns));
   // Two messages can start in the same second.
   const keys = $derived(turns.map((t, i) => `${t.at}${turns[i - 1]?.at === t.at ? `-${i}` : ""}`));
-  // The newest chapter opens by itself and stays open when a newer one comes: nothing folds under the reader.
-  let opened = $state<Record<string, boolean>>({});
-  $effect.pre(() => {
-    const k = keys.at(-1);
-    if (k) untrack(() => (opened[k] ??= true));
-  });
-
   // On opening, the view goes to what matters: the request, the reply, else the newest step. It follows only while nobody scrolled away.
   let mid: HTMLElement;
   let left = -1; // where the last move left it
@@ -53,6 +46,18 @@
   $effect.pre(() => {
     void [key, got];
     follow = !mid || left < 0 || Math.abs(mid.scrollTop - left) < 4;
+  });
+  // The newest chapter opens by itself. It folds again once more than two messages old, but not one you opened, nor while you
+  // read further up: nothing folds under the reader.
+  let opened = $state<Record<string, boolean>>({});
+  const byHand = new Set<string>();
+  const show = (k: string, on: boolean) => (byHand.add(k), (opened[k] = on));
+  $effect.pre(() => {
+    const ks = keys;
+    untrack(() => {
+      if (ks.length) opened[ks.at(-1)!] ??= true;
+      if (follow) for (const k of ks.slice(0, -3)) if (opened[k] && !byHand.has(k)) opened[k] = false;
+    });
   });
   $effect(() => {
     void [key, got];
@@ -75,7 +80,7 @@
   async function go(k: Stage) {
     const i = where(k);
     if (i >= 0) {
-      opened[keys[i]] = true;
+      show(keys[i], true);
       await tick();
       return hit([...mid.querySelectorAll(`.ch:nth-of-type(${i + 1}) [data-stage="${k}"]`)].at(-1));
     }
@@ -124,7 +129,7 @@
     <div class="column">
       {#each turns as t, i (keys[i])}
         {@const last = i === turns.length - 1}
-        <Chapter {t} {file} live={live && last} pending={last ? s.pending : null} open={!!opened[keys[i]]} toggle={() => (opened[keys[i]] = !opened[keys[i]])} reply={last && t.reply ? said : undefined} />
+        <Chapter {t} {file} live={live && last} pending={last ? s.pending : null} open={!!opened[keys[i]]} toggle={() => show(keys[i], !opened[keys[i]])} reply={last && t.reply ? said : undefined} />
       {:else}<p class="note hello">{s.subtitle}</p>{/each}
       {#if note}<p class="note" class:bad={s.state === "error"}>{note}</p>{/if}
       {#if s.pending}<div class="request"><Perm {s} {answer} part="what" /><Ask {s} {answer} full cards /></div>{/if}

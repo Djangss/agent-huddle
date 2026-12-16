@@ -40,7 +40,7 @@ It fails if the page ever moves away from something the user is reading or typin
 
 ### Story
 - **Stage line**, always visible: issue, plan, code, tests, PR, CI, merge. Only stages that happened or are happening show, plus Merge once a PR exists. Tests loses its tick when code changed after the last run. A click opens the chapter and marks the step. No line for work that has none of these.
-- **Chapters**, one per message, oldest first, the last one open. A folded one shows the message and the first line of the reply.
+- **Chapters**, one per message, oldest first, the last one open. One that opened by itself folds again once it is more than two messages old, unless the reader scrolled up. A folded one shows the message and the first line of the reply.
 - A chapter lists what the agent looked at, changed, ran, checked, decided and delivered, then its reply. Steps of the same kind between two checks share one line; a click shows them one by one. Failed tests stay visible.
 - Everything is derived by fixed rules from hook events, never guessed: "Tests failed", not why.
 - The daemon keeps the last 20 turns of a session, without tool output, in `story/<session>.json` in the state folder. They are not part of the session broadcast: the page asks for the open agent only. Files untouched for 30 days are deleted.
