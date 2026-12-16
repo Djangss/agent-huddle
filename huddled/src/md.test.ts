@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isPath, links, md, mdCacheSize, MD_CACHE_MAX, shellCmd } from "./md.ts";
+import { isPath, links, md, mdCacheSize, MD_CACHE_MAX, readable, shellCmd } from "./md.ts";
 
 test("script tags are shown as text", () => {
   const h = md("<script>alert(1)</script>");
@@ -72,4 +72,10 @@ test("file paths in code spans", () => {
   for (const p of ["make install", "foo()", "src/", "a.b()", "--flag", "v1", "x = 1", "https://a.io/b"]) assert.ok(!isPath(p), p);
   assert.match(md("see `src/a.rs`"), /<code class="path">src\/a.rs<\/code>/);
   assert.match(md("run `make`"), /<code>make<\/code>/);
+});
+
+test("readable: UTF-8 text only", () => {
+  assert.equal(readable(new TextEncoder().encode("# Été\n")), "# Été\n");
+  assert.equal(readable(new Uint8Array([0x50, 0x4b, 0, 1])), null); // NUL: binary
+  assert.equal(readable(new Uint8Array([0xff, 0xd8, 0xff])), null); // not UTF-8
 });

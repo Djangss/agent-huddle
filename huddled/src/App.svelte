@@ -7,7 +7,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import Card from "./Card.svelte";
   import CardMenu from "./CardMenu.svelte";
-  import { copyCode, download } from "./md";
+  import { copyCode, openPath } from "./md";
   import { byProject } from "./groups";
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
@@ -23,6 +23,7 @@
   import Broadcast from "./Broadcast.svelte";
   import Icon from "./Icon.svelte";
   import Terminal from "./Terminal.svelte";
+  import Reader from "./Reader.svelte";
   import Loose from "./Loose.svelte";
   import type { LooseView, Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
@@ -173,6 +174,7 @@
   }
   function key(e: KeyboardEvent) {
     if ((e.target as HTMLElement).closest?.(".xterm")) return; // every key belongs to the shell, Esc included
+    if (ui.read) return void (e.key === "Escape" && (ui.read = null)); // no shortcut answers a card hidden behind the reader
     if (e.key === "Escape" && focus) return void ((ui.reply = null), (zoom = false)); // the next Esc closes the agent
     if (e.key === "Escape") return void ((ui.reply = null), (triage = null), (sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false), (telling = false));
     if (!web && e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
@@ -289,11 +291,13 @@
   });
 </script>
 
-<svelte:document onclickcapture={(e) => (web && download(e, fail), copyCode(e, web ? (ui.term.on ? (cmd, el, go) => ((ui.term.req = { cmd, go, id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null }), (ui.term.open = true)) : undefined) : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail)))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
+<svelte:document onclickcapture={(e) => (web && openPath(e, (id, title) => (ui.read = { id, title })), copyCode(e, web ? (ui.term.on ? (cmd, el, go) => ((ui.term.req = { cmd, go, id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null }), (ui.term.open = true)) : undefined) : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail)))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window
   onkeydown={key}
   onresize={hitArea}
 />
+
+{#if ui.read}<Reader r={ui.read} done={() => (ui.read = null)} {fail} />{/if}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="panel" class:desk oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Session } from "./types";
   import { web } from "./transport";
+  import { ui } from "./ui.svelte";
   let { s, answer }: { s: Session; answer: (id: string, choice: string) => void } = $props();
   const risky = $derived(s.pending?.kind === "risky");
   const plan = $derived(s.pending?.kind === "plan");
@@ -23,6 +24,7 @@
 {#if s.pending && !s.pending.questions}
   {#if plan}
     <div class="cmd plan">{s.pending.plan ?? s.pending.detail}</div>
+    {#if web && s.pending.plan}<button class="read" onclick={(e) => (e.stopPropagation(), (ui.read = { id: s.id, title: "Plan", text: s.pending!.plan! }))}>Read full plan</button>{/if}
   {:else}
     {#if s.pending.desc}<div class="desc">{s.pending.desc}</div>{/if}
     <div class="cmd" class:risky>{s.pending.tool}: {s.pending.detail}</div>
@@ -54,6 +56,7 @@
     font: inherit; font-size: 12px; cursor: pointer; transition: filter 150ms ease-out;
   }
   button:hover { filter: brightness(1.25); }
+  .read { margin-top: 6px; }
   .allow { background: var(--lime); color: #111; font-weight: 600; }
   .allow.risky { background: #d33; color: #fff; }
   .allow.armed { background: #f33; box-shadow: 0 0 0 2px #fff3; }

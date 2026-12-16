@@ -14,24 +14,28 @@ const inline = (t: string) => {
     .replace(/\u0000(\d+)\u0000/g, (_, i) => `<code${isPath(codes[+i]) ? ' class="path"' : ""}>${codes[+i]}</code>`);
 };
 
-/** A code span that names a file: a path with a `/`, or `name.ext`; `:line` allowed. The phone downloads it on tap. */
+/** A code span that names a file: a path with a `/`, or `name.ext`; `:line` allowed. The phone opens it on tap. */
 export const isPath = (c: string) => /^[\w.~@+-]*\/?([\w.@+-]+\/)*[\w@+-][\w.@+-]*(:\d+){0,2}$/.test(c) && (c.includes("/") || /\.[a-z][a-z0-9]{0,4}(:\d+){0,2}$/i.test(c)) && !c.endsWith("/");
 
-/** Web: tapping a file path in a message downloads it from the PC (`GET /api/file`, relative to the session's folder). */
-export function download(e: MouseEvent, fail: (e: unknown) => void) {
+/** Web: tapping a file path in a message opens it in the reader (relative to the session's folder). */
+export function openPath(e: MouseEvent, read: (id: string, path: string) => void) {
   const c = (e.target as Element | null)?.closest?.("code.path");
   const id = c?.closest<HTMLElement>("[data-session]")?.dataset.session;
   if (!c || !id) return;
   e.stopPropagation();
-  const path = (c.textContent ?? "").replace(/(:\d+){1,2}$/, "");
-  fetch(`/api/file?${new URLSearchParams({ id, path })}`, { credentials: "include" })
-    .then(async (r) => {
-      if (!r.ok) throw (await r.text()).slice(0, 120) || r.statusText;
-      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await r.blob()), download: path.split("/").pop() });
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    })
-    .catch(fail);
+  read(id, (c.textContent ?? "").replace(/(:\d+){1,2}$/, ""));
+}
+
+/** The reader shows files up to this size; a bigger one is only downloaded. */
+export const READ_MAX = 1 << 20;
+/** A file's bytes as text, null when it is not UTF-8 text. */
+export function readable(b: Uint8Array): string | null {
+  if (b.includes(0)) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(b);
+  } catch {
+    return null;
+  }
 }
 
 // Code blocks get a copy button (Heroicons square-2-stack); App routes its click to copyCode.
