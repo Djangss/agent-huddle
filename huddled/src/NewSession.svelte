@@ -146,7 +146,7 @@
   .ic { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 4px; display: flex; }
   .ic:hover:not(:disabled) { color: var(--lime); }
   .ic:disabled { opacity: 0.3; cursor: default; }
-  .crumb span { flex: 1; min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .crumb span { flex: 1; min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; unicode-bidi: plaintext; text-align: left; }
   .use { background: none; border: 1px solid var(--lime); color: var(--lime); border-radius: 6px; padding: 2px 8px; font: inherit; cursor: pointer; }
   .opts button :global(svg) { width: 14px; height: 14px; vertical-align: -2px; }
   .tabs { display: flex; gap: 6px; }
