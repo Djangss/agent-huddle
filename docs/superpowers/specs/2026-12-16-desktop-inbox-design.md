@@ -1,6 +1,6 @@
-# Desktop web page: inbox and polish
+# Desktop web page: inbox, story and polish (#160)
 
-Status: waiting for approval.
+Status: approved on 2026-12-16, from a clickable mock.
 
 ## Why
 
@@ -11,8 +11,9 @@ The web page on a computer (900 px and wider) is the phone page stretched. The m
 - See what every agent is doing or has just said without opening it.
 - See what is new since the last look.
 - Answer requests in one place, one after the other.
+- Read how a piece of work got to where it is, hours later.
 
-Non-goals: the phone page, the desktop widget, new daemon commands, a third column (the work panel was not chosen).
+Non-goals: the phone page, the desktop widget, an AI summary of the work, a third column (the work panel was not chosen).
 It fails if the page ever moves away from something the user is reading or typing.
 
 ## Approaches
@@ -31,10 +32,17 @@ It fails if the page ever moves away from something the user is reading or typin
 
 ### Detail
 - One header line with a small mascot, name, task, issue and PR. The large mascot goes away on desktop.
-- The last prompt shows above the reply. Earlier exchanges stay in History.
+- The story takes the place of the reply bubble, "What it did", Steps and History (below).
 - Changes starts open and shows the file list. Each file's diff stays folded.
 - A plan shows rendered and in full, with Approve and Keep planning always visible under it. Files still open in the reader.
 - Text is at most 900 px wide.
+
+### Story
+- **Stage line**, always visible: issue, plan, code, tests, PR, CI, merge. Only stages that happened or are happening show, plus Merge once a PR exists. Tests loses its tick when code changed after the last run. A click opens the chapter and marks the step. No line for work that has none of these.
+- **Chapters**, one per message, oldest first, the last one open. A folded one shows the message and the first line of the reply.
+- A chapter lists what the agent looked at, changed, ran, checked, decided and delivered, then its reply. Steps of the same kind between two checks share one line; a click shows them one by one. Failed tests stay visible.
+- Everything is derived by fixed rules from hook events, never guessed: "Tests failed", not why.
+- The daemon keeps the last 20 turns of a session, without tool output, in `story/<session>.json` in the state folder. They are not part of the session broadcast: the page asks for the open agent only. Files untouched for 30 days are deleted.
 
 ### Flow
 - The page opens on the oldest request, else on the agent with the latest activity. A link from a notification still wins.
@@ -52,6 +60,7 @@ It fails if the page ever moves away from something the user is reading or typin
 
 ## Constraints and left to the builder
 
-- Frontend only, with existing session data. Phone and widget must look and behave the same.
+- Phone and widget must look and behave the same.
+- A reply with line breaks is pasted into the terminal in one piece (bracketed paste); other control characters stay refused, as an escape could end the paste.
 - The rules for the next request, the unread mark and the row's second line are pure functions with tests.
 - Needs the reader branch (#150) and PRs #157 and #159, which are not merged yet.
