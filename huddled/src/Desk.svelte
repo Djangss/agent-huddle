@@ -47,16 +47,19 @@
     void [key, got];
     follow = !mid || left < 0 || Math.abs(mid.scrollTop - left) < 4;
   });
-  // The newest chapter opens by itself. It folds again once more than two messages old, but not one you opened, nor while you
-  // read further up: nothing folds under the reader.
+  // The newest chapter opens by itself; the two before it stay in view, older ones go together into History.
+  // Not while you read further up: nothing moves under the reader.
   let opened = $state<Record<string, boolean>>({});
-  const byHand = new Set<string>();
-  const show = (k: string, on: boolean) => (byHand.add(k), (opened[k] = on));
+  let past = $state(0); // how many chapters are in History
+  let history = $state(false);
   $effect.pre(() => {
     const ks = keys;
     untrack(() => {
       if (ks.length) opened[ks.at(-1)!] ??= true;
-      if (follow) for (const k of ks.slice(0, -3)) if (opened[k] && !byHand.has(k)) opened[k] = false;
+      if (!follow) return;
+      const n = Math.max(0, ks.length - 3);
+      for (const k of ks.slice(past, n)) opened[k] = false;
+      past = n;
     });
   });
   $effect(() => {
@@ -80,9 +83,10 @@
   async function go(k: Stage) {
     const i = where(k);
     if (i >= 0) {
-      show(keys[i], true);
+      opened[keys[i]] = true;
+    if (i < past) history = true;
       await tick();
-      return hit([...mid.querySelectorAll(`.ch:nth-of-type(${i + 1}) [data-stage="${k}"]`)].at(-1));
+      return hit([...mid.querySelectorAll(`[data-turn="${keys[i]}"] [data-stage="${k}"]`)].at(-1));
     }
     const url = link(k);
     if (url) invoke("open_url", { url }).catch(fail);
@@ -127,9 +131,14 @@
   {/if}
   <div class="mid" bind:this={mid}>
     <div class="column">
+      {#if past}
+        <button class="hist" aria-expanded={history} onclick={() => (history = !history)}>History <span>{past} earlier message{past === 1 ? "" : "s"}</span></button>
+      {/if}
       {#each turns as t, i (keys[i])}
         {@const last = i === turns.length - 1}
-        <Chapter {t} {file} live={live && last} pending={last ? s.pending : null} open={!!opened[keys[i]]} toggle={() => show(keys[i], !opened[keys[i]])} reply={last && t.reply ? said : undefined} />
+        {#if i >= past || history}
+          <Chapter {t} id={keys[i]} {file} live={live && last} pending={last ? s.pending : null} open={!!opened[keys[i]]} toggle={() => (opened[keys[i]] = !opened[keys[i]])} reply={last && t.reply ? said : undefined} />
+        {/if}
       {:else}<p class="note hello">{s.subtitle}</p>{/each}
       {#if note}<p class="note" class:bad={s.state === "error"}>{note}</p>{/if}
       {#if s.pending}<div class="request"><Perm {s} {answer} part="what" /><Ask {s} {answer} full cards /></div>{/if}
@@ -203,9 +212,14 @@
   .mid { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 14px 20px 24px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; position: relative; }
   .column { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   .column > :global(*) { flex: none; min-width: 0; }
-  /* Found at first sight: a light tint of the accent, on this reply only. */
-  .last { background: color-mix(in srgb, var(--lime) 6%, var(--bg)); border: 1px solid color-mix(in srgb, var(--lime) 22%, var(--bg)); border-radius: 10px; padding: 10px 14px 12px; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; scroll-margin-top: 120px; }
-  .tag { margin-bottom: 4px; color: var(--lime); font-size: 12px; font-weight: 600; }
+  /* Found at first sight: the accent, lightened first so that a dark one shows as well. On this reply only. */
+  .last { --hl: color-mix(in oklab, var(--lime) 55%, white); background: color-mix(in oklab, var(--hl) 15%, var(--bg)); border: 1.5px solid color-mix(in oklab, var(--hl) 70%, var(--bg)); border-radius: 10px; padding: 10px 14px 12px; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; scroll-margin-top: 120px; }
+  .tag { margin-bottom: 4px; color: var(--hl); font-size: 12px; font-weight: 600; }
+  .hist { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: none; border: 1px dashed #3a3a3a; border-radius: 12px; font: inherit; font-weight: 600; color: var(--text); text-align: left; cursor: pointer; }
+  .hist:hover { background: #222; }
+  .hist span { font-weight: 400; color: #a0a0a0; }
+  .hist::before { content: "▸"; color: #a0a0a0; }
+  .hist[aria-expanded="true"]::before { content: "▾"; }
   .request { scroll-margin-top: 60px; }
   .note { margin: 0; color: #a0a0a0; overflow-wrap: anywhere; user-select: text; }
   .hello { padding: 12vh 0 4vh; color: var(--text); font-size: 22px; font-weight: 600; line-height: 1.35; text-align: center; text-wrap: balance; }

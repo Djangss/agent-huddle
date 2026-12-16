@@ -4,14 +4,14 @@
   import { chapter, kinds, say, when, type Stage } from "./story";
   import type { Session, Turn } from "./types";
   // One message of the user and what the agent did with it. `reply`: how the last chapter renders its reply (with the checklist).
-  let { t, live, pending, open, toggle, file, reply }: { t: Turn; live: boolean; pending: Session["pending"]; open: boolean; toggle: () => void; file: (name: string) => void; reply?: Snippet } = $props();
+  let { t, id, live, pending, open, toggle, file, reply }: { t: Turn; id: string; live: boolean; pending: Session["pending"]; open: boolean; toggle: () => void; file: (name: string) => void; reply?: Snippet } = $props();
   const evs = $derived(open ? chapter(t, live, pending) : []);
   const bare = (x: string) => x.replace(/<\/?huddle-todo>/g, "");
   const first = $derived(plain(bare(t.reply ?? "")).split("\n").find((l) => l.trim()) ?? "");
   const mark = (ok: boolean | null) => (ok === null ? (live ? "running" : "did not finish") : ok ? "" : "failed");
 </script>
 
-<section class="ch" class:open>
+<section class="ch" class:open data-turn={id}>
   <button class="head" aria-expanded={open} onclick={toggle}>
     <b>{t.prompt || "(no text)"}</b>
     {#if !open && first}<span class="sum">{first}</span>{/if}

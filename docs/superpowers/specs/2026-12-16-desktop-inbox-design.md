@@ -33,14 +33,14 @@ It fails if the page ever moves away from something the user is reading or typin
 ### Detail
 - One header line with a small mascot, name, task, issue and PR. The large mascot goes away on desktop.
 - The story takes the place of the reply bubble, "What it did", Steps and History (below).
-- The last reply has a light tint of the accent and a "Last reply" label, so it is found at first sight.
+- The last reply has a tint and border from the lightened accent and a "Last reply" label, so it is found at first sight.
 - Changes starts folded (changed on 2026-12-16 after use: too many lines). A file clicked in the story opens it at that file.
 - A plan shows rendered and in full, with Approve and Keep planning always visible under it. Files still open in the reader.
 - Text is at most 900 px wide.
 
 ### Story
 - **Stage line**, always visible: issue, plan, code, tests, PR, CI, merge. Only stages that happened or are happening show, plus Merge once a PR exists. Tests loses its tick when code changed after the last run. A click opens the chapter and marks the step. No line for work that has none of these.
-- **Chapters**, one per message, oldest first, the last one open. One that opened by itself folds again once it is more than two messages old, unless the reader scrolled up. A folded one shows the message and the first line of the reply.
+- **Chapters**, one per message, oldest first, the last one open. The two before it stay in view; older ones sit together in one History fold, closed at first. A folded one shows the message and the first line of the reply.
 - A chapter lists what the agent looked at, changed, ran, checked, decided and delivered, then its reply. Steps of the same kind between two checks share one line; a click shows them one by one. Failed tests stay visible.
 - Everything is derived by fixed rules from hook events, never guessed: "Tests failed", not why.
 - The daemon keeps the last 20 turns of a session, without tool output, in `story/<session>.json` in the state folder. They are not part of the session broadcast: the page asks for the open agent only. Files untouched for 30 days are deleted.
