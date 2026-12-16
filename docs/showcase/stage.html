@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><title>Agent Huddle showcase</title>
+<script src="/shim.js"></script>
+<!--appcss-->
+<style>
+  html, body { background: #d4f53c !important; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; font-family: Inter, sans-serif; color: #141414; perspective: 2400px; }
+  .field { position: absolute; inset: 0; }
+  .dev { position: absolute; left: 50%; top: 50%; transform-origin: 50% 50%; visibility: hidden; }
+  iframe { display: block; border: 0; background: #1a1a1a; }
+  #phone { width: 414px; height: 868px; margin: -434px 0 0 -207px; background: #0a0a0a; border-radius: 62px; box-shadow: 0 0 0 2px #3a3a3a inset, 0 40px 90px #0005, 0 12px 24px #0003; }
+  #phone .screen { position: absolute; inset: 12px; border-radius: 50px; overflow: hidden; background: #1a1a1a; }
+  #phone iframe { position: absolute; top: 50px; left: 0; }
+  .status { position: absolute; z-index: 3; top: 0; left: 0; right: 0; height: 50px; display: flex; align-items: center; justify-content: space-between; padding: 4px 30px 0; color: #fff; font-size: 16px; font-weight: 650; box-sizing: border-box; }
+  .status i { width: 25px; height: 12px; border-radius: 4px; border: 1.5px solid #fff; box-shadow: inset 0 0 0 1.5px #0000, inset 18px 0 0 #fff; box-sizing: border-box; }
+  .island { position: absolute; z-index: 4; top: 11px; left: 50%; width: 108px; height: 30px; margin-left: -54px; border-radius: 20px; background: #000; }
+  .bar { position: absolute; z-index: 4; bottom: 7px; left: 50%; width: 130px; height: 5px; margin-left: -65px; border-radius: 3px; background: #fff; }
+  #lock { position: absolute; inset: 0; z-index: 2; background: radial-gradient(120% 70% at 20% 10%, #ff9d76, #0000 70%), radial-gradient(120% 80% at 90% 90%, #6e56ff, #0000 70%), #23193f; color: #fff; text-align: center; }
+  #lock .day { margin-top: 104px; font-size: 19px; font-weight: 600; }
+  #lock .clock { font-size: 98px; line-height: 1; font-weight: 700; letter-spacing: -4px; }
+  #push { position: absolute; left: 12px; right: 12px; top: 300px; padding: 13px 14px; display: flex; gap: 12px; align-items: center; text-align: left; background: #f4f1f8; color: #17131f; border-radius: 22px; font-size: 14.5px; line-height: 1.3; }
+  #push img { width: 42px; height: 42px; border-radius: 10px; }
+  #push b { display: block; }
+  #desk { width: 1180px; height: 734px; margin: -367px 0 0 -590px; background: #0f0f0f; border-radius: 14px; overflow: hidden; box-shadow: 0 50px 110px #0005, 0 12px 24px #0003; }
+  #desk .chrome { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 14px; color: #8a8a8a; font-size: 12.5px; }
+  #desk .chrome span { width: 11px; height: 11px; border-radius: 50%; background: #3c3c3c; }
+  #desk .chrome em { margin: 0 auto; padding: 3px 120px; background: #222; border-radius: 7px; font-style: normal; transform: translateX(-28px); }
+  #widget { width: 413px; height: 640px; margin: -320px 0 0 -206px; filter: drop-shadow(0 34px 50px #0005); }
+  #widget iframe { background: none; }
+  .cap { position: absolute; font-weight: 780; letter-spacing: -0.045em; line-height: 1.0; }
+  .cap .l { display: block; overflow: hidden; padding: 0 12px 0.16em 0; margin-bottom: -0.12em; white-space: nowrap; }
+  .cap .l > span { display: inline-block; }
+  .tap { position: absolute; width: 64px; height: 64px; margin: -32px; border-radius: 50%; background: #ffffff55; border: 3px solid #fff; box-sizing: border-box; opacity: 0; z-index: 50; }
+  #photo { position: absolute; width: 300px; height: 220px; margin: -110px -150px; background: #fbfaf5; border: 12px solid #fff; border-bottom-width: 34px; box-shadow: 0 24px 50px #0005; opacity: 0; z-index: 40; box-sizing: border-box; }
+  .crowd { position: absolute; inset: 0; }
+  .crowd > div { position: absolute; width: max-content; }
+  #end { position: absolute; inset: 0; opacity: 0; }
+</style>
+</head>
+<body><div id="stage">
+  <div id="fields"></div>
+  <div id="caps"></div>
+  <div class="dev" id="desk"><div class="chrome"><span></span><span></span><span></span><em>huddle</em></div><iframe src="/app?k=desk" width="1180" height="700"></iframe></div>
+  <div class="dev" id="widget"><iframe src="/app?k=widget" width="413" height="640"></iframe></div>
+  <div class="dev" id="phone"><div class="screen">
+    <div class="status">18:42<i></i></div><div class="island"></div><div class="bar"></div>
+    <iframe src="/app?k=phone" width="390" height="794"></iframe>
+    <div id="lock"><div class="day">Wednesday 16 December</div><div class="clock">18:42</div>
+      <div id="push"><img src="/icon-192.png" alt=""><div><b></b><span></span></div></div></div>
+  </div></div>
+  <div id="photo"><svg viewBox="0 0 276 174" fill="none" stroke="#222" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 20q60-4 112 1 2 62-1 130-58 4-111-1-3-66 0-130Z"/><path d="M36 42q38-3 82 0M36 60q30 2 60-1M38 84h78v18H37ZM37 112h80v18H38Z"/><path d="M40 121h74" stroke="#7ba500" stroke-width="13"/><path d="M152 121q26 4 46-8M152 121l12-9M152 121l13 8"/><text x="200" y="104" font-family="Inter" font-size="24" font-style="italic" font-weight="600" fill="#222" stroke="none">big!</text></svg></div>
+  <div class="crowd" id="crowd"></div>
+  <div class="tap" id="tap"></div>
+</div>
+<script src="/story.js"></script>
+</body></html>
