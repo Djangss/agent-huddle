@@ -39,7 +39,7 @@
   {#each steps as x (x.id || x.at + x.tool + x.arg)}
     <div class="step">
       <div class="head">
-        <span class="dot" class:run={x.ok === null} class:bad={x.ok === false}>●</span>
+        <span class="mark" class:run={x.ok === null} class:bad={x.ok === false}>●</span>
         {#if x.desc}<span class="desc">{x.desc}</span>{:else}<b>{x.tool}</b>{#if x.arg && x.tool !== "Bash"}<span class="arg">({x.arg})</span>{/if}{/if}
         {#if x.ok === null}<span class="time">{dur(Math.max(now - x.at, 0))}</span>{:else if x.end && x.end > x.at}<span class="time">{dur(x.end - x.at)}</span>{/if}
         {#if x.ok !== null}<button class="cp" title="Copy command and output" aria-label="Copy command and output" onclick={() => copy(x)}><Icon name={done === x.id ? "check" : "clipboard-document"} size={12} /></button>{/if}
@@ -61,9 +61,9 @@
   .steps { max-height: 40vh; overflow-y: auto; font: 12px/1.4 ui-monospace, "JetBrains Mono", monospace; user-select: text; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
   .step + .step { margin-top: 4px; }
   .head { overflow-wrap: anywhere; }
-  .dot { color: var(--lime); margin-right: 4px; }
-  .dot.run { color: var(--muted); animation: blink 1s steps(2) infinite; }
-  .dot.bad { color: #ff8a80; }
+  .mark { color: var(--lime); margin-right: 4px; }
+  .mark.run { color: var(--muted); animation: blink 1s steps(2) infinite; }
+  .mark.bad { color: #ff8a80; }
   .arg { color: var(--muted); }
   .desc { font: 600 13px/1.4 system-ui, sans-serif; color: var(--text); }
   /* same look as a code block in a reply (.md pre in app.css) */
@@ -81,5 +81,5 @@
   .more { display: block; margin-left: 16px; background: none; border: 0; padding: 0; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; text-decoration: underline dotted; }
   .more:hover { color: var(--text); }
   @keyframes blink { 50% { opacity: 0.3; } }
-  @media (prefers-reduced-motion: reduce) { .dot.run { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .mark.run { animation: none; } }
 </style>
