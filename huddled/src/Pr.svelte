@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ciWord } from "./detail";
   import { invoke } from "./transport";
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
@@ -65,9 +66,11 @@
       </ul>
     {/if}
     {#if v.merge}
-      <button class="merge" class:armed={armed === v.sha} disabled={merging} title="{v.title} ({v.merge}, commit {v.sha.slice(0, 7)})" onclick={() => merge(v.sha)}>
-        {merging ? "Merging…" : armed === v.sha ? `Confirm: merge ${name} into ${v.base}` : "Merge"}
-      </button>
+      <!-- What gets merged is text, not a tooltip: a phone has no hover. -->
+      <div class="line ready">
+        <span><b>{v.title}</b><span class="place what">{[`${name} into ${v.base}`, v.merge, `commit ${v.sha.slice(0, 7)}`, ciWord(v)].filter(Boolean).join(" · ")}</span></span>
+        <button class="merge" class:armed={armed === v.sha} disabled={merging} onclick={() => merge(v.sha)}>{merging ? "Merging…" : armed === v.sha ? "Confirm merge" : "Merge"}</button>
+      </div>
     {:else if v.block}
       <span class="place">Can't merge: {v.block}</span>
     {/if}
@@ -89,7 +92,8 @@
   button { flex: none; background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; transition: filter 150ms ease-out; }
   button:hover:not(:disabled) { filter: brightness(1.25); }
   button:disabled { opacity: 0.5; cursor: default; }
-  .merge { align-self: flex-start; max-width: 100%; overflow-wrap: anywhere; }
+  .ready { user-select: text; }
+  .what { display: block; }
   .merge.armed { background: #f33; color: #fff; box-shadow: 0 0 0 2px #fff3; }
   .send { background: var(--lime); color: #111; font-weight: 600; }
   @media (pointer: coarse) { button { padding: 8px 14px; } label { min-height: 36px; } }

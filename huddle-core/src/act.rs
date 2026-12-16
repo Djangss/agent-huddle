@@ -382,6 +382,27 @@ pub fn clean_reply(text: &str) -> Result<String, String> {
     Ok(t.into())
 }
 
+/// Does the screen end with Claude Code's input box (`❯` first between two rules)? A dialog has options there instead, and
+/// Enter would pick one. Unknown screens count as no.
+fn input_box(screen: &str) -> bool {
+    let lines: Vec<&str> = screen.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let rule = |l: &&str| l.starts_with("───");
+    let Some(end) = lines.iter().rposition(rule) else { return false };
+    let Some(top) = lines[..end].iter().rposition(rule) else { return false };
+    lines[top + 1..end].first().and_then(|l| l.strip_prefix('❯')).is_some_and(|t| {
+        let n = t.trim_start().trim_start_matches(|c: char| c.is_ascii_digit());
+        n.len() == t.trim_start().len() || !n.starts_with('.') // "❯ 1. Yes"
+    }) && !lines[end..].iter().any(|l| l.starts_with('❯'))
+}
+
+/// `send_text` while the agent works: Claude Code takes it at the next step. Only when its input box is on the screen.
+pub fn send_text_busy(pane: &str, text: &str) -> Result<(), String> {
+    if !input_box(&tmux(&["capture-pane", "-p", "-t", pane])?) {
+        return Err("its terminal does not show the prompt, a dialog may be open: look there".into());
+    }
+    send_text(pane, text)
+}
+
 /// Type `text` as the next prompt into tmux `pane` and press Enter. Argv only, never a shell.
 pub fn send_text(pane: &str, text: &str) -> Result<(), String> {
     if !pane.strip_prefix('%').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
@@ -498,6 +519,23 @@ pub fn target(s: &Session) -> Target {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_input_box_takes_keys() {
+        let r = "─".repeat(40);
+        let ok = |s: String| super::input_box(&s);
+        assert!(ok(format!("● Working\n{r}\n❯\u{a0}\n{r}\n  ⏵⏵ auto mode on\n\n")));
+        assert!(ok(format!("{r}\n❯ a draft that\n  wraps\n{r}\n")));
+        assert!(!ok(format!("{r}\n Bash command\n Do you want to proceed?\n❯ 1. Yes\n  2. No\n Esc to cancel")));
+        assert!(!ok(format!("{r}\n ☐ Cache\nWhich cache?\n❯ 1. Redis\n  2. Memory\n{r}\n  3. Chat about this\n")));
+        assert!(!ok(format!("{r}\n❯ 1. Yes\n  2. No\n{r}\n")));
+        assert!(!ok(format!("{r}\n❯ old\n{r}\n Proceed?\n❯ 1. Yes\n")));
+        assert!(!ok("$ ".into()) && !ok(String::new()));
+    }
+    #[test]
+    #[ignore] // types into a real pane: HUDDLE_TEST_PANE=%5 HUDDLE_TEST_TEXT=hi cargo test -- --ignored busy_send_real
+    fn busy_send_real() {
+        super::send_text_busy(&std::env::var("HUDDLE_TEST_PANE").expect("pane"), &std::env::var("HUDDLE_TEST_TEXT").expect("text")).unwrap();
+    }
     #[test]
     #[ignore] // opens a real tmux window: HUDDLE_TEST_VOICE=<agent name> cargo test -- --ignored voice_jump_real
     fn voice_jump_real() {

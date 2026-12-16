@@ -281,7 +281,7 @@ pub struct Session {
     /// Messages typed here while it was busy, oldest first; the daemon sends one at each turn end.
     #[serde(default)]
     pub queued: Vec<String>,
-    /// The last reply has a question near its end (`asks_near_end`, on the whole message). Holds the queue.
+    /// The last reply has a question near its end (`asks_near_end`, on the whole message). Queued messages get `NOT_AN_ANSWER`.
     #[serde(default)]
     pub asked: bool,
     /// When the last queued message was typed, until its prompt event arrives: no second one goes out meanwhile.
@@ -300,6 +300,8 @@ pub const STALL_SECS: u64 = 300;
 pub const QUEUE_MAX: usize = 10;
 /// A local slash command (/cost) raises no prompt event: the next queued message goes out after this long anyway.
 pub const QUEUE_GAP_SECS: u64 = 20;
+/// Put before a queued message when the reply it did not see ends on a question: an early "yes" must not approve it.
+pub const NOT_AN_ANSWER: &str = "[Written before your last reply, so not an answer to its question] ";
 pub const OUT_LINES: usize = 5;
 pub const OUT_COLS: usize = 200;
 // shortcut: crashed sessions never send SessionEnd, so drop after 12h of silence.
@@ -309,7 +311,7 @@ fn s<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
     v.get(k)?.as_str()
 }
 
-/// A line ending in "?" among the last 6 non-empty lines, code blocks and 💡 footers ("Did you know…?") left out. May hold a message back for nothing, never the reverse.
+/// A line ending in "?" among the last 6 non-empty lines, code blocks and 💡 footers ("Did you know…?") left out. May mark a message for nothing, never the reverse.
 fn asks_near_end(reply: &str) -> bool {
     let mut code = false;
     let lines: Vec<&str> = reply.lines().map(str::trim).filter(|l| {
@@ -646,21 +648,25 @@ impl Session {
         Ok(())
     }
 
-    /// At its prompt, with nothing asked: what is typed now answers no permission, plan or question.
+    /// The turn is over and no dialog is known: at its prompt, or only background subagents still run.
     pub fn at_plain_prompt(&self) -> bool {
-        matches!(self.state, State::Done | State::Idle) && self.question.is_none() && self.alert.as_ref().is_none_or(|a| a.kind == "waiting") && self.takes_broadcast()
-            && !self.asked
+        self.tmux_pane.is_some() && self.pending.is_none() && self.alert.as_ref().is_none_or(|a| a.kind == "waiting")
+            && (self.can_reply() || self.stopped && self.state == State::Working)
     }
 
-    /// The queued message to type now, removed from the queue. Only at a plain prompt: when Claude ended on a question,
-    /// a message written before it would be taken as the answer, so it stays queued. `question` only reads the last
-    /// sentence; text added after it (a hook's footer) hides the question, so look at the end of the reply too.
+    /// The queued message to type now, removed from the queue. When Claude ended on a question, a message written before it
+    /// is marked as no answer (commands keep their first character), and an automatic CI message waits. `question` only reads
+    /// the last sentence; text added after it (a hook's footer) hides the question, so `asked` looks at the end of the reply too.
     pub fn next_queued(&mut self, now: u64) -> Option<String> {
-        if self.queued.is_empty() || !self.at_plain_prompt() || self.queue_sent.is_some_and(|t| now < t + QUEUE_GAP_SECS) {
+        if !self.at_plain_prompt() || self.queue_sent.is_some_and(|t| now < t + QUEUE_GAP_SECS) {
             return None;
         }
+        let asks = self.asked || self.question.is_some();
+        let ci = self.pr_watch.queued.as_ref();
+        let i = self.queued.iter().position(|q| !asks || Some(q) != ci)?;
         self.queue_sent = Some(now);
-        Some(self.queued.remove(0))
+        let text = self.queued.remove(i);
+        Some(if asks && !text.starts_with(['/', '!', '#']) && !text.starts_with(NOT_AN_ANSWER) { format!("{NOT_AN_ANSWER}{text}") } else { text })
     }
 
     pub fn title(&self) -> String {

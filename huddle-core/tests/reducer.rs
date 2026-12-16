@@ -894,11 +894,15 @@ fn queued_message_waits_for_a_plain_prompt() {
     let ev = |name: &str, k: &str, t: &str| serde_json::json!({"session_id": id, "event": name, k: t});
     apply(&mut v, &ev("Stop", "last_assistant_message", "Which colour do you want?"), 2001);
     assert!(v[0].question.is_some());
-    assert_eq!(v[0].next_queued(2002), None); // it would answer the question
+    let marked = v[0].clone().next_queued(2002);
+    assert_eq!(marked, Some(format!("{NOT_AN_ANSWER}first"))); // sent, but not as the answer
+    let mut slash = v[0].clone();
+    slash.queued[0] = "/compact".into();
+    assert_eq!(slash.next_queued(2002).as_deref(), Some("/compact"));
     apply(&mut v, &ev("UserPromptSubmit", "prompt", "blue"), 2003);
     apply(&mut v, &ev("Stop", "last_assistant_message", format!("{}\n\nShall I skip it?\n\n💡 [history] A fact.\n   Source: https://x.y", "long ".repeat(EXCHANGE_CAP)).as_str()), 2003);
     assert!(v[0].question.is_none()); // the footer hides it from the card
-    assert_eq!(v[0].next_queued(2003), None); // not from the queue
+    assert_eq!(v[0].clone().next_queued(2003), Some(format!("{NOT_AN_ANSWER}first")));
     apply(&mut v, &ev("UserPromptSubmit", "prompt", "yes"), 2003);
     apply(&mut v, &ev("Stop", "last_assistant_message", "All done.\n\n💡 [did you know] Did you know that x?\n   Source: https://x.y"), 2004);
     assert!(!v[0].can_queue());

@@ -4,16 +4,15 @@
   import type { Session } from "./types";
   // Messages waiting for this session's turn to end (the daemon sends them one by one); × drops one.
   let { s, fail }: { s: Session; fail?: (e: unknown) => void } = $props();
-  const held = $derived(s.state !== "working" && !s.pending && s.state !== "error"); // at its prompt, but kept back: a question
   const take = (index: number, text: string, send: boolean) => invoke("unqueue", { id: s.id, index, text, send }).catch((x) => fail?.(x));
 </script>
 
 {#if s.queued.length}
   <div class="queued">
     {#each s.queued as text, index}
-      <div class="q" title={s.state === "working" ? "Sent when this turn ends" : "Claude seems to have asked something: answer it, and this goes out after that turn"}>
+      <div class="q" title={s.pending ? "Sent when this turn ends: answer the request first" : "Sent when this turn ends"}>
         <Icon name="clock" size={12} /> <span class="t">{text}</span>
-        {#if held}<button class="now" onclick={(e) => (e.stopPropagation(), take(index, text, true))}>Send now</button>{/if}
+        {#if !s.pending}<button class="now" title="Type it now: Claude reads it at its next step" onclick={(e) => (e.stopPropagation(), take(index, text, true))}>Send now</button>{/if}
         <button title="Cancel this message" aria-label="Cancel this message" onclick={(e) => (e.stopPropagation(), take(index, text, false))}><Icon name="x-mark" size={12} /></button>
       </div>
     {/each}
