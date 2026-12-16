@@ -100,9 +100,21 @@ export interface Loose {
   /** last commit, unix seconds */
   at: number | null;
 }
+/** A local branch whose PR is merged. */
+export interface Merged {
+  name: string;
+  /** its worktree folder */
+  path: string | null;
+  sha: string;
+  /** ignored files that go with the folder, build output left out */
+  files: string[];
+  /** why it stays; null: safe to remove */
+  kept: string | null;
+}
 export interface LooseView {
   list: Loose[];
   hidden: number;
+  merged: Merged[];
 }
 export interface Session {
   id: string;

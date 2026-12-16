@@ -45,6 +45,8 @@ In the detail view, tap the model name at the bottom to change the session's **m
 
 **Changes** in the detail view (`POST /api/changes`) shows a session's diff, only when its repo is under `root`.
 
+**Clean up** in Loose ends (`POST /api/clean_merged`) deletes merged branches and their worktrees on the PC, only when the repo and every worktree folder are under `root`. The same checks as on the desktop run again before each deletion ([what is kept](HOW-IT-WORKS.md)).
+
 `GET /api/file?id=<session>&path=<path>` downloads any regular file under `root` (a relative path starts in that session's folder), up to 200 MiB. In the web page, a file path in a message's inline code is underlined: tap it to download. The file is always sent as an attachment with `Content-Security-Policy: sandbox`, never shown inline, so an HTML or SVG file an agent wrote cannot run on this origin.
 
 Browser requests whose `Origin` does not match `X-Forwarded-Host` (or `Host`) get 403, a guard against cross-site requests. The proxy must keep `Host` or set `X-Forwarded-Host`; Caddy does both by default. Otherwise the app's own calls fail with 403.
