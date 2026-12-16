@@ -1,5 +1,6 @@
 // Web Push (#128): this device's subscription, kept by huddled, which pushes each new need while no page is on screen.
 // iOS: only in the PWA added to the Home Screen (16.4+); Safari tabs have no PushManager, so the menu hides the switch.
+import { device } from "./device";
 import { invoke } from "./transport";
 
 export const pushable = typeof window !== "undefined" && "PushManager" in window && "serviceWorker" in navigator && "Notification" in window;
@@ -13,7 +14,7 @@ export const pushOn = async () => pushable && Notification.permission === "grant
 
 const keep = (s: PushSubscription) => {
   const { endpoint, keys } = s.toJSON();
-  return invoke("push_subscribe", { endpoint, keys });
+  return invoke("push_subscribe", { endpoint, keys, kinds: device.push });
 };
 
 /** Turn notifications on or off for this device; answers the new state. Call it from the tap itself: iOS asks only then. */
@@ -34,5 +35,8 @@ export async function setPush(on: boolean): Promise<boolean> {
   return true;
 }
 
+/** The kinds changed: tell huddled, when this device is subscribed. */
+export const resendPush = async () => { const s = (await pushOn()) && (await current()); if (s) await keep(s); };
+
 /** At start: hand huddled this device's subscription again, in case its list was lost. Silent. */
-export const syncPush = () => void pushOn().then((on) => on && current().then((s) => s && keep(s))).catch(() => {});
+export const syncPush = () => void resendPush().catch(() => {});

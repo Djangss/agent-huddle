@@ -38,13 +38,13 @@
   .usage { margin: 8px 8px 0; padding: 8px 10px 0; border-top: 1px solid #2e2e2e; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
   .row { display: flex; align-items: center; gap: 8px; color: var(--muted); }
   .row.dim { opacity: 0.55; }
-  .name { width: 34px; flex: none; }
+  .name { min-width: 34px; flex: none; }
   .track { flex: 1; height: 5px; background: #333; border-radius: 3px; overflow: hidden; }
   .fill { display: block; height: 100%; border-radius: 3px; transition: width 400ms ease-out; }
   .fill.ok { background: var(--lime); }
   .fill.warn { background: #f5a623; }
   .fill.bad { background: #ef5350; }
-  .pct { width: 34px; text-align: right; color: var(--text); flex: none; }
+  .pct { min-width: 34px; text-align: right; color: var(--text); flex: none; }
   .tight .reset { display: none; } /* the sidebar: on hover */
-  .reset { width: 96px; text-align: right; flex: none; white-space: nowrap; }
+  .reset { min-width: 96px; text-align: right; flex: none; white-space: nowrap; }
 </style>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke, listen, watchOnline, web } from "./transport";
   import { syncPush } from "./push";
+  import { paint } from "./device";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { onMount, untrack } from "svelte";
@@ -322,7 +323,7 @@
       const st = document.documentElement.style;
       st.setProperty("--bg", t.bg);
       st.setProperty("--card", t.card);
-      st.setProperty("--lime", t.accent);
+      paint(t.accent);
       st.setProperty("--muted", t.muted);
       for (const k of ["working", "done", "idle"]) st.setProperty(`--${k}`, t[k]);
     };
@@ -373,6 +374,7 @@
       <button title="Tell all agents" class:on={telling} onclick={() => (home(), (telling = true))}><Icon name="user-group" size={16} /> <span class="lbl">Tell all agents</span></button>
       {#if ui.term.on}<button title="Terminal (t)" class:on={ui.term.open} onclick={() => (ui.term.open = !ui.term.open)}><Icon name="command-line" size={16} /> <span class="lbl">Terminal</span></button>{/if}
       <span class="spacer"></span>
+      <button title="Settings" class:on={settings} onclick={() => (home(), (settings = true))}><Icon name="cog-6-tooth" size={16} /> <span class="lbl">Settings</span></button>
       <button title="Keys (?)" onclick={() => (keysOn = true)}><Icon name="question-mark-circle" size={16} /> <span class="lbl">Keys</span></button>
       <button title="Needs me only" class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" size={16} /> <span class="lbl">Needs me only</span></button>
       {#if !snug.current}<button title="{slimSide ? "Expand" : "Compact"} the sidebar (b)" aria-expanded={!slimSide} onclick={() => (slimSide = keep("slimSide", !slimSide))}><Icon name={slimSide ? "chevron-double-right" : "chevron-double-left"} size={16} /> <span class="lbl">Compact</span></button>{/if}
@@ -387,7 +389,7 @@
       <span class="dot" data-tauri-drag-region></span>
     {/if}
     <!-- beside the sidebar, which shows the name, the header names the view -->
-    <span class="title" data-tauri-drag-region>{desk ? (picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : "Tell all agents") : "Agent Huddle"}</span>
+    <span class="title" data-tauri-drag-region>{desk ? (picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : settings ? "Settings" : "Tell all agents") : "Agent Huddle"}</span>
     {#if needN && !desk}<button class="need-count" class:pill={needN > 1} title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}>{needN} need{needN === 1 ? "s" : ""} you</button>{/if}
     <span class="spacer" data-tauri-drag-region></span>
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->

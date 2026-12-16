@@ -159,6 +159,7 @@ The installed app can notify the phone when an agent needs you (a permission, a 
 2. In the app: menu, **Notifications**. Allow when the phone asks.
 3. Tap a notification to open that agent.
 
+- In **Settings** (menu on a phone, sidebar on a computer) choose what this device is told: permissions and plans, questions and to-dos, errors and limits, CI and PR reviews, and "Agent finished" (off at first). The same panel sets the device's text size (touch screens) and accent color. Nothing there changes the PC.
 - One notification per new request, the same one that plays the attention sound on the PC. Game mode does not hold it back.
 - None while a page of the app is on screen (any device): you already see the card.
 - huddled keeps its VAPID key and the subscriptions in `~/.local/state/agent-huddle/push.json` (mode 600). Delete that file to start over: every device must then turn Notifications on again.

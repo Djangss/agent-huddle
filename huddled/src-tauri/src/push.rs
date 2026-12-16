@@ -28,6 +28,18 @@ struct Sub {
     keys: Value,
     /// The page's origin: the VAPID `sub` contact (Apple wants an https: or mailto: URL), so no email leaves the PC.
     origin: String,
+    /// The `KINDS` this device wants; None (a subscription from before #166) = all but "done".
+    #[serde(default)]
+    kinds: Option<Vec<String>>,
+}
+
+/// What a device can be told: permission or plan, question, error or limit, CI or review of its PR, finished turn.
+const KINDS: &[&str] = &["perm", "question", "error", "pr", "done"];
+
+impl Sub {
+    fn wants(&self, kinds: &[&str]) -> bool {
+        kinds.iter().any(|k| self.kinds.as_ref().map_or(*k != "done", |w| w.iter().any(|x| x == k)))
+    }
 }
 
 #[derive(Serialize, Deserialize, Default, Debug)]
@@ -46,8 +58,9 @@ impl Store {
             return Err("bad subscription".into());
         }
         builder(endpoint, &keys)?;
+        let kinds = sub["kinds"].as_array().map(|l| l.iter().filter_map(Value::as_str).filter(|k| KINDS.contains(k)).map(String::from).collect());
         self.remove(endpoint);
-        self.subs.push(Sub { endpoint: endpoint.into(), keys, origin: origin.into() });
+        self.subs.push(Sub { endpoint: endpoint.into(), keys, origin: origin.into(), kinds });
         if self.subs.len() > MAX_SUBS {
             self.subs.remove(0);
         }
@@ -113,16 +126,17 @@ pub fn unsubscribe(endpoint: &str) {
 }
 
 /// Push a need to every subscribed device, unless a web page is on screen. Off the caller's thread.
-pub fn send(title: &str, body: &str, id: &str) {
+pub fn send(kinds: &[&str], title: &str, body: &str, id: &str) {
     if VISIBLE.load(Ordering::Relaxed) > 0 && now().saturating_sub(SEEN.load(Ordering::Relaxed)) < 45 {
         return;
     }
     let (key, subs) = {
         let s = STORE.lock().unwrap();
-        if s.subs.is_empty() {
+        let subs: Vec<Sub> = s.subs.iter().filter(|x| x.wants(kinds)).cloned().collect();
+        if subs.is_empty() {
             return;
         }
-        (s.key().expect("made at load"), s.subs.clone())
+        (s.key().expect("made at load"), subs)
     };
     let cut = |t: &str| t.chars().take(MAX_TEXT).collect::<String>();
     let msg = json!({ "title": cut(title), "body": cut(body), "id": id }).to_string();
@@ -199,6 +213,25 @@ mod tests {
         assert_eq!(s.subs.last().unwrap().endpoint, format!("https://fcm.googleapis.com/fcm/send/{}", MAX_SUBS + 1));
         s.remove("https://fcm.googleapis.com/fcm/send/11");
         assert_eq!(s.subs.len(), MAX_SUBS - 1);
+    }
+
+    #[test]
+    fn a_device_is_told_what_it_chose() {
+        let mut s = Store::default();
+        let mut add = |kinds: Value| {
+            let mut v = sub("https://web.push.apple.com/a");
+            v["kinds"] = kinds;
+            s.add(&v, "https://h").unwrap();
+            s.subs[0].clone()
+        };
+        let old = add(Value::Null);
+        assert!(old.wants(&["perm"]) && old.wants(&["pr"]) && !old.wants(&["done"]), "as before the setting");
+        let some = add(json!(["done", "nope", 3]));
+        assert_eq!(some.kinds, Some(vec!["done".to_string()]));
+        assert!(some.wants(&["done"]) && some.wants(&["question", "done"]) && !some.wants(&["question"]));
+        assert!(!add(json!([])).wants(&["perm", "done"]), "none chosen: nothing");
+        let stored: Sub = serde_json::from_value(json!({ "endpoint": "x", "keys": {}, "origin": "y" })).unwrap();
+        assert_eq!(stored.kinds, None, "an older push.json still loads");
     }
 
     #[test]

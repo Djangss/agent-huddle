@@ -722,7 +722,7 @@ fn fold_prs(app: &AppHandle, views: &[pr::View]) {
         return;
     }
     if conf(app).remote.enabled {
-        notes.iter().for_each(|n| push::send(&n.title, &n.body, &n.id));
+        notes.iter().for_each(|n| push::send(&["pr"], &n.title, &n.body, &n.id));
     }
     if !silenced(app, &shared, true) {
         notes.iter().for_each(|n| notify(&n.title, &n.body));
@@ -1222,6 +1222,13 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 let after = s.iter().find(|x| x.id == sid).map_or((None, false), mark);
                 let note = s.iter().find(|x| x.id == sid).filter(|_| after.0.is_some() && after.0 != before.0)
                     .map(|x| (x.title(), x.pending.as_ref().map_or_else(|| x.subtitle.clone(), |p| format!("{}: {}", p.tool, p.detail))));
+                // The phone can also be told of a finished turn; one that ends on a request is both.
+                let finished = after.1 && !before.1;
+                let told = s.iter().find(|x| x.id == sid).and_then(|x| match (&note, finished) {
+                    (Some((t, b)), _) => Some((if finished { vec![x.need_kind(), "done"] } else { vec![x.need_kind()] }, t.clone(), b.clone())),
+                    (None, true) => Some((vec!["done"], x.title(), x.reply.clone().unwrap_or_else(|| "Finished".into()))),
+                    _ => None,
+                });
                 persist_and_emit(&app, &s);
                 let auto = (name == "Stop" && main_turn && conf(&app).auto_summary && !demo::on()).then(|| s.iter().find(|x| x.id == sid).cloned()).flatten();
                 let flush = s.iter().any(|x| !x.queued.is_empty());
@@ -1259,10 +1266,10 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                         }
                     });
                 }
-                let fires = note.is_some() || (after.1 && !before.1);
+                let fires = note.is_some() || finished;
                 // The phone is not the PC: game mode does not hold it back.
-                if let Some((t, body)) = note.as_ref().filter(|_| conf(&app).remote.enabled) {
-                    push::send(t, body, sid);
+                if let Some((kinds, t, body)) = told.filter(|_| conf(&app).remote.enabled) {
+                    push::send(&kinds, &t, &body, sid);
                 }
                 if !silenced(&app, &shared, fires) {
                     if let Some((t, body)) = note {

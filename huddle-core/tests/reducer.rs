@@ -302,6 +302,7 @@ fn plan_pending_carries_plan_and_risky_flag() {
     apply(&mut v, &ev_s("r", "PermissionRequest", serde_json::json!({"tool_name": "Bash", "tool_input": {"command": "ls"}})), 1);
     assert_eq!(v[1].pending.as_ref().unwrap().kind, "perm");
     assert_eq!(chips(&v[1])[0], "lock-closed:Permission · Bash");
+    assert_eq!(v[1].need_kind(), "perm");
 }
 
 #[test]

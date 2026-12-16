@@ -647,6 +647,15 @@ impl Session {
         self.need_key().filter(|_| self.need().is_some_and(|c| c.icon != pr::CI_ICON && c.icon != pr::REVIEW_ICON))
     }
 
+    /// What a device chooses to be told about (`push::KINDS`): the kind of the top need.
+    pub fn need_kind(&self) -> &'static str {
+        match self.need().map_or("", |c| c.icon.as_str()) {
+            "lock-closed" | "shield-exclamation" | "clipboard-document-list" => "perm",
+            "key" | "credit-card" | "exclamation-triangle" => "error",
+            _ => "question",
+        }
+    }
+
     /// Identity of the current top need, so the daemon fires one sound and one notification per new request.
     pub fn need_key(&self) -> Option<String> {
         let d = self.pending.as_ref().map(|p| &p.detail).or(self.todo.first()).or(self.question.as_ref()).or(self.alert.as_ref().map(|a| &a.detail));

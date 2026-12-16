@@ -37,7 +37,9 @@
       <button title="Needs me" class:on={needsOnly} onclick={run(onNeeds)}><Icon name="funnel" size={14} /> Needs me only</button>
       {#if !web}
       <button title="Mute" onclick={run(onMute)}><Icon name={muted ? "bell-slash" : "bell"} size={14} /> {muted ? "Unmute" : "Mute"}</button>
+      {/if}
       <button title="Settings" onclick={run(onSettings)}><Icon name="cog-6-tooth" size={14} /> Settings</button>
+      {#if !web}
       <div class="size">
         <span><Icon name="arrows-pointing-out" size={14} /> Size</span>
         <span class="spacer"></span>

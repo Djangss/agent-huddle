@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { invoke, listen } from "./transport";
+  import { invoke, listen, web } from "./transport";
+  import { device, KINDS, paint, setDevice } from "./device";
+  import { pushable, pushOn, resendPush, setPush } from "./push";
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
   type S = { size: string; width: number; height: number; scale: number; sound: boolean; sound_volume: number; permission_timeout_secs: number; question_timeout_secs: number; auto_summary: boolean; game_mode: boolean; accent: string; sound_attention: string | null; sound_done: string | null };
@@ -7,11 +9,20 @@
   let s = $state<S | null>(null);
   // The daemon re-sends the whole config after every write, so the tray, Ctrl+= and edge drags show up here too.
   onMount(() => {
+    if (web) return void (pushable && pushOn().then((v) => (notif = v)));
     invoke<S>("get_settings").then((v) => (s = v));
     const un = listen<S>("config", (e) => (s = e.payload));
     return () => void un.then((f) => f());
   });
   const set = (key: string, value: unknown) => invoke("set_setting", { key, value: String(value) }).catch(fail);
+  // The web page: this device's own settings, nothing of the PC's.
+  let dev = $state({ ...device });
+  let accent = $state(web ? paint() : "");
+  let notif = $state(false);
+  const touch = web && matchMedia("(pointer: coarse)").matches; // a computer's browser has its own zoom, and ignores text-size-adjust
+  const save = (p: Partial<typeof device>) => { accent = setDevice(p); dev = { ...device }; };
+  const togglePush = (el: HTMLInputElement) => setPush(el.checked).catch((e) => (fail(e), pushOn())).then((v) => (el.checked = notif = v));
+  const kind = (k: string, on: boolean) => { save({ push: KINDS.map((x) => x[0]).filter((x) => (x === k ? on : dev.push.includes(x))) }); resendPush().catch(fail); };
   let sounds = $state<[string, string][]>([]);
   let open = $state<"" | "attention" | "done">("");
   const pick = (which: "attention" | "done", path: string | null) => { open = ""; invoke("set_sound", { attention: which === "attention", path }).catch(fail); };
@@ -22,7 +33,25 @@
   const sizes = ["compact", "wide", "big", "huge", "custom"];
 </script>
 
-{#if s}
+{#if web}
+  <div class="settings">
+    <p class="note">For this device only.</p>
+    {#if pushable}
+      {@render toggle("Notifications", notif, togglePush)}
+      {#if notif}
+        <div class="item kinds">
+          {#each KINDS as [k, name] (k)}<label class="kind"><span>{name}</span><input type="checkbox" class="switch" checked={dev.push.includes(k)} onchange={(e) => kind(k, e.currentTarget.checked)} /></label>{/each}
+        </div>
+      {/if}
+    {:else}
+      <p class="item note">Notifications need the app on the Home Screen.</p>
+    {/if}
+    {#if touch}{@render slider("Text size", dev.text, 85, 150, 5, `${dev.text} %`, (v) => save({ text: Number(v) }))}{/if}
+    <div class="item row"><span class="name">Accent color</span>
+      <span class="own">{#if dev.accent}<button class="pick" onclick={() => save({ accent: "" })}>Same as PC</button>{/if}<input type="color" aria-label="Accent color" value={accent} onchange={(e) => save({ accent: e.currentTarget.value })} /></span>
+    </div>
+  </div>
+{:else if s}
   <div class="settings">
     <div class="item">
       <span class="name">Size</span>
@@ -35,24 +64,24 @@
         </div>
       {/if}
     </div>
-    {@render slider("Scale", "scale", s.scale, 0.75, 1.5, 0.05, `${Math.round(s.scale * 100)} %`)}
-    {@render toggle("Sound", "sound", s.sound)}
-    {@render slider("Volume", "sound_volume", s.sound_volume, 0, 1, 0.05, `${Math.round(s.sound_volume * 100)} %`)}
+    {@render slider("Scale", s.scale, 0.75, 1.5, 0.05, `${Math.round(s.scale * 100)} %`, (v) => set("scale", v))}
+    {@render toggle("Sound", s.sound, (el) => set("sound", el.checked))}
+    {@render slider("Volume", s.sound_volume, 0, 1, 0.05, `${Math.round(s.sound_volume * 100)} %`, (v) => set("sound_volume", v))}
     {@render soundRow("Attention sound", "attention", s.sound_attention)}
     {@render soundRow("Done sound", "done", s.sound_done)}
     {@render secs("Permission wait", "permission_timeout_secs", s.permission_timeout_secs)}
     {@render secs("Question wait", "question_timeout_secs", s.question_timeout_secs)}
-    {@render toggle("Auto summary", "auto_summary", s.auto_summary)}
-    {@render toggle("Game mode", "game_mode", s.game_mode)}
+    {@render toggle("Auto summary", s.auto_summary, (el) => set("auto_summary", el.checked))}
+    {@render toggle("Game mode", s.game_mode, (el) => set("game_mode", el.checked))}
     <label class="item row"><span class="name">Accent color</span><input type="color" value={s.accent} onchange={(e) => set("accent", e.currentTarget.value)} /></label>
     <button class="edit" onclick={() => invoke("open_config").catch(fail)}><Icon name="pencil-square" size={14} /> Edit config file</button>
   </div>
 {/if}
 
-{#snippet slider(name: string, key: string, v: number, min: number, max: number, step: number, shown: string)}
+{#snippet slider(name: string, v: number, min: number, max: number, step: number, shown: string, put: (v: string) => void)}
   <label class="item">
     <span class="head"><span class="name">{name}</span><span class="val">{shown}</span></span>
-    <input type="range" {min} {max} {step} value={v} style:--p="{((v - min) / (max - min)) * 100}%" onchange={(e) => set(key, e.currentTarget.value)} />
+    <input type="range" {min} {max} {step} value={v} style:--p="{((v - min) / (max - min)) * 100}%" onchange={(e) => put(e.currentTarget.value)} />
   </label>
 {/snippet}
 
@@ -79,12 +108,17 @@
   <label class="item row"><span class="name">{name}</span><span class="num"><input type="number" min="5" max="86400" value={Math.round(v)} onchange={(e) => set(key, e.currentTarget.value)} /> s</span></label>
 {/snippet}
 
-{#snippet toggle(name: string, key: string, on: boolean)}
-  <label class="item row"><span class="name">{name}</span><input type="checkbox" class="switch" checked={on} onchange={(e) => set(key, e.currentTarget.checked)} /></label>
+{#snippet toggle(name: string, on: boolean, put: (el: HTMLInputElement) => void)}
+  <label class="item row"><span class="name">{name}</span><input type="checkbox" class="switch" checked={on} onchange={(e) => put(e.currentTarget)} /></label>
 {/snippet}
 
 <style>
   .settings { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 8px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .note { margin: 0; color: var(--muted); font-size: 12px; }
+  .own { display: flex; align-items: center; gap: 8px; }
+  .own .pick { max-width: none; }
+  .kinds { gap: 0; }
+  .kind { display: flex; align-items: center; justify-content: space-between; min-height: 36px; }
   .item { display: flex; flex-direction: column; gap: 6px; background: #111; border-radius: 8px; padding: 8px 10px; }
   .item.row { flex-direction: row; align-items: center; justify-content: space-between; }
   .head { display: flex; justify-content: space-between; align-items: baseline; }
@@ -112,6 +146,8 @@
   input[type="range"] { appearance: none; width: 100%; height: 16px; margin: 0; background: none; cursor: pointer; }
   input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--lime) var(--p), #333 var(--p)); }
   input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--text); border: 2px solid var(--lime); }
+  input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--lime) var(--p), #333 var(--p)); }
+  input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--text); border: 2px solid var(--lime); }
   /* switch for booleans */
   .switch { appearance: none; width: 30px; height: 17px; margin: 0; border-radius: 999px; background: #333; position: relative; cursor: pointer; transition: background 150ms ease-out; flex: none; }
   .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--text); transition: transform 150ms ease-out; }

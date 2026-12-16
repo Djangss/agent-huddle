@@ -141,7 +141,7 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 .web button:not(.copy, .run, .chip) { min-height: 44px; }
 .web :is(header button, .btns button, .go, .mic) { min-width: 44px; }
 .web :is(input, textarea) { font-size: 16px !important; } /* iOS zooms the page into smaller fields; !important: component styles are more specific */
-.web input[type="checkbox"] { width: 20px; height: 20px; }
+.web input[type="checkbox"]:not(.switch) { width: 20px; height: 20px; }
 .web header .family { display: none; }
 /* The web page on a computer (App sets .desk at >= 900 px): sidebar | list | detail. */
 .web .panel.desk { flex-direction: row; --list: clamp(320px, 30vw, 440px); }
@@ -160,9 +160,9 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
   .web .panel.desk button:not(.copy, .run, .chip) { min-height: 0; }
   .web .panel.desk :is(header button, .btns button, .go, .mic) { min-width: 0; }
   .web .panel.desk :is(input, textarea) { font-size: 14px !important; }
-  .web .panel.desk input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; }
+  .web .panel.desk input:is([type="checkbox"], [type="radio"]):not(.switch) { width: 16px; height: 16px; }
 }
-.desk .col > :is(.broadcast, .new, .recent, .digest) { width: 100%; box-sizing: border-box; max-width: 640px; margin-inline: auto; }
+.desk .col > :is(.broadcast, .new, .recent, .digest, .settings) { width: 100%; box-sizing: border-box; max-width: 640px; margin-inline: auto; }
 .desk .col > :is(.recent, .digest) { max-width: 820px; }
 .main.focus > .list { display: none; } /* hidden, not removed: it keeps its scroll */
 .main.focus > .detail { border-left: 0; padding-inline: max(12px, calc(50% - 450px)); } /* a readable column */
