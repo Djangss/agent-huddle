@@ -18,14 +18,14 @@ It fails if the page ever moves away from something the user is reading or typin
 
 ## Approaches
 
-1. **Inbox on desktop only** (chosen): compact rows on the left, everything else on the right. "Needs you" becomes the top group of the list.
+1. **Inbox on desktop only** (chosen): compact rows on the left, everything else on the right.
 2. Keep cards and only restyle them: smaller, but requests still show twice and push other agents off screen.
 3. Inbox plus a work column: shows the most, but takes width from the conversation. Can be added later.
 
 ## Design
 
 ### List
-- First group: Needs you, oldest first. Then one group per project, as now. An agent shows once.
+- One group per project, in a steady order. Agents that need you stay in their place, also in a folded group (changed on 2026-12-16 after use: a group on top was too much).
 - A row has two lines: name, task, state and age; then what matters now. Working: the current step. Done: the first line of its last reply. Needs you: the kind of request. The PR and CI status stays on the row.
 - A dot and bold name mark a reply not opened yet. Remembered in this browser. On the first visit everything counts as read.
 - No answer buttons in the list.

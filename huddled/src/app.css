@@ -149,7 +149,6 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 .inbox { gap: 0; padding-block: 8px; }
 .inbox :is(.section, .sec-act) { padding-top: 14px; padding-bottom: 5px; }
 .inbox .section { padding-left: 8px; cursor: pointer; }
-.inbox div.section { cursor: default; }
 .inbox > :first-child, .inbox > :first-child > * { padding-top: 6px; }
 .inbox.split .irow { display: flex; justify-content: center; padding: 6px 0; }
 .inbox.split .irow > :not(.m) { display: none; }

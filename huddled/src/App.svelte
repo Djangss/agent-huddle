@@ -188,9 +188,10 @@
   $effect(() => { if (!cur) zoom = false; }); // the next agent opens beside the list again
   // Keyboard: `hi` is the card the arrows move over (shown as selected); the open detail, when any, is the target.
   let hi = $state<string | null>(null);
-  const needs = $derived(waiting(shownSessions));
-  const projects = $derived(needsOnly ? [] : byProject(terminals, () => false).map((g) => ({ ...g, n: g.rest.length, rest: g.rest.filter((x) => !isNeed(x)) }))); // in a steady order
-  const order = $derived(desk ? [...needs, ...projects.flatMap((g) => (shut(g.key) ? [] : g.rest)), ...(voiceOff ? [] : shownVoices.filter((x) => !isNeed(x)))] : [...groups.flatMap((g) => [...g.need, ...(shut(g.key) ? [] : g.rest)]), ...(voiceOff ? [] : shownVoices)]);
+  // The desktop list: projects and agents keep their place; a folded project or the folded voice section still shows what needs you.
+  const projects = $derived(byProject(terminals, () => false).map((g) => ({ ...g, n: g.rest.length, rest: shut(g.key) ? g.rest.filter(isNeed) : g.rest })));
+  const deskVoices = $derived(voiceOff ? shownVoices.filter(isNeed) : shownVoices);
+  const order = $derived(desk ? [...projects.flatMap((g) => g.rest), ...deskVoices] : [...groups.flatMap((g) => [...g.need, ...(shut(g.key) ? [] : g.rest)]), ...(voiceOff ? [] : shownVoices)]);
   // Risky allow and close need the key twice within 3 s, like the buttons.
   let armed = "";
   let armTimer: ReturnType<typeof setTimeout>;
@@ -426,18 +427,14 @@
   {:else if !collapsed && desk}
     <div class="main" class:focus>
       <div class="list inbox" class:split={split && slimList}>
-        {#if needs.length}
-          <div class="section need" title="Needs you"><Icon name="bell" size={14} /> Needs you <span class="count">{needs.length}</span></div>
-          {#each needs as s (s.id)}{@render irow(s, true)}{/each}
-        {/if}
         {#each projects as g (g.key)}
           {@render projectHead(g, g.n, false)}
-          {#if !shut(g.key)}{#each g.rest as s (s.id)}{@render irow(s, false)}{/each}{/if}
+          {#each g.rest as s (s.id)}{@render irow(s)}{/each}
         {/each}
-        {#if !needs.length && !projects.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
-        {#if shownVoices.some((x) => !isNeed(x))}
+        {#if !projects.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
+        {#if shownVoices.length}
           {@render voiceHead()}
-          {#if !voiceOff}{#each shownVoices.filter((x) => !isNeed(x)) as s (s.id)}{@render irow(s, false)}{/each}{/if}
+          {#each deskVoices as s (s.id)}{@render irow(s)}{/each}
         {/if}
       </div>
       {#if cur?.voice}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />
@@ -508,8 +505,8 @@
   </button>
 {/snippet}
 
-{#snippet irow(s: Session, project: boolean)}
-  <InboxRow {s} {now} {project} fresh={unread(s, seen)} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = hi = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+{#snippet irow(s: Session)}
+  <InboxRow {s} {now} fresh={unread(s, seen)} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = hi = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
 {/snippet}
 
 {#snippet tools()}

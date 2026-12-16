@@ -5,9 +5,9 @@
   import { nick } from "./names";
   import type { Session } from "./types";
   // One agent in the list of the desktop web page: who, on what, and what matters now. Requests are answered in the detail.
-  let { s, now, open, project = false, fresh = false, flash, selected = false, bye = false }: { s: Session; now: number; open: () => void; project?: boolean; fresh?: boolean; flash?: string; selected?: boolean; bye?: boolean } = $props();
+  let { s, now, open, fresh = false, flash, selected = false, bye = false }: { s: Session; now: number; open: () => void; fresh?: boolean; flash?: string; selected?: boolean; bye?: boolean } = $props();
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
-  const task = $derived(s.voice ?? (project && s.task ? `${s.dir} · ${s.task}` : (s.task ?? s.dir)));
+  const task = $derived(s.voice ?? s.task ?? s.dir);
   const kind = $derived(need && (s.pending ? { plan: "Plan", choice: "Choice", perm: "Permission", risky: "Permission" }[s.pending.kind] : need.label));
   const pr = $derived(s.pr_watch.view);
   const status = $derived(s.state === "error" ? "Error" : pr?.state === "open" && pr.ci ? ciWord({ ...pr, failed: [] }) : s.pr ? `PR ${s.pr.state ?? `#${s.pr.number}`}` : "");
