@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detailView, pickSub, recap, splitTodo } from "./detail.ts";
+import { ciWord, detailView, pickSub, recap, reviewWord, splitTodo } from "./detail.ts";
 import type { Session, Sub } from "./types.ts";
 
 const mk = (over: Partial<Session>): Session =>
@@ -54,4 +54,17 @@ test("recap: sentences, repeats merged, failures marked, edited files on one lin
   const st = (tool: string, arg: string, desc: string, ok: boolean | null = true) => ({ id: arg, tool, arg, desc, ok, end: null, out: [], at: 0 });
   const r = recap([st("Bash", "a", "Run tests", false), st("Bash", "b", "Run tests"), st("Bash", "c", "Run tests"), st("Edit", "x.rs", ""), st("Write", "x.rs", ""), st("Read", "y.rs", "")]);
   assert.deepEqual(r, ["✗ Run tests", "Run tests", "Edited x.rs"]);
+});
+
+test("CI in words, with the failed checks", () => {
+  assert.equal(ciWord({ ci: "", failed: [] }), "");
+  assert.equal(ciWord({ ci: "running", failed: [] }), "CI running");
+  assert.equal(ciWord({ ci: "failed", failed: ["test", "lint"] }), "CI failed: test, lint");
+  assert.equal(ciWord({ ci: "failed", failed: [] }), "CI failed");
+});
+
+test("review in words", () => {
+  assert.equal(reviewWord({ threads: 0, changes: false }), "");
+  assert.equal(reviewWord({ threads: 1, changes: false }), "1 review thread");
+  assert.equal(reviewWord({ threads: 3, changes: true }), "3 review threads, changes requested");
 });

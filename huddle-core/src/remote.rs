@@ -52,6 +52,12 @@ pub const COMMANDS: &[&str] = &[
     "set_model",
     // Message queue, diff (under `root` only) and loose ends (#146).
     "unqueue", "changes", "loose_ends", "hide_loose",
+    // CI of the agent's PR (#151): a fixed message typed like `say`, and its switch.
+    "send_ci", "set_ci_auto",
+    // Its review comments (#152): the ones chosen by id, quoted by the daemon.
+    "send_review",
+    // Merge its PR (#154), under `root` only; the daemon checks the commit and GitHub's go-ahead again.
+    "merge_pr",
 ];
 
 /// tmux sessions behind the web terminal's tabs are named with this prefix.

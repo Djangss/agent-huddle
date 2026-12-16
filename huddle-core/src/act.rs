@@ -87,20 +87,58 @@ pub fn parse_gh_pr_view(json: &str) -> Option<Ref> {
 }
 
 fn gh_view(gh: &std::path::Path, cwd: &str, args: &[&str]) -> Option<Ref> {
-    use std::process::Stdio;
-    let mut c = Command::new(gh).args(args).args(["--json", "number,url,title,state"]).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
-    // shortcut: poll try_wait every 20 ms for at most 5 s; this runs off the event thread once per branch change.
-    for _ in 0..250 {
+    let (ok, out, _) = gh_run(Command::new(gh).args(args).args(["--json", "number,url,title,state"]).current_dir(cwd), 5)?;
+    ok.then(|| parse_gh_pr_view(&out)).flatten()
+}
+
+/// (success, stdout, stderr) of a `gh` command; None when it cannot start or takes more than `secs`.
+/// Both pipes are drained meanwhile: past 64 KB of output gh would block on them until the timeout.
+fn gh_run(c: &mut Command, secs: u64) -> Option<(bool, String, String)> {
+    use std::{io::Read, process::Stdio};
+    fn drain(mut r: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
+        std::thread::spawn(move || {
+            let mut b = vec![];
+            let _ = r.read_to_end(&mut b);
+            String::from_utf8_lossy(&b).into()
+        })
+    }
+    let mut c = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().ok()?;
+    let (out, err) = (drain(c.stdout.take()?), drain(c.stderr.take()?));
+    // shortcut: poll try_wait every 20 ms; this runs off the event thread, a few times a minute at most.
+    for _ in 0..secs * 50 {
         if let Some(st) = c.try_wait().ok()? {
-            let mut out = String::new();
-            std::io::Read::read_to_string(&mut c.stdout.take()?, &mut out).ok()?;
-            return st.success().then(|| parse_gh_pr_view(&out)).flatten();
+            return Some((st.success(), out.join().ok()?, err.join().ok()?));
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let _ = c.kill();
     let _ = c.wait();
     None
+}
+
+/// What GitHub says about the PRs `urls`, in one call. None: no gh, offline or an error, and nothing is known.
+pub fn gh_prs(path: &str, urls: &[String]) -> Option<Vec<crate::pr::View>> {
+    // One unknown PR makes gh exit 1 with the others in its output: the output decides, not the exit code.
+    let (_, out, _) = gh_run(Command::new(which(path, "gh")?).args(crate::pr::query(urls)), 10)?;
+    crate::pr::parse(urls, &out)
+}
+
+/// Merge the PR if GitHub allows it now and its head is still `sha`: asked again here, whatever the screen showed.
+/// Also returns what GitHub said meanwhile, for the label.
+pub fn gh_merge(path: &str, url: &str, sha: &str) -> (Option<crate::pr::View>, Result<(), String>) {
+    let (Some(gh), Some(mut v)) = (which(path, "gh"), gh_prs(path, &[url.into()]).and_then(|mut v| v.pop())) else {
+        return (None, Err("not merged: no answer from GitHub".into()));
+    };
+    let args = match crate::pr::merge_args(&v, sha) {
+        Ok(a) => a,
+        Err(e) => return (Some(v), Err(e)),
+    };
+    let done = match gh_run(Command::new(gh).args(args), 30) {
+        Some((true, ..)) => Ok(v.state = "merged".into()),
+        Some((_, _, err)) => Err(format!("not merged: {}", crate::pr::clean(&err, 300))),
+        None => Err("no answer from GitHub: the PR may be merged, check it there".into()),
+    };
+    (Some(v), done)
 }
 
 /// Executable `name` in the `path` dirs (or `name` itself when it holds a '/').
@@ -491,6 +529,65 @@ mod tests {
         assert!(parse_gh_pr_view("not json").is_none() && parse_gh_pr_view("{}").is_none());
     }
 
+    /// A `gh` that runs `script`, alone in its folder; the PATH to give.
+    fn fake_gh(name: &str, script: &str) -> String {
+        let d = std::env::temp_dir().join(format!("huddle-gh-{name}-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        // Written by a child: a file this process had open for writing can be "busy" to run, when another test forks meanwhile.
+        let gh = d.join("gh");
+        run(Command::new("sh").args(["-c", r#"printf '#!/bin/sh\n%s\n' "$1" > "$2" && chmod 755 "$2""#, "sh", script]).arg(&gh)).unwrap();
+        d.to_string_lossy().into()
+    }
+
+    #[test]
+    fn gh_prs_reads_the_answer_even_when_gh_exits_1_and_survives_a_big_one() {
+        let urls = ["https://github.com/o/r/pull/1".to_string()];
+        let pr = r#"{"data":{"p0":{"pullRequest":{"state":"OPEN","title":"T","headRefOid":"abcdef1234","statusCheckRollup":{"state":"PENDING"}}}}"#;
+        let p = fake_gh("ok", &format!("printf '%s' '{pr},\"pad\":\"'; /usr/bin/head -c 200000 /dev/zero | /usr/bin/tr '\\0' x; printf '\"}}'; echo oops >&2; exit 1"));
+        assert_eq!(gh_prs(&p, &urls).unwrap()[0].ci, "running");
+        assert_eq!(gh_prs(&fake_gh("off", "echo 'error connecting to api.github.com' >&2; exit 1"), &urls), None);
+        assert_eq!(gh_prs("", &urls), None);
+    }
+
+    /// A `gh` that logs its merges, whose PR has head `sha`, and fails the merge with `refuse`.
+    fn merging_gh(name: &str, sha: &str, refuse: &str) -> (String, std::path::PathBuf) {
+        let log = env::temp_dir().join(format!("huddle-gh-{name}-{}.log", std::process::id()));
+        let _ = fs::remove_file(&log);
+        let pr = format!(r#"{{"state":"OPEN","title":"T","headRefOid":"{sha}","baseRefName":"main","isDraft":false,"isMergeQueueEnabled":false,"mergeStateStatus":"CLEAN"}}"#);
+        let answer = format!(r#"{{"data":{{"p0":{{"viewerPermission":"WRITE","squashMergeAllowed":true,"pullRequest":{pr}}}}}}}"#);
+        let end = if refuse.is_empty() { "exit 0".into() } else { format!("echo '{refuse}' >&2; exit 1") };
+        (fake_gh(name, &format!("if [ \"$1\" = api ]; then echo '{answer}'; exit 0; fi\necho \"$@\" >> '{}'\n{end}", log.display())), log)
+    }
+
+    #[test]
+    fn merge_runs_gh_once_on_the_commit_shown() {
+        let (url, sha) = ("https://github.com/o/r/pull/1", "abcdef1234");
+        let (p, log) = merging_gh("merge", sha, "");
+        let (v, done) = gh_merge(&p, url, sha);
+        assert_eq!((done, v.unwrap().state.as_str()), (Ok(()), "merged"));
+        assert_eq!(fs::read_to_string(&log).unwrap(), format!("pr merge {url} --squash --match-head-commit {sha}\n"));
+    }
+
+    #[test]
+    fn merge_is_refused_for_another_commit_by_github_or_without_gh() {
+        let url = "https://github.com/o/r/pull/1";
+        let (p, log) = merging_gh("moved", "bbbbbb5678", "");
+        let (v, done) = gh_merge(&p, url, "abcdef1234");
+        assert!(done.is_err_and(|e| e.contains("new commit")) && v.unwrap().sha == "bbbbbb5678");
+        assert!(!log.exists(), "gh pr merge never ran");
+        let (p, _) = merging_gh("policy", "abcdef1234", "the base branch policy prohibits the merge.");
+        let (v, done) = gh_merge(&p, url, "abcdef1234");
+        assert_eq!((done, v.unwrap().state.as_str()), (Err("not merged: the base branch policy prohibits the merge.".into()), "open"));
+        assert!(gh_merge("", url, "abcdef1234").1.is_err());
+    }
+
+    /// Real answer (read-only): `HUDDLE_TEST_PR=https://github.com/o/r/pull/1 cargo test -p huddle-core -- --ignored gh_prs_real --nocapture`
+    #[test]
+    #[ignore]
+    fn gh_prs_real() {
+        println!("{:#?}", gh_prs(&env::var("PATH").unwrap(), &[env::var("HUDDLE_TEST_PR").unwrap()]));
+    }
+
     #[test]
     fn no_gh_means_no_lookup() {
         let d = std::env::temp_dir().join(format!("huddle-nogh-{}", std::process::id()));
@@ -536,13 +633,8 @@ mod tests {
 
     #[test]
     fn lookup_runs_gh_from_path_and_reaps() {
-        let d = std::env::temp_dir().join(format!("huddle-fakegh-{}", std::process::id()));
-        fs::create_dir_all(&d).unwrap();
-        let gh = d.join("gh");
-        fs::write(&gh, "#!/bin/sh\ncase \"$2\" in view) case \"$1\" in pr) echo '{\"number\":5,\"url\":\"u\",\"title\":\"P\",\"state\":\"OPEN\"}';; *) echo '{\"number\":'$3',\"url\":\"i\",\"title\":\"I\",\"state\":\"OPEN\"}';; esac;; esac\n").unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).unwrap();
-        let (i, p) = lookup(&d.to_string_lossy(), "/tmp", "13-x");
+        let d = fake_gh("view", r#"case "$2" in view) case "$1" in pr) echo '{"number":5,"url":"u","title":"P","state":"OPEN"}';; *) echo '{"number":'$3',"url":"i","title":"I","state":"OPEN"}';; esac;; esac"#);
+        let (i, p) = lookup(&d, "/tmp", "13-x");
         assert_eq!((i.map(|r| r.number), p.map(|r| r.number)), (Some(13), Some(5)));
     }
 

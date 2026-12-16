@@ -25,6 +25,8 @@ import LockClosedO from "heroicons/24/outline/lock-closed.svg?raw";
 import ClipboardDocumentListO from "heroicons/24/outline/clipboard-document-list.svg?raw";
 import QuestionMarkCircleO from "heroicons/24/outline/question-mark-circle.svg?raw";
 import ChatBubbleLeftEllipsisO from "heroicons/24/outline/chat-bubble-left-ellipsis.svg?raw";
+import ChatBubbleLeftRightO from "heroicons/24/outline/chat-bubble-left-right.svg?raw";
+import ChatBubbleLeftRightS from "heroicons/24/solid/chat-bubble-left-right.svg?raw";
 import QueueListO from "heroicons/24/outline/queue-list.svg?raw";
 import DocumentTextO from "heroicons/24/outline/document-text.svg?raw";
 import UserGroupO from "heroicons/24/outline/user-group.svg?raw";
@@ -60,6 +62,7 @@ import UserGroupS from "heroicons/24/solid/user-group.svg?raw";
 import KeyS from "heroicons/24/solid/key.svg?raw";
 import CreditCardS from "heroicons/24/solid/credit-card.svg?raw";
 import ExclamationTriangleS from "heroicons/24/solid/exclamation-triangle.svg?raw";
+import XCircleS from "heroicons/24/solid/x-circle.svg?raw";
 import HeartS from "heroicons/24/solid/heart.svg?raw";
 import MoonS from "heroicons/24/solid/moon.svg?raw";
 
@@ -93,6 +96,7 @@ export const outline: Record<string, string> = {
   "clipboard-document-list": ClipboardDocumentListO,
   "question-mark-circle": QuestionMarkCircleO,
   "chat-bubble-left-ellipsis": ChatBubbleLeftEllipsisO,
+  "chat-bubble-left-right": ChatBubbleLeftRightO,
   "document-text": DocumentTextO,
   "queue-list": QueueListO,
   "user-group": UserGroupO,
@@ -134,11 +138,13 @@ export const solid: Record<string, string> = {
   "check": CheckS,
   "question-mark-circle": QuestionMarkCircleS,
   "chat-bubble-left-ellipsis": ChatBubbleLeftEllipsisS,
+  "chat-bubble-left-right": ChatBubbleLeftRightS,
   "document-text": DocumentTextS,
   "user-group": UserGroupS,
   "key": KeyS,
   "credit-card": CreditCardS,
   "exclamation-triangle": ExclamationTriangleS,
   "moon": MoonS,
+  "x-circle": XCircleS,
   "heart": HeartS,
 };

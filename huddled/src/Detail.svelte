@@ -16,6 +16,7 @@
   import Todo from "./Todo.svelte";
   import Steps from "./Steps.svelte";
   import Changes from "./Changes.svelte";
+  import Pr from "./Pr.svelte";
   import Queued from "./Queued.svelte";
   import Reply from "./Reply.svelte";
   import { nick } from "./names";
@@ -74,7 +75,7 @@
 <div class="detail" data-drop={s.id} data-session={s.id} data-need={need?.icon} in:fly={{ x: 24, duration: quiet() ? 0 : 150, easing: cubicOut }}>
   <div class="top">
     <div class="name"><b class="nick">{nick(s.id)}</b> <span class="where">{where}</span></div>
-    {#if s.issue || s.pr}<div class="refs"><Refs issue={s.issue} pr={s.pr} full {fail} /></div>{/if}
+    {#if s.issue || s.pr}<div class="refs"><Refs issue={s.issue} pr={s.pr} view={s.pr_watch.view} full {fail} /></div>{/if}
     <!-- Capture phase: the mascot stops its own click (petting), and clicking it also brings its own words back. -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <span class="hero" onclickcapture={() => (picked = null)}>
@@ -113,6 +114,7 @@
       {/if}
     </div>
     {#if s.todo.length && !parts}{@render todo()}{/if}
+    {#key s.id}<Pr {s} {fail} />{/key}
     {#if v.voice}
       <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
         <Mic {s} fail={(e) => fail?.(e)} />

@@ -5,6 +5,7 @@ pub mod demo;
 pub mod git;
 pub mod keys;
 pub mod launch;
+pub mod pr;
 pub mod remote;
 pub mod summarize;
 pub mod switch;
@@ -263,6 +264,9 @@ pub struct Session {
     pub issue: Option<Ref>,
     #[serde(default)]
     pub pr: Option<Ref>,
+    /// CI of that PR, and what was already said about it.
+    #[serde(default)]
+    pub pr_watch: pr::Watch,
     /// First line of the last reply (Stop).
     #[serde(default)]
     pub reply: Option<String>,
@@ -558,6 +562,10 @@ pub fn set_git(sessions: &mut [Session], id: &str, branch: Option<String>, workt
     if changed {
         x.issue = branch.as_deref().and_then(act::issue_from_branch).map(|number| Ref { number, url: None, title: None, state: None });
         x.pr = None;
+        // With a branch, `set_refs` follows: it may be the PR's own one, made this turn, and then the watch goes on.
+        if branch.is_none() {
+            pr::sync(x);
+        }
     }
     (x.branch, x.worktree, x.repo) = (branch, worktree, repo);
     x.derive(x.updated_at);
@@ -569,6 +577,8 @@ pub fn set_refs(sessions: &mut [Session], id: &str, branch: &str, issue: Option<
     if let Some(x) = sessions.iter_mut().find(|x| x.id == id && x.branch.as_deref() == Some(branch)) {
         x.issue = issue.or(x.issue.take());
         x.pr = pr.or(x.pr.take());
+        pr::sync(x);
+        x.pr_watch.next = Some(0);
         x.derive(x.updated_at);
     }
 }
@@ -594,6 +604,11 @@ impl Session {
     /// Top-priority needs-you chip.
     pub fn need(&self) -> Option<&Chip> {
         self.chips.first().filter(|c| c.family == "need")
+    }
+
+    /// `need_key` for what hook events announce. A PR need is left out: `pr::update` announces it, once.
+    pub fn hook_need(&self) -> Option<String> {
+        self.need_key().filter(|_| self.need().is_some_and(|c| c.icon != pr::CI_ICON && c.icon != pr::REVIEW_ICON))
     }
 
     /// Identity of the current top need, so the daemon fires one sound and one notification per new request.
@@ -631,13 +646,17 @@ impl Session {
         Ok(())
     }
 
+    /// At its prompt, with nothing asked: what is typed now answers no permission, plan or question.
+    pub fn at_plain_prompt(&self) -> bool {
+        matches!(self.state, State::Done | State::Idle) && self.question.is_none() && self.alert.as_ref().is_none_or(|a| a.kind == "waiting") && self.takes_broadcast()
+            && !self.asked
+    }
+
     /// The queued message to type now, removed from the queue. Only at a plain prompt: when Claude ended on a question,
     /// a message written before it would be taken as the answer, so it stays queued. `question` only reads the last
     /// sentence; text added after it (a hook's footer) hides the question, so look at the end of the reply too.
     pub fn next_queued(&mut self, now: u64) -> Option<String> {
-        let free = matches!(self.state, State::Done | State::Idle) && self.question.is_none() && self.alert.as_ref().is_none_or(|a| a.kind == "waiting") && self.takes_broadcast()
-            && !self.asked;
-        if self.queued.is_empty() || !free || self.queue_sent.is_some_and(|t| now < t + QUEUE_GAP_SECS) {
+        if self.queued.is_empty() || !self.at_plain_prompt() || self.queue_sent.is_some_and(|t| now < t + QUEUE_GAP_SECS) {
             return None;
         }
         self.queue_sent = Some(now);
@@ -657,7 +676,7 @@ impl Session {
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, todo: vec![], pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], queued: vec![], asked: false, queue_sent: None, stopped: false, running: None, steps: vec![],
-            compacting: false, ctx_pct: None, model: None, effort: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
+            compacting: false, ctx_pct: None, model: None, effort: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, pr_watch: pr::Watch::default(), reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
     }
@@ -678,6 +697,7 @@ impl Session {
             _ if self.pending.is_some() => "needs permission".into(),
             s if s != State::Working && !self.todo.is_empty() => self.todo[0].clone(),
             s if s != State::Working && self.question.is_some() => self.question.clone().unwrap_or_default(),
+            s if s != State::Working && self.pr_watch.alert && self.alert.as_ref().is_none_or(|a| a.kind == "waiting") => "CI failed".into(),
             s if s != State::Working && self.alert.is_some() => self.alert.as_ref().map(|a| a.detail.clone()).unwrap_or_default(),
             State::Working if self.stopped => format!("{} subagent{} working", self.running(), if self.running() == 1 { "" } else { "s" }),
             State::Waiting => "Needs attention".into(),
@@ -725,6 +745,14 @@ impl Session {
                 // Waiting for the next prompt is a status: it would otherwise put every idle session in the needs-you zone.
                 let base = if a.kind == "waiting" { status(icon, label, "") } else { chip(icon, label, "need") };
                 c.push(Chip { url: a.url.clone(), ..base });
+            }
+        }
+        let w = &self.pr_watch;
+        for (on, icon, label) in [(w.review > 0, pr::REVIEW_ICON, format!("Review · {}", w.review)), (w.alert, pr::CI_ICON, "CI failed".into())] {
+            if on {
+                // After the other needs, before the "Waiting" status: a need must come first to count as one.
+                let at = c.iter().take_while(|x| x.family == "need" && x.icon != pr::REVIEW_ICON).count();
+                c.insert(at, Chip { url: w.url.clone(), ..chip(icon, label, "need") });
             }
         }
         match self.mode.as_str() {
@@ -973,6 +1001,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 x.stopped = false;
                 x.question = None;
                 x.todo.clear();
+                (x.pr_watch.alert, x.pr_watch.review) = (false, 0);
                 x.reply = None;
                 (x.denied, x.fails, x.fail_run, x.tests, x.pushed) = (0, 0, 0, None, false);
                 x.files.clear();
@@ -1010,7 +1039,11 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 x.fail_run = 0;
                 let cmd = s(input, "command").unwrap_or("");
                 if tool == "Bash" {
-                    x.pushed |= cmd.contains("git push") && !cmd.contains("--dry-run");
+                    let push = cmd.contains("git push") && !cmd.contains("--dry-run");
+                    x.pushed |= push;
+                    if push || cmd.contains("gh pr create") {
+                        pr::pushed(x, now);
+                    }
                     if has_any(cmd, &TESTS) {
                         x.tests = Some(true);
                     }
@@ -1038,6 +1071,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         }
         "Stop" => {
             x.state = State::Done;
+            x.pr_watch.next = Some(0);
             let msg = s(ev, "last_assistant_message");
             x.question = msg.and_then(question);
             x.asked = msg.is_some_and(asks_near_end);
