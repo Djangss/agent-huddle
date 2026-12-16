@@ -63,6 +63,7 @@
   }
   const up = (d: string) => d.replace(/\/[^/]+$/, "") || "/";
   async function go() {
+    if (busy) return; // a double tap comes before the button is disabled
     busy = true;
     try {
       if (mode === "issue") await invoke("start_issue", { dir, number: picked!.number, model, prompt, reuse: existing !== null });
