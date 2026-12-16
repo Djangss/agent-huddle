@@ -618,26 +618,31 @@ fn enqueue(app: &AppHandle, id: &str, text: &str) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Take one message out of the queue; `send` types it now, whatever the queue was waiting for. `text` must match: the
+/// Take one message out of the queue; `send` types it now, mid-turn too, but never over a request. `text` must match: the
 /// queue may have moved since the click. Removed before it is typed, so the turn's end cannot send it a second time.
 #[tauri::command]
 async fn unqueue(app: AppHandle, id: String, index: usize, text: String, send: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let shared = app.state::<Shared>();
-        let pane = {
+        let (pane, busy) = {
             let mut s = shared.lock().unwrap();
             let Some(x) = s.iter_mut().find(|x| x.id == id && x.queued.get(index) == Some(&text)) else { return Ok(()) };
-            if send && !x.takes_broadcast() {
-                return Err("session is busy or waiting on a dialog: answer it or wait".into());
+            if send && x.tmux_pane.is_none() {
+                return Err("not a tmux session".into());
             }
+            if send && x.pending.is_some() {
+                return Err("a request is open: answer it first".into());
+            }
+            let busy = !x.can_reply();
             x.queued.remove(index);
             x.queue_sent = send.then(now).or(x.queue_sent);
             let pane = x.tmux_pane.clone().filter(|_| send);
             persist_and_emit(&app, &s);
-            pane
+            (pane, busy)
         };
         let Some(pane) = pane else { return Ok(()) };
-        act::send_text(&pane, &text).inspect_err(|_| requeue(&app, &id, text.clone()))
+        let type_it = if busy { act::send_text_busy } else { act::send_text };
+        type_it(&pane, &text).inspect_err(|_| requeue(&app, &id, text.clone()))
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -660,14 +665,14 @@ fn flush_queues(app: &AppHandle) {
         let shared = app.state::<Shared>();
         let due: Vec<_> = {
             let mut s = shared.lock().unwrap();
-            let due: Vec<_> = s.iter_mut().filter_map(|x| Some((x.id.clone(), x.tmux_pane.clone()?, x.next_queued(now())?))).collect();
+            let due: Vec<_> = s.iter_mut().filter_map(|x| Some((x.id.clone(), x.tmux_pane.clone()?, x.next_queued(now())?, !x.can_reply()))).collect();
             if !due.is_empty() {
                 persist_and_emit(&app, &s);
             }
             due
         };
-        for (id, pane, text) in due {
-            if let Err(e) = act::send_text(&pane, &text) {
+        for (id, pane, text, busy) in due {
+            if let Err(e) = if busy { act::send_text_busy(&pane, &text) } else { act::send_text(&pane, &text) } {
                 requeue(&app, &id, text); // the 30 s tick tries again
                 let _ = app.emit("toast", format!("Queued message not sent: {e}"));
             }

@@ -173,6 +173,10 @@ fn send_waits_behind_a_permission_a_plan_or_a_question() {
     assert_eq!(v[0].next_queued(26), None);
     stop(&mut v, "a", "Which one do you want?", 27);
     assert_eq!(v[0].next_queued(28), None);
+    let mut typed = v[0].clone();
+    typed.enqueue("and the docs".into()).unwrap();
+    assert!(typed.next_queued(28).is_some_and(|t| t.ends_with("and the docs")), "yours does not wait behind it");
+    assert_eq!(typed.queued.len(), 1);
     apply(&mut v, &ev("a", "UserPromptSubmit", json!({"prompt": "the first"})), 29);
     stop(&mut v, "a", "Done.", 30);
     assert!(v[0].next_queued(31).is_some_and(|t| t.starts_with("CI failed on PR #52")));
