@@ -58,6 +58,8 @@ pub const COMMANDS: &[&str] = &[
     "send_review",
     // Merge its PR (#154), under `root` only; the daemon checks the commit and GitHub's go-ahead again.
     "merge_pr",
+    // Removes merged branches and their worktrees (#155), under `root` only.
+    "clean_merged",
 ];
 
 /// tmux sessions behind the web terminal's tabs are named with this prefix.
@@ -125,6 +127,11 @@ pub fn in_root(root: Option<&str>, path: &str) -> Result<PathBuf, String> {
         }
     };
     if full.starts_with(&root) { Ok(full) } else { Err("path outside remote.root".into()) }
+}
+
+/// `repo` and every one of `paths` inside `root`.
+pub fn all_in_root<'a>(root: Option<&str>, repo: &'a str, paths: impl IntoIterator<Item = &'a String>) -> Result<(), String> {
+    std::iter::once(repo).chain(paths.into_iter().map(String::as_str)).try_for_each(|p| in_root(root, p).map(drop))
 }
 
 /// Files the web may download (`GET /api/file`). Phones are the target; a bigger file is refused.
@@ -205,6 +212,11 @@ mod tests {
         assert!(in_root(None, &format!("{root}/a")).is_err());
         assert!(in_root(Some(root), &format!("{root}/a/not-yet")).is_ok()); // missing leaf: its parent decides
         assert!(in_root(Some(root), &format!("{root}/nope/../../out")).is_err()); // `..` after a missing dir
+        let (a, out) = (format!("{root}/a"), format!("{root}/../out"));
+        assert!(all_in_root(Some(root), &a, [&a]).is_ok());
+        assert!(all_in_root(Some(root), &a, [&a, &out]).is_err()); // a worktree outside
+        assert!(all_in_root(Some(root), &out, [&a]).is_err());
+        assert!(all_in_root(None, &a, &None).is_err());
         let _ = std::fs::remove_dir_all(&t);
     }
 

@@ -775,24 +775,54 @@ async fn changes(app: AppHandle, id: String) -> Result<git::Changes, String> {
     tauri::async_runtime::spawn_blocking(move || git::changes(&find(&app, &id)?.cwd)).await.map_err(|e| e.to_string())?
 }
 
-/// Loose ends per repo and when they were read.
-struct LooseCache(Mutex<HashMap<String, (u64, Vec<git::Loose>)>>);
+/// Loose ends and merged branches per repo, and when they were read.
+struct LooseCache(Mutex<HashMap<String, (u64, Vec<git::Loose>, Vec<git::Merged>)>>);
+
+#[derive(serde::Serialize)]
+struct LooseReply {
+    #[serde(flatten)]
+    view: git::LooseView,
+    merged: Vec<git::Merged>,
+}
+
+/// `repo` must be the repo of a listed session.
+fn known_repo(app: &AppHandle, repo: &str) -> Result<(), String> {
+    app.state::<Shared>().lock().unwrap().iter().any(|x| x.repo.as_deref() == Some(repo)).then_some(()).ok_or_else(|| "unknown project".into())
+}
+
+/// Where agents work now: their folders, and the files they edited this turn (an agent can edit outside its folder).
+fn in_use(app: &AppHandle) -> Vec<String> {
+    app.state::<Shared>().lock().unwrap().iter().flat_map(|x| std::iter::once(&x.cwd).chain(&x.files).cloned().collect::<Vec<_>>()).collect()
+}
 
 /// Work left behind in `repo`, which must be the repo of a listed session. At most 30 s old, or read now with `fresh`.
 #[tauri::command]
-async fn loose_ends(app: AppHandle, repo: String, fresh: bool) -> Result<git::LooseView, String> {
+async fn loose_ends(app: AppHandle, repo: String, fresh: bool) -> Result<LooseReply, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        if !app.state::<Shared>().lock().unwrap().iter().any(|x| x.repo.as_ref() == Some(&repo)) {
-            return Err("unknown project".into());
-        }
+        known_repo(&app, &repo)?;
         let cache = app.state::<LooseCache>();
-        if let Some((_, l)) = cache.0.lock().unwrap().get(&repo).filter(|c| !fresh && now() < c.0 + 30) {
-            return Ok(git::view(l, &loose_hidden(&repo)));
+        if let Some((_, l, merged)) = cache.0.lock().unwrap().get(&repo).filter(|c| !fresh && now() < c.0 + 30) {
+            return Ok(LooseReply { view: git::view(l, &loose_hidden(&repo)), merged: merged.clone() });
         }
-        let l = git::loose_ends(&repo)?;
-        let v = git::view(&l, &loose_hidden(&repo));
-        cache.0.lock().unwrap().insert(repo, (now(), l));
-        Ok(v)
+        let (l, merged) = git::loose_ends(&repo, &env::var("PATH").unwrap_or_default(), &|| in_use(&app))?;
+        let view = git::view(&l, &loose_hidden(&repo));
+        cache.0.lock().unwrap().insert(repo, (now(), l, merged.clone()));
+        Ok(LooseReply { view, merged })
+    }).await.map_err(|e| e.to_string())?
+}
+
+/// Remove the merged branches the user confirmed, with their worktrees. `git::clean` checks each one again just before.
+/// One that must stay does not stop the others; the error names it.
+#[tauri::command]
+async fn clean_merged(app: AppHandle, repo: String, items: Vec<git::Merged>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        static LOCK: Mutex<()> = Mutex::new(()); // the phone and the widget can ask at once
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        known_repo(&app, &repo)?;
+        let path = env::var("PATH").unwrap_or_default();
+        let kept: Vec<_> = items.iter().filter_map(|m| git::clean(&repo, &path, m, &|| in_use(&app)).err().map(|e| format!("{}: {e}", m.name))).collect();
+        app.state::<LooseCache>().0.lock().unwrap().remove(&repo);
+        if kept.is_empty() { Ok(()) } else { Err(kept.join("\n")) }
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -1349,7 +1379,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

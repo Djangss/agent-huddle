@@ -99,6 +99,18 @@ Wayland clients cannot force their own stacking. Add a window rule: System Setti
 
 `huddle-sim` fakes GitHub's answer with a `PrStatus` line on the socket, next to the hook events.
 
+**Merged** (in Loose ends) lists local branches with a merged PR, with their worktree. **Clean up** asks for confirmation with the exact folders, branches and ignored files (build output such as `target/`, `node_modules/` and `dist/` is not named), then removes the worktree (`git worktree remove`, never `--force`) and deletes the branch, only while it is still at the checked commit (`git update-ref -d`). Merged means: GitHub has a merged PR from a branch of that name in this repo (not a fork), and the local branch is at the PR's last commit or behind it, so squash merges count. The daemon checks everything again right before each deletion and refuses an item that differs from what you confirmed. Remote branches, stashes and PRs closed without a merge are never touched. Without `gh` the group is empty.
+
+An item stays, with the reason shown and no way to force it, when:
+
+- it is the default branch (GitHub's answer, `origin/HEAD`, `main` or `master`), the main checkout, or a symbolic ref to another branch;
+- it also has an open PR, it has commits that are not in the merged PR, or the PR's commit is not in this clone to compare;
+- the worktree has uncommitted or untracked files, files marked `assume-unchanged` or `skip-worktree`, a submodule, another worktree or git repo inside it, or more than 100 ignored files;
+- the worktree is locked, its folder is missing, or the branch is checked out twice;
+- a merge, rebase, cherry-pick, revert or bisect is in progress, or a stash was made on the branch;
+- an agent's folder is the worktree, inside it or above it, an agent edited a file in it this turn, or any process you own has its current folder in it (`/proc/*/cwd`; processes of other users cannot be seen);
+- a check fails or takes too long.
+
 ## Mascot movements
 
 `huddled/src/mood.ts` holds the rules and `Mascot.svelte` plays them. Everything comes from fields the session already carries; nothing here needs a hook of its own.
