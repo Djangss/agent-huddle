@@ -20,20 +20,27 @@
   async function load(d: string) {
     dir = d;
     picked = existing = null;
+    checked = false;
     q = "";
+    issues = null;
     try {
-      issues = await invoke<Issue[]>("issue_list", { dir: d });
+      const l = await invoke<Issue[]>("issue_list", { dir: d });
+      if (d === dir) issues = l; // a slower answer for another project is dropped
     } catch (e) {
       fail(e);
     }
   }
   // Only the number goes in the prompt: the title is text anyone can write, and the agent reads the issue itself.
+  const defaultPrompt = (n: number) => `Work on issue #${n}. Read it first with: gh issue view ${n}`;
+  let checked = $state(false); // the worktree check for the picked issue has answered
   async function pick(i: Issue) {
+    if (!prompt || (picked && prompt === defaultPrompt(picked.number))) prompt = defaultPrompt(i.number); // never over the user's own text
     picked = i;
     existing = null;
-    prompt = `Work on issue #${i.number}. Read it first with: gh issue view ${i.number}`;
+    checked = false;
     try {
-      existing = await invoke<string | null>("issue_existing", { dir, number: i.number });
+      const e = await invoke<string | null>("issue_existing", { dir, number: i.number });
+      if (picked === i) (existing = e), (checked = true);
     } catch (e) {
       fail(e);
     }
@@ -118,7 +125,7 @@
   <input placeholder="Model (optional, e.g. haiku)" bind:value={model} />
   <textarea rows="2" placeholder="First prompt (optional)" bind:value={prompt}></textarea>
   {#if mode === "issue"}
-    <button class="go" disabled={busy || !picked} onclick={go}>{existing ? "Open its worktree" : picked ? `Start on #${picked.number}` : "Pick an issue"}</button>
+    <button class="go" disabled={busy || !picked || !checked} onclick={go}>{existing ? "Open its worktree" : picked ? `Start on #${picked.number}` : "Pick an issue"}</button>
   {:else}
   <button class="go" disabled={busy || !dir.startsWith("/") && !dir.startsWith("~")} onclick={go}>Start Claude Code</button>
   {/if}

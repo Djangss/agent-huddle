@@ -20,6 +20,7 @@ pub struct Issue {
 #[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct Project {
     pub number: u32,
+    pub owner: String,
     pub title: String,
 }
 
@@ -42,6 +43,8 @@ pub struct Started {
     pub branch: String,
     /// This call made the worktree and branch (so a later failure may undo them).
     pub made: bool,
+    /// The commit the branch was created at: it is deleted only while it is still there.
+    pub sha: String,
 }
 
 /// Text from outside, one line, no control characters.
@@ -141,20 +144,37 @@ pub fn locate(dir: &str, n: u32) -> Result<Located, String> {
     Ok(Located { new_path: p.with_file_name(format!("{name}-{n}")), main, existing })
 }
 
-/// Undo what `start` made: its worktree and branch. Best effort, used only for what this call created.
+/// Undo what `start` made, only if still untouched: no `--force` (a worktree with new files stays), and the branch goes only
+/// while it is at its creation commit. Best effort.
 pub fn undo(s: &Started) {
-    let main = s.main.as_str();
-    let _ = git_in(main, &["worktree", "remove", "--force", &s.path.to_string_lossy()], 30);
-    let _ = git_in(main, &["worktree", "prune"], 10);
-    let _ = git_in(main, &["branch", "-D", &s.branch], 10);
+    if git_in(&s.main, &["worktree", "remove", &s.path.to_string_lossy()], 30).is_ok() {
+        let _ = git_in(&s.main, &["update-ref", "-d", &format!("refs/heads/{}", s.branch), &s.sha], 10);
+    }
+    let _ = git_in(&s.main, &["worktree", "prune"], 10);
 }
+
+/// The branch on its own first (an error leaves everything as it was), then its worktree. A failed worktree deletes only the
+/// branch this call just made.
+fn make(main: &str, branch: &str, path: &Path, base: &str) -> Result<Started, String> {
+    let sha = git_in(main, &["rev-parse", "--verify", &format!("{base}^{{commit}}")], 10)?.trim().to_string();
+    git_in(main, &["branch", "--no-track", branch, &sha], 10)?;
+    if let Err(e) = git_in(main, &["worktree", "add", &path.to_string_lossy(), branch], 60) {
+        let _ = git_in(main, &["update-ref", "-d", &format!("refs/heads/{branch}"), &sha], 10);
+        return Err(e);
+    }
+    Ok(Started { main: main.into(), path: path.into(), branch: branch.into(), made: true, sha })
+}
+
+/// One start at a time in this process: two overlapping ones (a double tap, phone and desktop) must not both pass the checks.
+static START: Mutex<()> = Mutex::new(());
 
 /// The worktree for issue `n`, made if need be. `reuse` opens an existing one; without it that is an error.
 /// Fetches and branches from the remote's default branch: no checkout, stash or reset anywhere.
 pub fn start(path: &str, dir: &str, n: u32, reuse: bool) -> Result<Started, String> {
+    let _one = START.lock().unwrap_or_else(|e| e.into_inner());
     let loc = locate(dir, n)?;
     if let Some((p, branch)) = loc.existing {
-        return if reuse { Ok(Started { main: loc.main, path: p.into(), branch, made: false }) } else { Err(format!("issue #{n} already has a worktree: {p}")) };
+        return if reuse { Ok(Started { main: loc.main, path: p.into(), branch, made: false, sha: String::new() }) } else { Err(format!("issue #{n} already has a worktree: {p}")) };
     }
     if loc.new_path.exists() {
         return Err(format!("{} already exists", loc.new_path.display()));
@@ -171,12 +191,7 @@ pub fn start(path: &str, dir: &str, n: u32, reuse: bool) -> Result<Started, Stri
     }
     git_in(&loc.main, &["fetch", "origin"], 120).map_err(|e| format!("git fetch failed: {e}"))?;
     let base = git::default_branch(&loc.main).ok_or("no default branch")?;
-    let made = Started { main: loc.main.clone(), path: loc.new_path, branch, made: true };
-    if let Err(e) = git_in(&loc.main, &["worktree", "add", "--no-track", "-b", &made.branch, &made.path.to_string_lossy(), &base], 60) {
-        undo(&made);
-        return Err(e);
-    }
-    Ok(made)
+    make(&loc.main, &branch, &loc.new_path, &base)
 }
 
 /// `owner/name` of the repo of `dir`.
@@ -188,11 +203,11 @@ fn repo(path: &str, dir: &str) -> Result<String, String> {
 pub fn projects(path: &str, dir: &str) -> Result<(String, Vec<Project>), String> {
     let nwo = repo(path, dir)?;
     let (o, n) = nwo.split_once('/').ok_or("bad repository name")?;
-    let q = "query($o:String!,$n:String!){repository(owner:$o,name:$n){projectsV2(first:30){nodes{number title closed}}}}";
+    let q = "query($o:String!,$n:String!){repository(owner:$o,name:$n){projectsV2(first:30){nodes{number title closed owner{... on User{login} ... on Organization{login}}}}}}";
     let out = gh(path, dir, &["api", "graphql", "-f", &format!("query={q}"), "-f", &format!("o={o}"), "-f", &format!("n={n}")], None, 30)?;
     let v: Value = serde_json::from_str(&out).map_err(|_| "unexpected answer from gh")?;
     let list = v["data"]["repository"]["projectsV2"]["nodes"].as_array().ok_or("no project list in the answer")?;
-    Ok((nwo, list.iter().filter(|p| p["closed"] != true).filter_map(|p| Some(Project { number: u32::try_from(p["number"].as_u64()?).ok()?, title: clean(p["title"].as_str()?, 120) })).collect()))
+    Ok((nwo, list.iter().filter(|p| p["closed"] != true).filter_map(|p| Some(Project { number: u32::try_from(p["number"].as_u64()?).ok()?, owner: clean(p["owner"]["login"].as_str()?, 80), title: clean(p["title"].as_str()?, 120) })).collect()))
 }
 
 /// Issues being created right now: a double tap makes one.
@@ -232,14 +247,13 @@ pub fn create(path: &str, dir: &str, title: &str, body: &str, project: Option<u3
 /// Adds the issue to the chosen project; answers `owner/name`.
 fn add_to_project(path: &str, dir: &str, url: &str, project: Option<u32>) -> Result<String, String> {
     let (nwo, list) = projects(path, dir)?;
-    let n = match (project, list.as_slice()) {
-        (Some(n), _) => n,
+    let p = match (project, list.as_slice()) {
+        (Some(n), _) => list.iter().find(|p| p.number == n).ok_or("that project is not linked to the repo")?,
         (None, []) => return Ok(nwo),
-        (None, [one]) => one.number,
+        (None, [one]) => one,
         _ => return Err("several projects are linked: pick one".into()),
     };
-    let owner = nwo.split('/').next().unwrap_or_default();
-    gh(path, dir, &["project", "item-add", &n.to_string(), "--owner", owner, "--url", url], None, 30)?;
+    gh(path, dir, &["project", "item-add", &p.number.to_string(), "--owner", &p.owner, "--url", url], None, 30)?;
     Ok(nwo)
 }
 
@@ -399,6 +413,54 @@ mod tests {
     }
 
     #[test]
+    fn undo_keeps_a_worktree_with_new_work() {
+        let e = Env::new("undo-keep");
+        e.gh(VIEW);
+        let r = e.repo();
+        let s = start(&e.bin(), r.to_str().unwrap(), 7, false).unwrap();
+        fs::write(s.path.join("new"), "work").unwrap();
+        undo(&s);
+        assert!(s.path.join("new").exists());
+        assert_eq!(e.git(&r, &["branch", "--list", "7-*"]).lines().count(), 1);
+    }
+
+    #[test]
+    fn a_branch_that_appears_first_survives() {
+        let e = Env::new("branch-race");
+        let r = e.repo();
+        let rs = r.to_str().unwrap();
+        e.git(&r, &["branch", "7-x"]);
+        fs::write(r.join("b"), "2").unwrap();
+        e.git(&r, &["add", "b"]);
+        e.git(&r, &["commit", "-qm", "two"]);
+        e.git(&r, &["branch", "-f", "7-x", "HEAD"]);
+        let at = e.git(&r, &["rev-parse", "7-x"]);
+        assert!(make(rs, "7-x", &e.0.join("repo-7"), "origin/main").is_err());
+        assert_eq!(e.git(&r, &["rev-parse", "7-x"]), at);
+        assert!(!e.0.join("repo-7").exists());
+        // the worktree step failing deletes only the branch just made
+        fs::create_dir(e.0.join("taken")).unwrap();
+        fs::write(e.0.join("taken/f"), "").unwrap();
+        assert!(make(rs, "8-y", &e.0.join("taken"), "origin/main").is_err());
+        assert!(e.git(&r, &["branch", "--list", "8-y"]).is_empty() && e.0.join("taken/f").exists());
+    }
+
+    #[test]
+    fn overlapping_starts_make_one_and_destroy_nothing() {
+        let e = Env::new("overlap");
+        e.gh(VIEW);
+        let r = e.repo();
+        let (b, d) = (e.bin(), r.display().to_string());
+        let go = || { let (b, d) = (b.clone(), d.clone()); std::thread::spawn(move || start(&b, &d, 7, false)) };
+        let (x, y) = (go(), go());
+        let (x, y) = (x.join().unwrap(), y.join().unwrap());
+        assert!(x.is_ok() != y.is_ok(), "one Ok, one Err: {x:?} {y:?}");
+        let ok = x.or(y).unwrap();
+        assert!(ok.path.join("a").exists());
+        assert_eq!(e.git(&r, &["branch", "--list", "7-*"]).lines().count(), 1);
+    }
+
+    #[test]
     fn lists_issues_as_plain_text() {
         let e = Env::new("list");
         e.gh("\"issue list\") echo '[{\"number\":4,\"title\":\"a\\u001b[2Jb\",\"author\":{\"login\":\"eve\"}},{\"number\":5,\"title\":\"x\",\"author\":null}]';;");
@@ -417,7 +479,7 @@ mod tests {
 
     #[test]
     fn creates_with_the_text_exactly() {
-        let e = create_env("create", r#"{"data":{"repository":{"projectsV2":{"nodes":[{"number":3,"title":"Board","closed":false}]}}}}"#, "exit 0");
+        let e = create_env("create", r#"{"data":{"repository":{"projectsV2":{"nodes":[{"number":3,"title":"Board","closed":false,"owner":{"login":"o"}}]}}}}"#, "exit 0");
         let body = "line one\n  \"quoted\" $(rm -rf /) `x`\n\n-- end\n";
         let c = create(&e.bin(), "/", "-x \"t\" ; ls", body, None).unwrap();
         assert_eq!((c.url.as_str(), c.number, c.project_error), ("https://github.com/o/r/issues/42", 42, None));
@@ -430,13 +492,13 @@ mod tests {
 
     #[test]
     fn project_step_failure_keeps_the_issue() {
-        let e = create_env("scope", r#"{"data":{"repository":{"projectsV2":{"nodes":[{"number":3,"title":"A","closed":false}]}}}}"#, "echo 'error: your authentication token is missing required scopes [project]' >&2; exit 1");
+        let e = create_env("scope", r#"{"data":{"repository":{"projectsV2":{"nodes":[{"number":3,"title":"A","closed":false,"owner":{"login":"o"}}]}}}}"#, "echo 'error: your authentication token is missing required scopes [project]' >&2; exit 1");
         let c = create(&e.bin(), "/", "t", "b", None).unwrap();
         assert_eq!(c.number, 42);
         assert!(c.project_error.unwrap().contains("missing required scopes"));
         // several linked and none picked
         drop(e);
-        let e = create_env("several", r#"{"data":{"repository":{"projectsV2":{"nodes":[{"number":3,"title":"A","closed":false},{"number":4,"title":"B","closed":false},{"number":5,"title":"old","closed":true}]}}}}"#, "exit 0");
+        let e = create_env("several", r#"{"data":{"repository":{"projectsV2":{"nodes":[{"number":3,"title":"A","closed":false,"owner":{"login":"o"}},{"number":4,"title":"B","closed":false,"owner":{"login":"o"}},{"number":5,"title":"old","closed":true,"owner":{"login":"o"}}]}}}}"#, "exit 0");
         assert_eq!(projects(&e.bin(), "/").unwrap().1.len(), 2);
         assert!(create(&e.bin(), "/", "t", "b", None).unwrap().project_error.unwrap().contains("pick one"));
         assert!(create(&e.bin(), "/", "t2", "b", Some(4)).unwrap().project_error.is_none());
