@@ -43,7 +43,7 @@ Only the commands the widget needs are served (`POST /api/<command>`); desktop-o
 
 In the detail view, tap the model name at the bottom to change the session's **model** or **effort** (`POST /api/set_model`, tmux sessions at their prompt only). The change is for that session: the default for new sessions is put back.
 
-When the CI of an agent's PR fails, **Send to agent** (`POST /api/send_ci`) types a fixed message into its session, queued while it is busy. `POST /api/set_ci_auto` is the switch that sends failures automatically.
+When the CI of an agent's PR fails, **Send to agent** (`POST /api/send_ci`) types a fixed message into its session, queued while it is busy. `POST /api/set_ci_auto` is the switch that sends failures automatically. `POST /api/send_review` sends the review comments you ticked, by id: the text comes from the PC, never from the request.
 
 **Changes** in the detail view (`POST /api/changes`) shows a session's diff, only when its repo is under `root`.
 

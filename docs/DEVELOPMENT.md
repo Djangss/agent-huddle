@@ -27,7 +27,7 @@ make test    # cargo tests, install-hooks round trip, svelte-check, vite build
 
 ```sh
 target/release/huddled &        # the widget
-HUDDLE_SIM_SOCKET=$XDG_RUNTIME_DIR/huddle.sock target/release/huddle-sim   # 4 fake sessions, one with a failed CI; refuses to run without HUDDLE_SIM_SOCKET or --real
+HUDDLE_SIM_SOCKET=$XDG_RUNTIME_DIR/huddle.sock target/release/huddle-sim   # 4 fake sessions, one with a failed CI and a review comment; refuses to run without HUDDLE_SIM_SOCKET or --real
 scripts/perf-idle               # 10 s idle CPU, RSS and defunct count of the running huddled (--pid N for a dev build)
 ```
 

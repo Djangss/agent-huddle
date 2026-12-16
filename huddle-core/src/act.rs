@@ -531,6 +531,13 @@ mod tests {
         assert_eq!(gh_prs("", &urls), None);
     }
 
+    /// Real answer (read-only): `HUDDLE_TEST_PR=https://github.com/o/r/pull/1 cargo test -p huddle-core -- --ignored gh_prs_real --nocapture`
+    #[test]
+    #[ignore]
+    fn gh_prs_real() {
+        println!("{:#?}", gh_prs(&env::var("PATH").unwrap(), &[env::var("HUDDLE_TEST_PR").unwrap()]));
+    }
+
     #[test]
     fn no_gh_means_no_lookup() {
         let d = std::env::temp_dir().join(format!("huddle-nogh-{}", std::process::id()));

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke } from "./transport";
   import Icon from "./Icon.svelte";
-  import { ciWord } from "./detail";
+  import { ciWord, reviewWord } from "./detail";
   import type { PrView, Ref } from "./types";
   // Issue (circle) and PR (square) labels. full: with the title (detail view); else number and, for a PR, a non-open state.
   let { issue, pr, view = null, full = false, fail }: { issue: Ref | null; pr: Ref | null; view?: PrView | null; full?: boolean; fail?: (e: unknown) => void } = $props();
@@ -11,6 +11,7 @@
   };
   // CI of the open PR: mark and word in the detail view, the mark alone on a card.
   const ci = $derived(view?.state === "open" ? ciWord(view) : "");
+  const review = $derived(view?.state === "open" ? reviewWord(view) : "");
   const marks: Record<string, string> = { running: "clock", passed: "check-circle", failed: "x-circle" };
   const go = (r: Ref) => (e: Event) => (e.stopPropagation(), r.url && invoke("open_url", { url: r.url }).catch((x) => fail?.(x)));
 </script>
@@ -27,6 +28,7 @@
     {#if issue}{@render label(issue, "Issue", false)}{/if}
     {#if pr}{@render label(pr, "PR", true)}{/if}
     {#if ci && view}<span class="ci {view.ci}" title={ci}><Icon name={marks[view.ci]} size={12} />{#if full}<span>{ci}</span>{:else}<span class="sr">{ci}</span>{/if}</span>{/if}
+    {#if review && view}<span class="ci review" title={review}><Icon name="chat-bubble-left-right" size={12} /><span>{full ? review : [view.threads || "", view.changes ? "changes requested" : ""].filter(Boolean).join(" · ")}</span></span>{/if}
   </span>
 {/if}
 

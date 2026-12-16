@@ -35,6 +35,10 @@ export function recap(steps: Step[]): string[] {
 /** CI of a PR in words, "" without checks. */
 export const ciWord = (v: Pick<PrView, "ci" | "failed">): string => (v.ci ? `CI ${v.ci}${v.ci === "failed" && v.failed.length ? `: ${v.failed.join(", ")}` : ""}` : "");
 
+/** Review of a PR in words, "" when there is nothing to answer. */
+export const reviewWord = (v: Pick<PrView, "threads" | "changes">): string =>
+  [v.threads ? `${v.threads} review thread${v.threads > 1 ? "s" : ""}` : "", v.changes ? "changes requested" : ""].filter(Boolean).join(", ");
+
 /** The subagent shown in the bubble, or null (none picked, or it is gone): the bubble then falls back to the session. */
 export const pickSub = (s: Session, id: string | null): Sub | null => (id && s.subs.find((g) => g.id === id)) || null;
 

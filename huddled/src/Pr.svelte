@@ -2,15 +2,18 @@
   import { invoke } from "./transport";
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
-  // The agent's open PR: hand it a CI failure. Everything here comes from GitHub: plain text, never HTML.
+  // The agent's open PR: hand it a CI failure, or the review comments you pick. Everything here comes from GitHub: plain text, never HTML.
   let { s, fail }: { s: Session; fail?: (e: unknown) => void } = $props();
   const v = $derived(s.pr_watch.view?.state === "open" ? s.pr_watch.view : null);
   const can = $derived(!!s.tmux_pane && !s.voice); // we can type into it
   let busy = $state(false);
-  const send = (cmd: string, args: object = {}) => {
+  let ticked = $state<string[]>([]);
+  // A comment that changed has a new id: it has to be read and picked again.
+  const picked = $derived(v ? v.comments.map((c) => c.id).filter((id) => ticked.includes(id)) : []);
+  const send = (cmd: string, args: object = {}, then = () => {}) => {
     busy = true;
     invoke<boolean>(cmd, { id: s.id, ...args })
-      .then((queued) => (ui.sent = { id: s.id, queued }), (e) => fail?.(e))
+      .then((queued) => ((ui.sent = { id: s.id, queued }), then()), (e) => fail?.(e))
       .finally(() => (busy = false));
   };
   const auto = (e: Event & { currentTarget: HTMLInputElement }) => {
@@ -19,15 +22,32 @@
   };
 </script>
 
-{#if v && v.ci && can}
+{#if v && ((v.ci && can) || v.comments.length)}
   <div class="pr-box">
-    {#if v.ci === "failed"}
+    {#if v.ci === "failed" && can}
       <div class="line">
         <span class="bad">CI failed{v.failed.length ? `: ${v.failed.join(", ")}` : ""}</span>
         <button class="send" disabled={busy} onclick={() => send("send_ci")}>Send to agent</button>
       </div>
     {/if}
-    <label title="At most 2 times per PR, then it alerts you"><input type="checkbox" checked={s.pr_watch.auto} onchange={auto} /> Send CI failures automatically</label>
+    {#if v.ci && can}<label title="At most 2 times per PR, then it alerts you"><input type="checkbox" checked={s.pr_watch.auto} onchange={auto} /> Send CI failures automatically</label>{/if}
+    {#if v.comments.length}
+      <div class="line">
+        <span>Review comments{v.threads > v.comments.length ? ` (last ${v.comments.length})` : ""}</span>
+        {#if can}
+          <button disabled={busy} onclick={() => (ticked = picked.length === v.comments.length ? [] : v.comments.map((c) => c.id))}>{picked.length === v.comments.length ? "None" : "All"}</button>
+          <button class="send" disabled={busy || !picked.length} onclick={() => send("send_review", { ids: picked }, () => (ticked = []))}>Send {picked.length || ""} to agent</button>
+        {/if}
+      </div>
+      <ul>
+        {#each v.comments as c (c.id)}
+          <li><label class="comment">
+            {#if can}<input type="checkbox" value={c.id} bind:group={ticked} />{/if}
+            <span><b>{c.author}</b> <span class="place">{c.place || "requested changes"}</span><span class="text">{c.text}</span></span>
+          </label></li>
+        {/each}
+      </ul>
+    {/if}
   </div>
 {/if}
 
@@ -37,6 +57,11 @@
   .line > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .bad { color: #ef5350; }
   label { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; scrollbar-width: thin; }
+  .comment { align-items: flex-start; color: var(--text); }
+  .comment > span { min-width: 0; overflow-wrap: anywhere; user-select: text; }
+  .place { color: var(--muted); }
+  .text { display: block; white-space: pre-wrap; }
   input { accent-color: var(--lime); margin: 0; flex: none; }
   button { flex: none; background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; transition: filter 150ms ease-out; }
   button:hover:not(:disabled) { filter: brightness(1.25); }

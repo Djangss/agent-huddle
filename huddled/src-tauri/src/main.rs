@@ -717,14 +717,24 @@ fn fold_prs(app: &AppHandle, views: &[pr::View]) {
 /// True when it has to wait.
 #[tauri::command]
 fn send_ci(app: AppHandle, id: String) -> Result<bool, String> {
+    send_pr(&app, &id, |x| pr::send_ci(x, now()))
+}
+
+/// The same for the review comments the user chose.
+#[tauri::command]
+fn send_review(app: AppHandle, id: String, ids: Vec<String>) -> Result<bool, String> {
+    send_pr(&app, &id, |x| pr::send_review(x, &ids, now()))
+}
+
+fn send_pr(app: &AppHandle, id: &str, put: impl FnOnce(&mut Session) -> Result<(), String>) -> Result<bool, String> {
     let shared = app.state::<Shared>();
     let mut s = shared.lock().unwrap();
     let x = s.iter_mut().find(|x| x.id == id).ok_or("unknown session")?;
-    pr::send_ci(x, now())?;
+    put(x)?;
     let wait = !x.at_plain_prompt();
-    persist_and_emit(&app, &s);
+    persist_and_emit(app, &s);
     drop(s);
-    flush_queues(&app);
+    flush_queues(app);
     Ok(wait)
 }
 
@@ -1320,7 +1330,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

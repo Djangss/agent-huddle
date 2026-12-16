@@ -328,6 +328,7 @@ fn main() {
     pr_status("https://github.com/sim/repo/pull/42", json!({
         "state": "OPEN", "title": "Add the price table", "headRefOid": "abc1234def5678900000000000000000000000ff",
         "statusCheckRollup": {"state": "FAILURE", "contexts": {"nodes": [{"name": "test", "conclusion": "FAILURE"}, {"name": "lint", "conclusion": "FAILURE"}, {"name": "build", "conclusion": "SUCCESS"}]}},
+        "reviewThreads": {"nodes": [{"isResolved": false, "path": "src/table.ts", "line": 12, "first": {"nodes": [{"id": "c1", "body": "Sort the rows by price.", "author": {"login": "alice"}}]}, "last": {"nodes": [{"id": "c1"}]}}]},
     }));
     eprintln!("huddle-sim running, ctrl-c to stop");
     thread::spawn(|| {

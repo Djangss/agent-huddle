@@ -604,7 +604,7 @@ impl Session {
 
     /// `need_key` for what hook events announce. A PR need is left out: `pr::update` announces it, once.
     pub fn hook_need(&self) -> Option<String> {
-        self.need_key().filter(|_| self.need().is_some_and(|c| c.icon != pr::CI_ICON))
+        self.need_key().filter(|_| self.need().is_some_and(|c| c.icon != pr::CI_ICON && c.icon != pr::REVIEW_ICON))
     }
 
     /// Identity of the current top need, so the daemon fires one sound and one notification per new request.
@@ -743,10 +743,13 @@ impl Session {
                 c.push(Chip { url: a.url.clone(), ..base });
             }
         }
-        if self.pr_watch.alert {
-            // After the other needs, before the "Waiting" status: a need must come first to count as one.
-            let at = c.iter().take_while(|x| x.family == "need").count();
-            c.insert(at, Chip { url: self.pr_watch.url.clone(), ..chip(pr::CI_ICON, "CI failed", "need") });
+        let w = &self.pr_watch;
+        for (on, icon, label) in [(w.review > 0, pr::REVIEW_ICON, format!("Review · {}", w.review)), (w.alert, pr::CI_ICON, "CI failed".into())] {
+            if on {
+                // After the other needs, before the "Waiting" status: a need must come first to count as one.
+                let at = c.iter().take_while(|x| x.family == "need" && x.icon != pr::REVIEW_ICON).count();
+                c.insert(at, Chip { url: w.url.clone(), ..chip(icon, label, "need") });
+            }
         }
         match self.mode.as_str() {
             "plan" => c.push(chip("shield-check", "plan", "")),
@@ -994,7 +997,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 x.stopped = false;
                 x.question = None;
                 x.todo.clear();
-                x.pr_watch.alert = false;
+                (x.pr_watch.alert, x.pr_watch.review) = (false, 0);
                 x.reply = None;
                 (x.denied, x.fails, x.fail_run, x.tests, x.pushed) = (0, 0, 0, None, false);
                 x.files.clear();

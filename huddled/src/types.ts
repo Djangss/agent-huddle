@@ -64,6 +64,11 @@ export interface PrView {
   ci: "" | "running" | "passed" | "failed";
   /** names of the failed checks, at most 5 */
   failed: string[];
+  /** unresolved review threads; a reviewer asks for changes */
+  threads: number;
+  changes: boolean;
+  /** the last 30 of them, oldest first */
+  comments: { id: string; author: string; /** file:line, "" for a review */ place: string; text: string }[];
 }
 export interface Limit {
   pct: number;
