@@ -73,7 +73,7 @@
     <div class="bar">
       <Mic here {fail} />
       <span class="spacer"></span>
-      <button class="go" disabled={busy || !dir || !title.trim()} onclick={create}>Create issue</button>
+      <button class="go" disabled={busy || !dir || !title.trim() || (projects.length > 1 && project === null)} onclick={create}>Create issue</button>
     </div>
   {/if}
 </div>
