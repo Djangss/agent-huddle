@@ -425,11 +425,26 @@ fn another_branch_forgets_the_pr_but_not_what_was_told() {
     open(&mut v, "a", 10);
     fold(&mut v, A, "failed", 20);
     set_git(&mut v, "a", Some("main".into()), false, None);
+    assert!(fold(&mut v, A, "failed", 21).is_empty() && v[0].pr.is_none(), "a late answer does not bring the old PR back");
+    set_refs(&mut v, "a", "main", None, None);
     assert!(v[0].pr_watch.view.is_none() && !tagged(&v[0]));
     set_git(&mut v, "a", Some("feat".into()), false, None);
     set_refs(&mut v, "a", "feat", None, Some(Ref { number: 52, url: Some(URL.into()), title: None, state: Some("open".into()) }));
     assert_eq!(due(&mut v, 30), [URL]);
     assert!(fold(&mut v, A, "failed", 31).is_empty());
+}
+
+#[test]
+fn a_branch_made_in_the_same_turn_keeps_the_alert_and_the_queue() {
+    let mut v = vec![];
+    open(&mut v, "a", 10);
+    fold(&mut v, A, "failed", 20);
+    send_ci(&mut v[0], 21).unwrap();
+    v[0].pr_watch.alert = true;
+    stop(&mut v, "a", "Done.", 30);
+    assert!(set_git(&mut v, "a", Some("feat".into()), false, None)); // first seen at the turn's end
+    set_refs(&mut v, "a", "feat", None, Some(Ref { number: 52, url: Some(URL.into()), title: None, state: Some("open".into()) }));
+    assert!(tagged(&v[0]) && v[0].queued.len() == 1);
 }
 
 #[test]

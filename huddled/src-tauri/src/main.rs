@@ -1142,13 +1142,11 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                             let (app, shared, sid) = (app.clone(), shared.clone(), sid.to_string());
                             thread::spawn(move || {
                                 let (issue, pr) = act::gh_lookup(&cwd, &b);
-                                if issue.is_some() || pr.is_some() {
-                                    let mut s = shared.lock().unwrap();
-                                    set_refs(&mut s, &sid, &b, issue, pr);
-                                    persist_and_emit(&app, &s);
-                                    drop(s);
-                                    check_prs(&app);
-                                }
+                                let mut s = shared.lock().unwrap();
+                                set_refs(&mut s, &sid, &b, issue, pr); // also when nothing was found: the old PR's watch ends
+                                persist_and_emit(&app, &s);
+                                drop(s);
+                                check_prs(&app);
                             });
                         }
                     }

@@ -413,7 +413,8 @@ fn note(x: &Session, body: String) -> Note {
 pub fn update(sessions: &mut [Session], recent: &[Session], views: &[View], now: u64) -> Vec<Note> {
     let mut notes = vec![];
     for v in views {
-        let on = |x: &Session| x.pr_watch.url.as_ref() == Some(&v.url);
+        // No `pr` while its branch is looked up: not this PR's agent then.
+        let on = |x: &Session| x.pr_watch.url.as_ref() == Some(&v.url) && x.pr.is_some();
         let told = sessions.iter().filter(|x| on(x)).chain(recent).any(|x| x.pr_watch.alerted.contains(&v.sha));
         let passed = v.ci == "passed";
         let autos = if passed { 0 } else { sessions.iter().filter(|x| on(x)).map(|x| x.pr_watch.autos).max().unwrap_or(0) };

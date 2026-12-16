@@ -562,7 +562,10 @@ pub fn set_git(sessions: &mut [Session], id: &str, branch: Option<String>, workt
     if changed {
         x.issue = branch.as_deref().and_then(act::issue_from_branch).map(|number| Ref { number, url: None, title: None, state: None });
         x.pr = None;
-        pr::sync(x);
+        // With a branch, `set_refs` follows: it may be the PR's own one, made this turn, and then the watch goes on.
+        if branch.is_none() {
+            pr::sync(x);
+        }
     }
     (x.branch, x.worktree, x.repo) = (branch, worktree, repo);
     x.derive(x.updated_at);
@@ -575,6 +578,7 @@ pub fn set_refs(sessions: &mut [Session], id: &str, branch: &str, issue: Option<
         x.issue = issue.or(x.issue.take());
         x.pr = pr.or(x.pr.take());
         pr::sync(x);
+        x.pr_watch.next = Some(0);
         x.derive(x.updated_at);
     }
 }
