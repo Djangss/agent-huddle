@@ -229,6 +229,7 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
     match cmd {
         "get_sessions" => ok(get_sessions(app.state())),
         "get_usage" => ok(get_usage(app.state())),
+        "story" => ok(story(app.state(), app.state(), arg(a, "id")?, arg(a, "since")?)),
         "get_theme" => ok(get_theme(app.clone())),
         "get_recent" => ok(get_recent(app.state())),
         "demo_mode" => ok(demo_mode()),

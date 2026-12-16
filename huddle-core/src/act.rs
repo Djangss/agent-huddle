@@ -346,6 +346,9 @@ pub fn open_terminal(target: &str) -> Result<(), String> {
 /// Every tmux call names its target: an untargeted one would hit the session tmux thinks is current.
 pub fn open_shell(cwd: &str, cmd: Option<&str>, go: bool) -> Result<(), String> {
     let cmd = cmd.map(clean_reply).transpose()?;
+    if cmd.as_ref().is_some_and(|c| c.contains('\n')) {
+        return Err("a command must be one line".into());
+    }
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     let name = format!("huddle-sh-{}{:09}", t.as_secs(), t.subsec_nanos());
     let mut c = Command::new("konsole").args(["--workdir", cwd, "-e", "tmux", "new-session", "-s", &name, "-c", cwd]).spawn().map_err(|e| e.to_string())?;
@@ -370,16 +373,30 @@ pub fn open_shell(cwd: &str, cmd: Option<&str>, go: bool) -> Result<(), String> 
     Ok(())
 }
 
-/// Text for `send-keys -l`: one line, no control characters (an ESC or newline typed into the pane could do more than type).
+/// Text typed into a pane: no control characters (an ESC could do more than type, or end a paste). Line breaks may stay:
+/// `type_text` pastes them, since a typed one would send the first line alone.
 pub fn clean_reply(text: &str) -> Result<String, String> {
+    let text = text.replace("\r\n", "\n").replace('\t', "    ");
     let t = text.trim();
     if t.is_empty() {
         return Err("empty message".into());
     }
-    if t.chars().any(char::is_control) {
-        return Err("message has control characters or line breaks".into());
+    if t.chars().any(|c| c.is_control() && c != '\n') {
+        return Err("message has control characters".into());
     }
     Ok(t.into())
+}
+
+/// Several lines go in as one bracketed paste (`-p`), line breaks kept (`-r`); one line is typed.
+fn type_text(pane: &str, text: &str) -> Result<(), String> {
+    if !text.contains('\n') {
+        return tmux(&["send-keys", "-t", pane, "-l", "--", text]).map(drop);
+    }
+    let buf = format!("huddle{}", pane.trim_start_matches('%'));
+    tmux(&["set-buffer", "-b", &buf, "--", text])?;
+    tmux(&["paste-buffer", "-p", "-r", "-d", "-b", &buf, "-t", pane])?;
+    std::thread::sleep(std::time::Duration::from_millis(150)); // an Enter right behind a paste can be taken as part of it
+    Ok(())
 }
 
 /// Does the screen end with Claude Code's input box (`❯` first between two rules)? A dialog has options there instead, and
@@ -408,7 +425,7 @@ pub fn send_text(pane: &str, text: &str) -> Result<(), String> {
     if !pane.strip_prefix('%').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
         return Err("bad tmux pane".into());
     }
-    tmux(&["send-keys", "-t", pane, "-l", "--", &clean_reply(text)?])?;
+    type_text(pane, &clean_reply(text)?)?;
     tmux(&["send-keys", "-t", pane, "Enter"]).map(drop)
 }
 
@@ -681,7 +698,8 @@ mod tests {
         assert_eq!(clean_reply("  yes, go ahead \n").as_deref(), Ok("yes, go ahead"));
         assert_eq!(clean_reply("-rf $(x); `y`").as_deref(), Ok("-rf $(x); `y`")); // argv, so nothing to escape
         assert!(clean_reply("   ").is_err());
-        assert!(clean_reply("a\nb").is_err());
+        assert_eq!(clean_reply("a\r\n\tb\n").as_deref(), Ok("a\n    b"));
+        assert!(clean_reply("a\rb").is_err());
         assert!(clean_reply("a\x1b[Ab").is_err());
         assert!(send_text("main:0", "x").is_err());
         assert!(send_text("%", "x").is_err());

@@ -60,6 +60,8 @@ pub const COMMANDS: &[&str] = &[
     "merge_pr",
     // Removes merged branches and their worktrees (#155), under `root` only.
     "clean_merged",
+    // The last turns of one session (#160): prompts, replies and step names, like get_sessions.
+    "story",
 ];
 
 /// tmux sessions behind the web terminal's tabs are named with this prefix.

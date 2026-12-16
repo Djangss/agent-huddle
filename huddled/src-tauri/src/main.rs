@@ -5,6 +5,7 @@ use huddle_core::keys;
 use huddle_core::config::{self, clamp_size, Config, Size};
 use huddle_core::launch;
 use huddle_core::pr;
+use huddle_core::story::{self, Stories};
 use huddle_core::summarize::{self, Cache};
 use huddle_core::voice::{self, agents_path, Voices};
 use huddle_core::{push_recent, write_atomic, add_placeholder, apply, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_effort, tail_usage, tail_version, newer_than_checked, tick, Session, State};
@@ -703,7 +704,16 @@ fn fold_prs(app: &AppHandle, views: &[pr::View]) {
     let shared = app.state::<Shared>();
     let notes = {
         let mut s = shared.lock().unwrap();
+        let was = story::views(&s);
         let notes = pr::update(&mut s, &recent, views, now());
+        let state = app.state::<StoryState>();
+        let mut st = state.0.lock().unwrap();
+        for (id, v) in story::views(&s) {
+            if let Some((text, good)) = story::pr_news(was.get(&id), &v) {
+                st.note(&id, &text, good, now());
+            }
+        }
+        drop(st);
         persist_and_emit(app, &s);
         notes
     };
@@ -1047,6 +1057,23 @@ fn start_dir(dir: &str, resume: Option<&str>) -> String {
     start.filter(|d| Path::new(d).is_dir()).unwrap_or_else(|| dir.into())
 }
 
+/// What each listed session did, turn by turn. Lock order: sessions first, then this.
+struct StoryState(Mutex<Stories>);
+
+fn seed_of(s: &[Session], id: &str) -> Vec<story::Turn> {
+    s.iter().find(|x| x.id == id).map(|x| story::seed(&x.exchanges, &x.steps)).unwrap_or_default()
+}
+
+/// The turns of a listed session that began at `since` or later.
+#[tauri::command]
+fn story(s: tauri::State<Shared>, st: tauri::State<StoryState>, id: String, since: u64) -> Vec<story::Turn> {
+    let s = s.lock().unwrap();
+    if !s.iter().any(|x| x.id == id) {
+        return vec![];
+    }
+    st.0.lock().unwrap().get(&id, since, || seed_of(&s, &id))
+}
+
 #[tauri::command]
 fn home_dir() -> String {
     env::var("HOME").unwrap_or_default()
@@ -1162,6 +1189,12 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 let mut s = shared.lock().unwrap();
                 let before = s.iter().find(|x| x.id == sid).map_or((None, false), mark);
                 let ended = (name == "SessionEnd" && main_turn).then(|| s.iter().find(|x| x.id == sid).cloned()).flatten();
+                // Before `apply`: a story begins with what was known until now. Demo sessions keep none.
+                if !demo::on() && s.iter().any(|x| x.id == sid) {
+                    let state = app.state::<StoryState>();
+                    let mut st = state.0.lock().unwrap();
+                    if ended.is_some() { st.forget(sid) } else { st.fold(sid, &ev, now(), || seed_of(&s, sid)) }
+                }
                 apply(&mut s, &ev, now());
                 if let Some((m, n)) = usage {
                     set_usage(&mut s, sid, &m, n);
@@ -1365,6 +1398,7 @@ fn main() {
         .manage(Live(Mutex::new(cfg)))
         .manage(Mutex::new(Game::default()))
         .manage(Rec(Mutex::new(None)))
+        .manage(StoryState(Mutex::new(Stories::new(state_file().with_file_name("story")))))
         .manage(LooseCache(Mutex::new(HashMap::new())))
         .manage(Armed(Mutex::new(None)))
         .on_window_event(|w, e| {
@@ -1384,7 +1418,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

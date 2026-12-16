@@ -7,6 +7,7 @@ pub mod keys;
 pub mod launch;
 pub mod pr;
 pub mod remote;
+pub mod story;
 pub mod summarize;
 pub mod switch;
 pub mod usage;
