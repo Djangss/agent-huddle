@@ -3,7 +3,7 @@
   const keys = [
     ["↑ ↓", "Move between agents"], ["f", "Open the oldest request"], ["s", "Next request"],
     ["a / d", "Allow or deny, approve or keep planning"], ["A", "Always allow"], ["1 – 9", "Pick an option, or open that row"], ["Enter", "Send the answer"],
-    ["r", "Write a reply"], ["x", "Close the session (press twice)"],
+    ["r", "Write a reply"], ["t", "Show or hide the terminal"], ["x", "Close the session (press twice)"],
     ["b", "Compact the sidebar"], ["l", "Compact the list"], ["z", "Only this agent"], ["Esc", "Close"],
   ];
 </script>

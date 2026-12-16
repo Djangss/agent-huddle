@@ -71,6 +71,7 @@ Press `?` for all keys. To give the agent more room:
 |---|---|---|
 | `b` | **Compact**, at the bottom of the sidebar | The sidebar shrinks to icons and counts. |
 | `l` | Double chevron, top right of the list | While an agent is open, the list shrinks to its mascots. |
+| `t` | **Terminal** in the sidebar | Shows or hides the terminal. While you type in a shell, `t` goes to the shell: hide it with its ✕. |
 | `z` | Arrows in the header | Focus: only the open agent. `Esc` leaves focus, a second `Esc` closes the agent. |
 
 The browser remembers the first two; focus always starts off.

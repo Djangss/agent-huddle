@@ -229,6 +229,7 @@
       const q = !!cur?.pending?.questions;
       const k = e.key;
       if (k === "?") keysOn = true;
+      else if (k === "t") ui.term.on ? (ui.term.open = !ui.term.open) : fail("The web terminal is off: set terminal = true under [remote] in config.toml");
       else if (k === "s") openAgent(nextNeed(sessions, sel));
       else if (q && /^[1-9]$/.test(k)) ui.ask = { seq: ui.ask.seq + 1, n: +k };
       else if (q && k === "Enter" && (!el.closest("button, summary, a") || el.closest(".irow"))) ui.ask = { seq: ui.ask.seq + 1, n: 0 };
@@ -370,7 +371,7 @@
       <button title="Recent" class:on={recent} onclick={() => (home(), (recent = true))}><Icon name="clock" size={16} /> <span class="lbl">Recent</span></button>
       <button title="Summarize all" class:on={!!digestIds} onclick={() => (home(), openDigest())}><Icon name="queue-list" size={16} /> <span class="lbl">Summarize all</span></button>
       <button title="Tell all agents" class:on={telling} onclick={() => (home(), (telling = true))}><Icon name="user-group" size={16} /> <span class="lbl">Tell all agents</span></button>
-      {#if ui.term.on}<button title="Terminal" class:on={ui.term.open} onclick={() => (ui.term.open = !ui.term.open)}><Icon name="command-line" size={16} /> <span class="lbl">Terminal</span></button>{/if}
+      {#if ui.term.on}<button title="Terminal (t)" class:on={ui.term.open} onclick={() => (ui.term.open = !ui.term.open)}><Icon name="command-line" size={16} /> <span class="lbl">Terminal</span></button>{/if}
       <span class="spacer"></span>
       <button title="Keys (?)" onclick={() => (keysOn = true)}><Icon name="question-mark-circle" size={16} /> <span class="lbl">Keys</span></button>
       <button title="Needs me only" class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" size={16} /> <span class="lbl">Needs me only</span></button>
