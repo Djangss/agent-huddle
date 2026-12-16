@@ -33,6 +33,7 @@ It fails if the page ever moves away from something the user is reading or typin
 ### Detail
 - One header line with a small mascot, name, task, issue and PR. The large mascot goes away on desktop.
 - The story takes the place of the reply bubble, "What it did", Steps and History (below).
+- The last reply has a light tint of the accent and a "Last reply" label, so it is found at first sight.
 - Changes starts folded (changed on 2026-12-16 after use: too many lines). A file clicked in the story opens it at that file.
 - A plan shows rendered and in full, with Approve and Keep planning always visible under it. Files still open in the reader.
 - Text is at most 900 px wide.

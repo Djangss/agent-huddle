@@ -162,6 +162,7 @@
 
 {#snippet said()}
   <div class="last">
+    <div class="tag">Last reply</div>
     {#if parts}
       {#if parts[0].trim()}<div class="md">{@html md(parts[0])}</div>{/if}
       {@render todo()}
@@ -197,7 +198,9 @@
   .mid { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 14px 20px 24px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; position: relative; }
   .column { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   .column > :global(*) { flex: none; min-width: 0; }
-  .last { font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; scroll-margin-top: 120px; }
+  /* Found at first sight: a light tint of the accent, on this reply only. */
+  .last { background: color-mix(in srgb, var(--lime) 6%, var(--bg)); border: 1px solid color-mix(in srgb, var(--lime) 22%, var(--bg)); border-radius: 10px; padding: 10px 14px 12px; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; scroll-margin-top: 120px; }
+  .tag { margin-bottom: 4px; color: var(--lime); font-size: 12px; font-weight: 600; }
   .request { scroll-margin-top: 60px; }
   .note { margin: 0; color: #a0a0a0; overflow-wrap: anywhere; user-select: text; }
   .note.bad { color: #ff8a80; }
