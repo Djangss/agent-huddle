@@ -95,7 +95,7 @@ export function chapter(t: Turn, live: boolean, pending: Session["pending"] = nu
     ev.text = text(kind, acts, live);
     if (kind === "checked" && a.ok !== null && !a.unsure) ev.tone = a.ok ? "good" : "bad";
     if (kind === "delivered" && !run) (ev.tone = "good"), (ev.stage = "pr");
-    if (kind === "github") (ev.tone = a.ok ? "good" : "bad"), (ev.stage = a.desc.startsWith("CI") ? "ci" : "merge"), (ev.acts = []);
+    if (kind === "github") (ev.tone = a.ok ? "good" : "bad"), (ev.stage = a.desc.startsWith("CI") ? "ci" : a.desc.startsWith("PR #") ? null : "merge") /* "PR #4: …" is about another PR than the stage line's */, (ev.acts = []);
     return ev;
   });
   if (live && pending && !evs.some((e) => e.word === "Waiting")) evs.push({ kind: "decided", word: "Waiting", text: pending.kind === "choice" ? "A question for you" : pending.kind === "plan" ? "Plan ready, needs your approval" : `Permission for ${pending.tool}`, tone: "live", acts: [], stage: pending.kind === "plan" ? "plan" : null });

@@ -708,9 +708,11 @@ fn fold_prs(app: &AppHandle, views: &[pr::View]) {
         let notes = pr::update(&mut s, &recent, views, now());
         let state = app.state::<StoryState>();
         let mut st = state.0.lock().unwrap();
-        for (id, v) in story::views(&s) {
-            if let Some((text, good)) = story::pr_news(was.get(&id), &v) {
-                st.note(&id, &text, good, now());
+        for (key, (current, v)) in story::views(&s) {
+            if let Some((text, good)) = story::pr_news(was.get(&key).map(|b| &b.1), &v) {
+                // Another PR than the one in the stage line: say which.
+                let text = if current { text } else { format!("PR #{}: {}", pr::parse_url(&v.url).map_or(0, |p| p.2), text.trim_start_matches("PR ")) };
+                st.note(&key.0, &text, good, now());
             }
         }
         drop(st);
@@ -733,14 +735,14 @@ fn fold_prs(app: &AppHandle, views: &[pr::View]) {
 /// Hand the PR's CI failure to its agent, through the queue: typed now at a plain prompt, else when the turn ends.
 /// True when it has to wait.
 #[tauri::command]
-fn send_ci(app: AppHandle, id: String) -> Result<bool, String> {
-    send_pr(&app, &id, |x| pr::send_ci(x, now()))
+fn send_ci(app: AppHandle, id: String, url: String) -> Result<bool, String> {
+    send_pr(&app, &id, |x| pr::send_ci(x, &url, now()))
 }
 
 /// The same for the review comments the user chose.
 #[tauri::command]
-fn send_review(app: AppHandle, id: String, ids: Vec<String>) -> Result<bool, String> {
-    send_pr(&app, &id, |x| pr::send_review(x, &ids, now()))
+fn send_review(app: AppHandle, id: String, url: String, ids: Vec<String>) -> Result<bool, String> {
+    send_pr(&app, &id, |x| pr::send_review(x, &url, &ids, now()))
 }
 
 fn send_pr(app: &AppHandle, id: &str, put: impl FnOnce(&mut Session) -> Result<(), String>) -> Result<bool, String> {
@@ -755,11 +757,11 @@ fn send_pr(app: &AppHandle, id: &str, put: impl FnOnce(&mut Session) -> Result<(
     Ok(wait)
 }
 
-/// Merge the session's PR at commit `sha`, the one on screen. The page asks for a second click; `act::gh_merge` checks the rest.
+/// Merge `url`, one of the session's PRs, at commit `sha`, the one on screen. The page asks for a second click; `act::gh_merge` checks the rest.
 #[tauri::command]
-async fn merge_pr(app: AppHandle, id: String, sha: String) -> Result<(), String> {
+async fn merge_pr(app: AppHandle, id: String, url: String, sha: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let url = find(&app, &id)?.pr_watch.url.ok_or("this session has no PR")?;
+        pr::watch(&find(&app, &id)?, &url).ok_or(pr::NOT_ITS_PR)?;
         if demo::on() {
             return Err("not in demo mode".into());
         }
@@ -779,7 +781,7 @@ async fn merge_pr(app: AppHandle, id: String, sha: String) -> Result<(), String>
 fn set_ci_auto(app: AppHandle, id: String, on: bool) -> Result<(), String> {
     let shared = app.state::<Shared>();
     let mut s = shared.lock().unwrap();
-    s.iter_mut().find(|x| x.id == id).ok_or("unknown session")?.pr_watch.auto = on;
+    s.iter_mut().find(|x| x.id == id).ok_or("unknown session")?.prs_mut().for_each(|w| w.auto = on);
     persist_and_emit(&app, &s);
     Ok(())
 }

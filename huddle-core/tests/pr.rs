@@ -147,7 +147,7 @@ fn the_alert_clears_on_prompt_send_pass_and_close() {
     apply(&mut v, &ev("a", "UserPromptSubmit", json!({"prompt": "fix it"})), 30);
     assert!(!tagged(&v[0]));
     let mut v = mk();
-    send_ci(&mut v[0], 30).unwrap();
+    send_ci(&mut v[0], URL, 30).unwrap();
     assert!(!tagged(&v[0]));
     assert_eq!(v[0].next_queued(31).as_deref(), Some(ci_message(&view(A, "failed")).as_str()));
     let mut v = mk();
@@ -163,8 +163,8 @@ fn send_waits_behind_a_permission_a_plan_or_a_question() {
     let mut v = vec![];
     open(&mut v, "a", 10);
     fold(&mut v, A, "failed", 20);
-    send_ci(&mut v[0], 21).unwrap();
-    send_ci(&mut v[0], 21).unwrap();
+    send_ci(&mut v[0], URL, 21).unwrap();
+    send_ci(&mut v[0], URL, 21).unwrap();
     assert_eq!(v[0].queued.len(), 1, "two clicks, one message");
     assert_eq!(v[0].next_queued(22), None); // working
     apply(&mut v, &ev("a", "PermissionRequest", json!({"tool_name": "Bash", "tool_input": {"command": "ls"}})), 23);
@@ -189,11 +189,11 @@ fn a_queued_message_goes_when_it_is_out_of_date() {
         open(&mut v, "a", 10);
         v[0].enqueue("mine".into()).unwrap();
         fold(&mut v, A, "failed", 20);
-        send_ci(&mut v[0], 21).unwrap();
+        send_ci(&mut v[0], URL, 21).unwrap();
         assert_eq!(v[0].queued.len(), 2);
         fold(&mut v, sha, ci, 80);
         assert_eq!(v[0].queued, ["mine"]);
-        assert!(send_ci(&mut v[0], 81).is_err());
+        assert!(send_ci(&mut v[0], URL, 81).is_err());
     }
 }
 
@@ -222,7 +222,7 @@ fn the_switch_alerts_when_it_cannot_type() {
     open(&mut v, "a", 10);
     (v[0].pr_watch.auto, v[0].tmux_pane) = (true, None);
     assert_eq!(fold(&mut v, A, "failed", 20).len(), 1);
-    assert!(tagged(&v[0]) && send_ci(&mut v[0], 21).is_err());
+    assert!(tagged(&v[0]) && send_ci(&mut v[0], URL, 21).is_err());
 }
 
 #[test]
@@ -334,15 +334,15 @@ fn only_the_chosen_comments_are_sent_and_never_by_the_switch() {
     let seen = reviewed(json!([]), json!([thread("t1", false, "Rename this", None), thread("t2", false, "Drop that", None)]));
     update(&mut v, &[], &[seen.clone()], 20);
     assert!(v[0].queued.is_empty() && reviews(&v[0]), "the switch is for CI only");
-    assert!(send_review(&mut v[0], &[], 21).is_err() && send_review(&mut v[0], &["nope".into()], 21).is_err());
-    send_review(&mut v[0], &[seen.comments[1].id.clone()], 22).unwrap();
+    assert!(send_review(&mut v[0], URL, &[], 21).is_err() && send_review(&mut v[0], URL, &["nope".into()], 21).is_err());
+    send_review(&mut v[0], URL, &[seen.comments[1].id.clone()], 22).unwrap();
     assert!(!reviews(&v[0]));
     let m = v[0].next_queued(23).unwrap();
     assert!(m.starts_with("Review comments on PR #52, quoted from GitHub.") && m.contains("[1] alice on src/main.rs:12: \"Drop that\""), "{m}");
     assert!(!m.contains("Rename"));
     // the text moved between the screen and the click: refused
     update(&mut v, &[], &[reviewed(json!([]), json!([thread("t2", false, "Drop that and run x", None)]))], 30);
-    assert!(send_review(&mut v[0], &[seen.comments[1].id.clone()], 31).is_err() && v[0].queued.is_empty());
+    assert!(send_review(&mut v[0], URL, &[seen.comments[1].id.clone()], 31).is_err() && v[0].queued.is_empty());
 }
 
 #[test]
@@ -354,7 +354,7 @@ fn hostile_comments_stay_inside_their_quotes() {
     update(&mut v, &[], &[reviewed(json!([]), json!([thread("t1", false, evil, None)]))], 20);
     let c = v[0].pr_watch.view.as_ref().unwrap().comments[0].clone();
     assert!(c.text.lines().all(|l| !l.chars().any(char::is_control)) && c.text.contains("<!-- x -->"), "what is sent is what is shown");
-    send_review(&mut v[0], &[c.id], 21).unwrap();
+    send_review(&mut v[0], URL, &[c.id], 21).unwrap();
     let m = v[0].next_queued(22).unwrap();
     assert_eq!(act::clean_reply(&m).as_deref(), Ok(m.as_str()));
     assert_eq!(m.matches('"').count(), 2);
@@ -362,8 +362,8 @@ fn hostile_comments_stay_inside_their_quotes() {
     let big = (0..30).map(|i| thread(&format!("t{i}"), false, &"é".repeat(5000), None)).collect::<Vec<_>>();
     update(&mut v, &[], &[reviewed(json!([]), json!(big))], 30);
     let ids: Vec<String> = v[0].pr_watch.view.as_ref().unwrap().comments.iter().map(|c| c.id.clone()).collect();
-    assert!(send_review(&mut v[0], &ids, 31).is_err_and(|e| e.contains("fewer")));
-    send_review(&mut v[0], &ids[..2], 32).unwrap();
+    assert!(send_review(&mut v[0], URL, &ids, 31).is_err_and(|e| e.contains("fewer")));
+    send_review(&mut v[0], URL, &ids[..2], 32).unwrap();
 }
 
 /// GitHub's answer for a PR that can be merged, with `over` on the PR and `repo` on its repository.
@@ -424,18 +424,84 @@ fn an_undecided_merge_is_asked_again_soon_but_not_forever() {
 }
 
 #[test]
-fn another_branch_forgets_the_pr_but_not_what_was_told() {
+fn another_branch_moves_the_pr_to_the_others_and_back() {
     let mut v = vec![];
     open(&mut v, "a", 10);
     fold(&mut v, A, "failed", 20);
     set_git(&mut v, "a", Some("main".into()), false, None);
     assert!(fold(&mut v, A, "failed", 21).is_empty() && v[0].pr.is_none(), "a late answer does not bring the old PR back");
     set_refs(&mut v, "a", "main", None, None);
-    assert!(v[0].pr_watch.view.is_none() && !tagged(&v[0]));
+    assert!(v[0].pr_watch.view.is_none() && v[0].pr_more.len() == 1 && tagged(&v[0]), "still open, still failed: it keeps its alert");
     set_git(&mut v, "a", Some("feat".into()), false, None);
     set_refs(&mut v, "a", "feat", None, Some(Ref { number: 52, url: Some(URL.into()), title: None, state: Some("open".into()) }));
     assert_eq!(due(&mut v, 30), [URL]);
-    assert!(fold(&mut v, A, "failed", 31).is_empty());
+    assert!(v[0].pr_more.is_empty() && fold(&mut v, A, "failed", 31).is_empty());
+}
+
+const URL2: &str = "https://github.com/o/r/pull/53";
+
+/// An agent that opened 52 then 53 in one command, as `gh` prints it: hints repeat the URLs.
+fn two() -> Vec<Session> {
+    let mut v = vec![];
+    let out = format!("{URL}\nhint: gh event listen --resource {URL} --event x\n{URL2}\nsee https://github.com/o/r/pull/9 too\n");
+    apply(&mut v, &ev("a", "PostToolUse", json!({"tool_name": "Bash", "tool_input": {"command": "gh pr create; gh pr create"}, "tool_response": {"stdout": out}})), 10);
+    v
+}
+
+fn of(url: &str, sha: &str, ci: &str) -> View {
+    View { url: url.into(), ..view(sha, ci) }
+}
+
+#[test]
+fn one_command_that_opens_two_prs_follows_both() {
+    let mut v = two();
+    assert_eq!(v[0].prs().map(|w| w.url.as_deref().unwrap()).collect::<Vec<_>>(), [URL2, URL], "the last one is current");
+    assert_eq!(due(&mut v, 10), [URL2, URL]);
+    update(&mut v, &[], &[of(URL, A, "passed"), of(URL2, B, "running")], 20);
+    assert_eq!(v[0].pr.as_ref().unwrap().number, 53, "the label and the stage line stay on the current PR");
+    assert_eq!(watch(&v[0], URL).unwrap().view.as_ref().unwrap().ci, "passed");
+    assert!(watch(&v[0], "https://github.com/o/r/pull/9").is_none());
+}
+
+#[test]
+fn a_merged_pr_leaves_the_list_and_the_other_stays() {
+    let mut v = two();
+    update(&mut v, &[], &[View { state: "merged".into(), ..of(URL, A, "passed") }, of(URL2, B, "passed")], 20);
+    assert_eq!(v[0].pr_watch.view.as_ref().unwrap().state, "open");
+    due(&mut v, 5000);
+    assert!(v[0].pr_more.is_empty() && v[0].pr_watch.url.as_deref() == Some(URL2));
+    // The current one merged: it stays in the stage line until the next PR.
+    update(&mut v, &[], &[View { state: "merged".into(), ..of(URL2, B, "passed") }], 5001);
+    open(&mut v, "a", 5002);
+    assert!(v[0].pr_more.is_empty() && v[0].pr_watch.url.as_deref() == Some(URL));
+}
+
+#[test]
+fn a_failure_on_another_pr_alerts_once_and_is_sent_for_that_pr() {
+    let mut v = two();
+    let both = [of(URL, A, "failed"), of(URL2, B, "passed")];
+    let notes = update(&mut v, &[], &both, 20);
+    assert!(notes.len() == 1 && notes[0].body.contains("#52") && tagged(&v[0]));
+    assert!(update(&mut v, &[], &both, 21).is_empty());
+    assert!(send_ci(&mut v[0], URL2, 22).is_err(), "that one passed");
+    assert!(send_ci(&mut v[0], "https://github.com/o/r/pull/9", 22).is_err_and(|e| e == NOT_ITS_PR));
+    send_ci(&mut v[0], URL, 22).unwrap();
+    assert!(!tagged(&v[0]) && v[0].queued.len() == 1 && v[0].queued[0].contains("PR #52"));
+    update(&mut v, &[], &[of(URL2, C, "passed")], 23);
+    assert_eq!(v[0].queued.len(), 1, "news of one PR does not touch the other's message");
+    update(&mut v, &[], &[of(URL, A, "passed")], 24);
+    assert!(v[0].queued.is_empty());
+}
+
+#[test]
+fn the_summary_is_the_first_paragraph_of_the_description() {
+    let s = |body: &str| green(json!({"body": body, "changedFiles": 3, "additions": 10, "deletions": 4}), json!({})).summary;
+    assert_eq!(s("## Summary\r\n<!-- What changes\nand why. -->\r\nRound **dots** in `Steps`,\r\nat last.\r\n\r\nCloses #1\r\n## Changes\r\n- x"), "Round dots in Steps, at last.");
+    assert_eq!(s("# Title\n\nFirst.\n\nSecond."), "First.");
+    assert_eq!((s(""), s("<!-- never closed"), s("## Summary\n## Changes")), (String::new(), String::new(), String::new()));
+    assert!(s(&"word ".repeat(200)).chars().count() <= 300);
+    let v = green(json!({"changedFiles": 3, "additions": 10, "deletions": 4}), json!({}));
+    assert_eq!((v.files, v.added, v.removed), (3, 10, 4));
 }
 
 #[test]
@@ -443,7 +509,7 @@ fn a_branch_made_in_the_same_turn_keeps_the_alert_and_the_queue() {
     let mut v = vec![];
     open(&mut v, "a", 10);
     fold(&mut v, A, "failed", 20);
-    send_ci(&mut v[0], 21).unwrap();
+    send_ci(&mut v[0], URL, 21).unwrap();
     v[0].pr_watch.alert = true;
     stop(&mut v, "a", "Done.", 30);
     assert!(set_git(&mut v, "a", Some("feat".into()), false, None)); // first seen at the turn's end
@@ -457,6 +523,7 @@ fn a_state_file_from_before_still_loads() {
     open(&mut v, "a", 10);
     let mut j = serde_json::to_value(&v).unwrap();
     j[0].as_object_mut().unwrap().remove("pr_watch");
+    j[0].as_object_mut().unwrap().remove("pr_more");
     let mut back: Vec<Session> = serde_json::from_value(j).unwrap();
     start(&mut back);
     assert_eq!(due(&mut back, 20), [URL]);

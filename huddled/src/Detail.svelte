@@ -16,7 +16,7 @@
   import Todo from "./Todo.svelte";
   import Steps from "./Steps.svelte";
   import Changes from "./Changes.svelte";
-  import Pr from "./Pr.svelte";
+  import Prs from "./Prs.svelte";
   import Queued from "./Queued.svelte";
   import Reply from "./Reply.svelte";
   import Summary from "./Summary.svelte";
@@ -102,7 +102,7 @@
       {/if}
     </div>
     {#if s.todo.length && !parts}{@render todo()}{/if}
-    {#key s.id}<Pr {s} {fail} />{/key}
+    {#key s.id}<Prs {s} {fail} />{/key}
     {#if v.voice}
       <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
         <Mic {s} fail={(e) => fail?.(e)} />

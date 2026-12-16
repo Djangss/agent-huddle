@@ -9,7 +9,7 @@
   import { md } from "./md";
   import { nick } from "./names";
   import Perm from "./Perm.svelte";
-  import Pr from "./Pr.svelte";
+  import Prs from "./Prs.svelte";
   import Queued from "./Queued.svelte";
   import Refs from "./Refs.svelte";
   import Reply from "./Reply.svelte";
@@ -90,7 +90,7 @@
     }
     const url = link(k);
     if (url) invoke("open_url", { url }).catch(fail);
-    else if (k === "merge") hit(mid.querySelector(".pr-box"));
+    else if (k === "merge") hit(mid.querySelector(`.pr-box[data-url="${s.pr_watch.view?.url}"]`));
   }
   /** Opens a file of the Changes box (the story knows only its name). */
   async function file(name: string) {
@@ -143,7 +143,7 @@
       {#if note}<p class="note" class:bad={s.state === "error"}>{note}</p>{/if}
       {#if s.pending}<div class="request"><Perm {s} {answer} part="what" /><Ask {s} {answer} full cards /></div>{/if}
       {#if s.todo.length && !parts}{@render todo()}{/if}
-      <Pr {s} {fail} />
+      <Prs {s} {fail} />
       {#if s.total}
         <details class="box">
           <summary>Tasks {s.done} of {s.total} <span>{s.progress_label}</span></summary>

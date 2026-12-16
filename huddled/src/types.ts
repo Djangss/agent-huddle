@@ -76,6 +76,17 @@ export interface PrView {
   /** "squash", "merge" or "rebase" when it can be merged now; else null, and `block` says why */
   merge: string | null;
   block: string;
+  /** what it brings: start of the description, files changed, lines added and removed */
+  summary: string;
+  files: number;
+  added: number;
+  removed: number;
+}
+export interface PrWatch {
+  url?: string | null;
+  view: PrView | null;
+  /** send CI failures automatically */
+  auto: boolean;
 }
 export interface Limit {
   pct: number;
@@ -203,11 +214,10 @@ export interface Session {
   exchanges: Exchange[];
   issue: Ref | null;
   pr: Ref | null;
-  pr_watch: {
-    view: PrView | null;
-    /** send CI failures automatically */
-    auto: boolean;
-  };
+  /** the PR of the work in progress: card and stage line */
+  pr_watch: PrWatch;
+  /** the agent's other open PRs; missing from an older daemon */
+  pr_more?: PrWatch[];
   /** context window fill, percent; "~" in the UI when it is a transcript estimate (ctx_exact_at null) */
   ctx_pct: number | null;
   ctx_exact_at: number | null;

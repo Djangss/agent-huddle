@@ -246,9 +246,10 @@ pub fn pr_news(before: Option<&crate::pr::View>, after: &crate::pr::View) -> Opt
     }
 }
 
-/// PR views by session, to compare before and after an update.
-pub fn views(sessions: &[crate::Session]) -> BTreeMap<String, crate::pr::View> {
-    sessions.iter().filter_map(|x| Some((x.id.clone(), x.pr_watch.view.clone()?))).collect()
+/// PR views by session and URL, to compare before and after an update. The flag: it is the session's current PR.
+pub fn views(sessions: &[crate::Session]) -> BTreeMap<(String, String), (bool, crate::pr::View)> {
+    let of = |x: &crate::Session| x.prs().enumerate().filter_map(|(i, w)| w.view.clone().map(|v| ((x.id.clone(), v.url.clone()), (i == 0, v)))).collect::<Vec<_>>();
+    sessions.iter().flat_map(of).collect()
 }
 
 #[cfg(test)]

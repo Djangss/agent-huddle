@@ -268,6 +268,9 @@ pub struct Session {
     /// CI of that PR, and what was already said about it.
     #[serde(default)]
     pub pr_watch: pr::Watch,
+    /// The agent's other open PRs, oldest first.
+    #[serde(default)]
+    pub pr_more: Vec<pr::Watch>,
     /// First line of the last reply (Stop).
     #[serde(default)]
     pub reply: Option<String>,
@@ -524,6 +527,17 @@ fn tool_kind(tool: &str) -> &str {
     }
 }
 
+/// The PRs a command opened: `gh pr create` prints each URL alone on its line. Without such a line, the first URL in the text.
+fn pr_urls(text: &str) -> Vec<String> {
+    let mut all: Vec<String> = vec![];
+    for u in text.lines().map(str::trim).filter(|l| pr::parse_url(l).is_some()) {
+        if !all.iter().any(|a| a == u) {
+            all.push(u.into());
+        }
+    }
+    if all.is_empty() { pr_url(text).into_iter().collect() } else { all }
+}
+
 /// `https://github.com/o/r/pull/12` in command output.
 fn pr_url(text: &str) -> Option<String> {
     text.split_whitespace().map(|w| w.trim_matches(|c: char| "\"'<>()".contains(c))).find(|w| w.starts_with("https://") && w.contains("/pull/") && w.rsplit('/').next().is_some_and(|n| n.parse::<u32>().is_ok())).map(Into::into)
@@ -696,11 +710,19 @@ impl Session {
             return None;
         }
         let asks = self.asked || self.question.is_some();
-        let ci = self.pr_watch.queued.as_ref();
-        let i = self.queued.iter().position(|q| !asks || Some(q) != ci)?;
+        let i = self.queued.iter().position(|q| !asks || self.prs().all(|w| w.queued.as_ref() != Some(q)))?;
         self.queue_sent = Some(now);
         let text = self.queued.remove(i);
         Some(if asks && !text.starts_with(['/', '!', '#']) && !text.starts_with(NOT_AN_ANSWER) { format!("{NOT_AN_ANSWER}{text}") } else { text })
+    }
+
+    /// Every PR it follows, the current one first.
+    pub fn prs(&self) -> impl Iterator<Item = &pr::Watch> {
+        std::iter::once(&self.pr_watch).chain(&self.pr_more)
+    }
+
+    pub fn prs_mut(&mut self) -> impl Iterator<Item = &mut pr::Watch> {
+        std::iter::once(&mut self.pr_watch).chain(&mut self.pr_more)
     }
 
     pub fn title(&self) -> String {
@@ -716,7 +738,7 @@ impl Session {
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, todo: vec![], pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], queued: vec![], asked: false, queue_sent: None, stopped: false, running: None, steps: vec![],
-            compacting: false, ctx_pct: None, model: None, effort: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, pr_watch: pr::Watch::default(), reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
+            compacting: false, ctx_pct: None, model: None, effort: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, pr_watch: pr::Watch::default(), pr_more: vec![], reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
             updated_at: now, ended_at: None,
         }
     }
@@ -737,7 +759,7 @@ impl Session {
             _ if self.pending.is_some() => "needs permission".into(),
             s if s != State::Working && !self.todo.is_empty() => self.todo[0].clone(),
             s if s != State::Working && self.question.is_some() => self.question.clone().unwrap_or_default(),
-            s if s != State::Working && self.pr_watch.alert && self.alert.as_ref().is_none_or(|a| a.kind == "waiting") => "CI failed".into(),
+            s if s != State::Working && self.prs().any(|w| w.alert) && self.alert.as_ref().is_none_or(|a| a.kind == "waiting") => "CI failed".into(),
             s if s != State::Working && self.alert.is_some() => self.alert.as_ref().map(|a| a.detail.clone()).unwrap_or_default(),
             State::Working if self.stopped => format!("{} subagent{} working", self.running(), if self.running() == 1 { "" } else { "s" }),
             State::Waiting => "Needs attention".into(),
@@ -788,12 +810,12 @@ impl Session {
                 c.push(Chip { url: a.url.clone(), ..base });
             }
         }
-        let w = &self.pr_watch;
-        for (on, icon, label) in [(w.review > 0, pr::REVIEW_ICON, format!("Review · {}", w.review)), (w.alert, pr::CI_ICON, "CI failed".into())] {
-            if on {
+        let reviews: usize = self.prs().map(|w| w.review).sum();
+        for (on, icon, label) in [(self.prs().find(|w| w.review > 0), pr::REVIEW_ICON, format!("Review · {reviews}")), (self.prs().find(|w| w.alert), pr::CI_ICON, "CI failed".into())] {
+            if let Some(url) = on.map(|w| w.url.clone()) {
                 // After the other needs, before the "Waiting" status: a need must come first to count as one.
                 let at = c.iter().take_while(|x| x.family == "need" && x.icon != pr::REVIEW_ICON).count();
-                c.insert(at, Chip { url: w.url.clone(), ..chip(icon, label, "need") });
+                c.insert(at, Chip { url, ..chip(icon, label, "need") });
             }
         }
         match self.mode.as_str() {
@@ -1042,7 +1064,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 x.stopped = false;
                 x.question = None;
                 x.todo.clear();
-                (x.pr_watch.alert, x.pr_watch.review) = (false, 0);
+                x.prs_mut().for_each(|w| (w.alert, w.review) = (false, 0));
                 x.reply = None;
                 (x.denied, x.fails, x.fail_run, x.tests, x.pushed) = (0, 0, 0, None, false);
                 x.files.clear();
@@ -1069,9 +1091,11 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 push_tail(&mut x.output, &buf);
                 step_end(&mut x.steps, ev, tool, true, step_out(tool, &buf), now);
                 if tool == "Bash" && s(input, "command").is_some_and(|c| c.contains("gh pr create")) {
-                    x.pr_url = pr_url(&buf).or(x.pr_url.take());
-                    if let Some(u) = &x.pr_url {
+                    // One command may open several: the last is the current one, `sync` keeps the others.
+                    for u in pr_urls(&buf) {
                         x.pr = u.rsplit('/').next().and_then(|n| n.parse().ok()).map(|number| Ref { number, url: Some(u.clone()), title: None, state: Some("open".into()) }).or(x.pr.take());
+                        x.pr_url = Some(u);
+                        pr::sync(x);
                     }
                 }
             }
@@ -1112,7 +1136,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         }
         "Stop" => {
             x.state = State::Done;
-            x.pr_watch.next = Some(0);
+            x.prs_mut().for_each(|w| w.next = Some(0));
             let msg = s(ev, "last_assistant_message");
             x.question = msg.and_then(question);
             x.asked = msg.is_some_and(asks_near_end);

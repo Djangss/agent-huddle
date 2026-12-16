@@ -90,3 +90,8 @@ test("the second line says what matters", () => {
   assert.equal(gist(s("a", 1, true, { pending: { kind: "choice", questions: [{ question: "Which?" }] } as any })), "Which?");
   assert.deepEqual([age(100, 130), age(0, 600), age(0, 7200), age(0, 200000)], ["now", "10m", "2h", "2d"]);
 });
+
+test("news of another PR is not a stage of this one", () => {
+  const stage = (desc: string) => chapter(turn(act("PR", "", { desc })), false)[0].stage;
+  assert.deepEqual(["CI passed", "PR merged", "PR #4: CI passed", "PR #4: merged"].map(stage), ["ci", "merge", null, null]);
+});

@@ -182,7 +182,7 @@ async fn call(app: AppHandle, cmd: &str, a: Value, body: &[u8], mime: &str) -> R
         "merge_pr" => {
             let id: String = arg(&a, "id")?;
             repo_in_root(&app, &id).await?;
-            ok(merge_pr(app, id, arg(&a, "sha")?).await?)
+            ok(merge_pr(app, id, arg(&a, "url")?, arg(&a, "sha")?).await?)
         }
         "loose_ends" => {
             let mut l = loose_ends(app.clone(), arg(&a, "repo")?, arg(&a, "fresh")?).await?;
@@ -256,8 +256,8 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
             ok(new_session(app.clone(), app.state(), dir, arg(a, "model")?, arg(a, "prompt")?, resume)?)
         }
         "set_model" => ok(set_model(app, &arg::<String>(a, "id")?, arg::<Option<String>>(a, "model")?.as_deref(), arg::<Option<String>>(a, "effort")?.as_deref())?),
-        "send_ci" => ok(send_ci(app.clone(), arg(a, "id")?)?),
-        "send_review" => ok(send_review(app.clone(), arg(a, "id")?, arg(a, "ids")?)?),
+        "send_ci" => ok(send_ci(app.clone(), arg(a, "id")?, arg(a, "url")?)?),
+        "send_review" => ok(send_review(app.clone(), arg(a, "id")?, arg(a, "url")?, arg(a, "ids")?)?),
         "set_ci_auto" => ok(set_ci_auto(app.clone(), arg(a, "id")?, arg(a, "on")?)?),
         "close_session" => ok(close_session(app.clone(), app.state(), app.state(), arg(a, "id")?)?),
         "home_dir" => ok(home_dir()),

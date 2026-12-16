@@ -31,6 +31,15 @@ pub struct View {
     pub merge: Option<String>,
     #[serde(default)]
     pub block: String,
+    /// What it brings: the start of its description, files changed, lines added and removed.
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub files: u64,
+    #[serde(default)]
+    pub added: u64,
+    #[serde(default)]
+    pub removed: u64,
 }
 
 /// A review thread (its first comment, and the last reply if any) or the text of a "changes requested" review.
@@ -46,7 +55,7 @@ pub struct Comment {
     pub keys: Vec<String>,
 }
 
-/// A session's PR: the last view, and what was already said about it. Saved with the session, so a restart repeats nothing.
+/// One PR of a session: the last view, and what was already said about it. Saved with the session, so a restart repeats nothing.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(default)]
 pub struct Watch {
@@ -87,6 +96,9 @@ const NAMES_MAX: usize = 5;
 pub const COMMENTS_MAX: usize = 30;
 const COMMENT_MAX: usize = 1000;
 const SEEN_KEEP: usize = 400;
+/// Open PRs followed besides the current one; the oldest goes first.
+const MORE_MAX: usize = 10;
+const SUMMARY_MAX: usize = 300;
 /// tmux takes at most 16 KB in one command.
 const MESSAGE_MAX: usize = 8000;
 
@@ -116,7 +128,7 @@ pub fn query(urls: &[String]) -> Vec<String> {
         args.extend(["-f".into(), format!("o{i}={o}"), "-f".into(), format!("r{i}={r}"), "-F".into(), format!("n{i}={n}")]);
     }
     let q = format!(
-        "query({}){{{body}}} fragment P on PullRequest{{state title headRefOid baseRefName isDraft isMergeQueueEnabled mergeStateStatus reviewDecision \
+        "query({}){{{body}}} fragment P on PullRequest{{state title body changedFiles additions deletions headRefOid baseRefName isDraft isMergeQueueEnabled mergeStateStatus reviewDecision \
          statusCheckRollup{{state contexts(first:100){{nodes{{__typename ... on CheckRun{{name conclusion}} ... on StatusContext{{context state}}}}}}}} \
          latestOpinionatedReviews(last:20){{nodes{{id state body author{{login}}}}}} \
          reviewThreads(last:100){{nodes{{id isResolved path line originalLine \
@@ -139,6 +151,7 @@ pub fn parse(urls: &[String], json: &str) -> Option<Vec<View>> {
 fn view(url: &str, repo: &Value) -> Option<View> {
     let p = repo.get("pullRequest").filter(|p| p.is_object())?;
     let t = |k: &str| p[k].as_str().unwrap_or("");
+    let n = |k: &str| p[k].as_u64().unwrap_or(0);
     let sha = t("headRefOid");
     if sha.len() < 7 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
@@ -170,7 +183,8 @@ fn view(url: &str, repo: &Value) -> Option<View> {
         Ok(m) => (Some(m.into()), String::new()),
         Err(e) => (None, e),
     };
-    Some(View { url: url.into(), state: t("state").to_lowercase(), title: clean(t("title"), 200), sha: sha.into(), ci: ci.into(), failed, threads, changes, comments, base, merge, block })
+    Some(View { url: url.into(), state: t("state").to_lowercase(), title: clean(t("title"), 200), sha: sha.into(), ci: ci.into(), failed, threads, changes, comments, base, merge, block,
+        summary: summary(t("body")), files: n("changedFiles"), added: n("additions"), removed: n("deletions") })
 }
 
 const UNSURE: &str = "GitHub is still checking it";
@@ -264,6 +278,22 @@ pub fn clean(t: &str, max: usize) -> String {
     if t.chars().count() <= max { t } else { format!("{}…", t.chars().take(max - 1).collect::<String>().trim_end()) }
 }
 
+/// First paragraph under "Summary" in a PR description, else its first paragraph, as plain text on one line.
+fn summary(body: &str) -> String {
+    let mut text = String::new();
+    let mut rest = body;
+    while let Some((before, hidden)) = rest.split_once("<!--") {
+        text += before;
+        rest = hidden.split_once("-->").map_or("", |x| x.1);
+    }
+    text += rest;
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let head = |l: &str| l.starts_with('#') && l.trim_start_matches('#').starts_with(' ');
+    let from = lines.iter().position(|l| head(l) && l.trim_matches(['#', ' ', ':']).eq_ignore_ascii_case("summary")).map_or(0, |i| i + 1);
+    let para: Vec<&str> = lines[from..].iter().copied().skip_while(|l| l.is_empty() || head(l)).take_while(|l| !l.is_empty() && !head(l)).collect();
+    clean(&para.join(" ").replace("**", "").replace('`', ""), SUMMARY_MAX)
+}
+
 /// Claude Code attaches the file of an `@path` in a prompt: text written by others must not pick files.
 fn no_mentions(t: &str) -> String {
     let mut out = String::new();
@@ -305,57 +335,84 @@ fn review_message(v: &View, ids: &[String]) -> Result<String, String> {
     if t.len() > MESSAGE_MAX { Err("too much text for one message: choose fewer comments".into()) } else { Ok(t) }
 }
 
-fn drop_queued(x: &mut Session) {
-    if let Some(t) = x.pr_watch.queued.take() {
+/// The session's watch of the PR `url`. Not its current PR while its branch is looked up (no `pr`): it may be another agent's then.
+pub fn watch<'a>(x: &'a Session, url: &str) -> Option<&'a Watch> {
+    let here = x.pr.is_some();
+    std::iter::once(&x.pr_watch).filter(|_| here).chain(&x.pr_more).find(|w| w.url.as_deref() == Some(url))
+}
+
+fn watch_mut<'a>(x: &'a mut Session, url: &str) -> Option<&'a mut Watch> {
+    let here = x.pr.is_some();
+    std::iter::once(&mut x.pr_watch).filter(|_| here).chain(&mut x.pr_more).find(|w| w.url.as_deref() == Some(url))
+}
+
+/// Not known to be merged or closed.
+fn is_open(w: &Watch) -> bool {
+    w.view.as_ref().is_none_or(|v| v.state == "open")
+}
+
+fn drop_queued(x: &mut Session, url: &str) {
+    if let Some(t) = watch_mut(x, url).and_then(|w| w.queued.take()) {
         x.queued.retain(|q| *q != t);
     }
 }
 
-/// `x.pr` may have changed: start over for another PR, keeping the switch and the commits already told.
+/// `x.pr` may have changed: follow that one as the current PR, and keep following the one before while it is open.
 pub(crate) fn sync(x: &mut Session) {
     let url = x.pr.as_ref().and_then(|p| p.url.clone());
     if x.pr_watch.url != url {
-        drop_queued(x);
         let old = std::mem::take(&mut x.pr_watch);
-        x.pr_watch = Watch { url, auto: old.auto, alerted: old.alerted, seen: old.seen, next: Some(0), ..Default::default() };
+        let back = x.pr_more.iter().position(|w| url.is_some() && w.url == url).map(|i| x.pr_more.remove(i));
+        // A new one keeps the switch and what was already told: the agent may come back to a branch.
+        x.pr_watch = back.unwrap_or_else(|| Watch { url, auto: old.auto, alerted: old.alerted.clone(), seen: old.seen.clone(), ..Default::default() });
+        x.pr_watch.next = Some(0);
+        x.pr_more.push(old);
+        let extra = x.pr_more.len().saturating_sub(MORE_MAX);
+        let (keep, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut x.pr_more).into_iter().enumerate()
+            .partition(|(i, w)| *i >= extra && is_open(w) && w.url.as_deref().is_some_and(|u| parse_url(u).is_some()));
+        x.pr_more = keep.into_iter().map(|w| w.1).collect();
+        for t in gone.into_iter().filter_map(|w| w.1.queued) {
+            x.queued.retain(|q| *q != t);
+        }
     }
 }
 
 /// Ask now, and for a while: the agent just pushed or opened the PR.
 pub(crate) fn pushed(x: &mut Session, now: u64) {
     sync(x);
-    (x.pr_watch.next, x.pr_watch.fresh_until) = (Some(0), now + FRESH_SECS);
+    // Which branch was pushed is not known: look at all of them.
+    x.prs_mut().for_each(|w| (w.next, w.fresh_until) = (Some(0), now + FRESH_SECS));
 }
 
 /// Daemon start: every PR may have moved meanwhile.
 pub fn start(sessions: &mut [Session]) {
     for x in sessions {
         sync(x);
-        x.pr_watch.next = Some(0);
+        x.prs_mut().for_each(|w| w.next = Some(0));
     }
 }
 
 fn plan(w: &Watch, now: u64) -> Option<u64> {
     let running = w.view.as_ref().is_some_and(|v| v.ci == "running") && now < w.since + RUN_MAX_SECS;
-    let open = w.view.as_ref().is_none_or(|v| v.state == "open");
-    open.then_some(now + if running || now < w.fresh_until { POLL_SECS } else { OPEN_SECS })
+    is_open(w).then_some(now + if running || now < w.fresh_until { POLL_SECS } else { OPEN_SECS })
 }
 
 /// Ask about `url` again at the next look.
 pub fn again(sessions: &mut [Session], url: &str) {
-    sessions.iter_mut().filter(|x| x.pr_watch.url.as_deref() == Some(url)).for_each(|x| x.pr_watch.next = Some(0));
+    sessions.iter_mut().flat_map(Session::prs_mut).filter(|w| w.url.as_deref() == Some(url)).for_each(|w| w.next = Some(0));
 }
 
 pub fn is_due(sessions: &[Session], now: u64) -> bool {
-    sessions.iter().any(|x| x.pr_watch.next.is_some_and(|t| t <= now))
+    sessions.iter().flat_map(Session::prs).any(|w| w.next.is_some_and(|t| t <= now))
 }
 
 /// PRs to ask about now. Their next time is set here already, so an answer that never comes does not stop the checking.
 pub fn due(sessions: &mut [Session], now: u64) -> Vec<String> {
     let mut urls: Vec<String> = vec![];
-    for x in sessions.iter_mut().filter(|x| x.pr_watch.next.is_some_and(|t| t <= now)) {
-        let url = x.pr_watch.url.clone().filter(|u| parse_url(u).is_some());
-        x.pr_watch.next = if url.is_some() { plan(&x.pr_watch, now) } else { None };
+    sessions.iter_mut().for_each(|x| x.pr_more.retain(is_open));
+    for w in sessions.iter_mut().flat_map(Session::prs_mut).filter(|w| w.next.is_some_and(|t| t <= now)) {
+        let url = w.url.clone().filter(|u| parse_url(u).is_some());
+        w.next = if url.is_some() { plan(w, now) } else { None };
         urls.extend(url.filter(|u| !urls.contains(u)));
     }
     urls
@@ -366,11 +423,15 @@ fn takes_queue(x: &Session) -> bool {
     x.tmux_pane.is_some() && x.voice.is_none() && !matches!(x.state, State::Error | State::Ended)
 }
 
+pub const NOT_ITS_PR: &str = "this PR is not one of the agent's";
+
 /// Queue the failure message; the queue never answers a permission, a plan or a question.
-fn queue_ci(x: &mut Session) -> Result<(), String> {
-    let text = x.pr_watch.view.as_ref().filter(|v| v.state == "open" && v.ci == "failed").map(ci_message).ok_or("CI is not failed any more")?;
+fn queue_ci(x: &mut Session, url: &str) -> Result<(), String> {
+    let text = watch(x, url).ok_or(NOT_ITS_PR)?.view.as_ref().filter(|v| v.state == "open" && v.ci == "failed").map(ci_message).ok_or("CI is not failed any more")?;
     queue(x, text.clone())?;
-    x.pr_watch.queued = Some(text);
+    if let Some(w) = watch_mut(x, url) {
+        w.queued = Some(text);
+    }
     Ok(())
 }
 
@@ -382,19 +443,23 @@ fn queue(x: &mut Session, text: String) -> Result<(), String> {
 }
 
 /// Send the comments `ids`, chosen by the user, the same way. Only a click gets here: there is no automatic mode.
-pub fn send_review(x: &mut Session, ids: &[String], now: u64) -> Result<(), String> {
-    let v = x.pr_watch.view.as_ref().filter(|v| v.state == "open").ok_or("the PR is not open any more")?;
+pub fn send_review(x: &mut Session, url: &str, ids: &[String], now: u64) -> Result<(), String> {
+    let v = watch(x, url).ok_or(NOT_ITS_PR)?.view.as_ref().filter(|v| v.state == "open").ok_or("the PR is not open any more")?;
     let text = review_message(v, ids)?;
     queue(x, text)?;
-    x.pr_watch.review = 0;
+    if let Some(w) = watch_mut(x, url) {
+        w.review = 0;
+    }
     x.derive(now);
     Ok(())
 }
 
 /// The **Send to agent** button. The caller then flushes the queue: typed at once when the agent is at its prompt.
-pub fn send_ci(x: &mut Session, now: u64) -> Result<(), String> {
-    queue_ci(x)?;
-    x.pr_watch.alert = false;
+pub fn send_ci(x: &mut Session, url: &str, now: u64) -> Result<(), String> {
+    queue_ci(x, url)?;
+    if let Some(w) = watch_mut(x, url) {
+        w.alert = false;
+    }
     x.derive(now);
     Ok(())
 }
@@ -413,42 +478,50 @@ fn note(x: &Session, body: String) -> Note {
 pub fn update(sessions: &mut [Session], recent: &[Session], views: &[View], now: u64) -> Vec<Note> {
     let mut notes = vec![];
     for v in views {
-        // No `pr` while its branch is looked up: not this PR's agent then.
-        let on = |x: &Session| x.pr_watch.url.as_ref() == Some(&v.url) && x.pr.is_some();
-        let told = sessions.iter().filter(|x| on(x)).chain(recent).any(|x| x.pr_watch.alerted.contains(&v.sha));
+        let on = |x: &Session| watch(x, &v.url).is_some();
+        let told = sessions.iter().filter_map(|x| watch(x, &v.url)).chain(recent.iter().flat_map(Session::prs)).any(|w| w.alerted.contains(&v.sha));
         let passed = v.ci == "passed";
-        let autos = if passed { 0 } else { sessions.iter().filter(|x| on(x)).map(|x| x.pr_watch.autos).max().unwrap_or(0) };
-        let seen: Vec<&String> = sessions.iter().filter(|x| on(x)).chain(recent).flat_map(|x| &x.pr_watch.seen).collect();
+        let autos = if passed { 0 } else { sessions.iter().filter_map(|x| watch(x, &v.url)).map(|w| w.autos).max().unwrap_or(0) };
+        let seen: Vec<&String> = sessions.iter().filter_map(|x| watch(x, &v.url)).chain(recent.iter().flat_map(Session::prs)).flat_map(|w| &w.seen).collect();
         let fresh: Vec<&Comment> = v.comments.iter().filter(|c| v.state == "open" && c.keys.iter().any(|k| !seen.contains(&k))).collect();
         let keys: Vec<String> = fresh.iter().flat_map(|c| &c.keys).filter(|k| !seen.contains(k)).cloned().collect();
         let news = v.state == "open" && v.ci == "failed" && !told;
-        for x in sessions.iter_mut().filter(|x| on(x)) {
-            let old = x.pr_watch.view.replace(v.clone());
+        for x in sessions.iter_mut() {
+            let Some(w) = watch_mut(x, &v.url) else { continue };
+            let old = w.view.replace(v.clone());
             let old_block = old.as_ref().map(|o| o.block.clone());
             let moved = old.as_ref().is_some_and(|o| o.sha != v.sha);
-            if passed || moved || v.state != "open" {
-                drop_queued(x);
-                x.pr_watch.alert = false;
+            let stale = passed || moved || v.state != "open";
+            if stale {
+                w.alert = false;
             }
             if moved || old.is_none_or(|o| o.ci != "running") {
-                x.pr_watch.since = now;
+                w.since = now;
             }
             // GitHub works out "can it be merged" after being asked: look again soon, but not forever.
             if v.block == UNSURE && old_block.as_deref() != Some(UNSURE) {
-                x.pr_watch.fresh_until = now + FRESH_SECS;
+                w.fresh_until = now + FRESH_SECS;
             }
-            x.pr_watch.autos = autos;
-            x.pr_watch.review = if v.state == "open" { x.pr_watch.review.min(v.comments.len()) } else { 0 };
+            w.autos = autos;
+            w.review = if v.state == "open" { w.review.min(v.comments.len()) } else { 0 };
             if news {
-                keep(&mut x.pr_watch.alerted, std::slice::from_ref(&v.sha), ALERTED_KEEP);
+                keep(&mut w.alerted, std::slice::from_ref(&v.sha), ALERTED_KEEP);
             }
-            keep(&mut x.pr_watch.seen, &keys, SEEN_KEEP);
-            x.pr = Some(Ref { number: parse_url(&v.url).map_or(0, |p| p.2), url: Some(v.url.clone()), title: Some(v.title.clone()), state: Some(v.state.clone()) });
+            keep(&mut w.seen, &keys, SEEN_KEEP);
+            if stale {
+                drop_queued(x, &v.url);
+            }
+            // The label and the stage line are about the current PR only.
+            if x.pr_watch.url.as_ref() == Some(&v.url) {
+                x.pr = Some(Ref { number: parse_url(&v.url).map_or(0, |p| p.2), url: Some(v.url.clone()), title: Some(v.title.clone()), state: Some(v.state.clone()) });
+            }
         }
         // Several agents on one PR: only the last active one is told.
         let last = (0..sessions.len()).filter(|&i| on(&sessions[i])).max_by_key(|&i| sessions[i].updated_at);
         if let Some(x) = last.filter(|_| !fresh.is_empty()).map(|i| &mut sessions[i]) {
-            x.pr_watch.review = (x.pr_watch.review + fresh.len()).min(v.comments.len());
+            if let Some(w) = watch_mut(x, &v.url) {
+                w.review = (w.review + fresh.len()).min(v.comments.len());
+            }
             let mut who: Vec<&str> = fresh.iter().map(|c| c.author.as_str()).collect();
             who.sort_unstable();
             who.dedup();
@@ -456,15 +529,18 @@ pub fn update(sessions: &mut [Session], recent: &[Session], views: &[View], now:
             notes.push(note(x, format!("{n} new review comment{} on PR #{}, by {}", if n == 1 { "" } else { "s" }, parse_url(&v.url).map_or(0, |p| p.2), who.join(", "))));
         }
         if let Some(x) = last.filter(|_| news).map(|i| &mut sessions[i]) {
-            if x.pr_watch.auto && autos < AUTO_MAX && queue_ci(x).is_ok() {
-                sessions.iter_mut().filter(|x| on(x)).for_each(|x| x.pr_watch.autos = autos + 1);
+            if watch(x, &v.url).is_some_and(|w| w.auto) && autos < AUTO_MAX && queue_ci(x, &v.url).is_ok() {
+                sessions.iter_mut().filter_map(|x| watch_mut(x, &v.url)).for_each(|w| w.autos = autos + 1);
             } else {
-                x.pr_watch.alert = true;
+                if let Some(w) = watch_mut(x, &v.url) {
+                    w.alert = true;
+                }
                 notes.push(note(x, format!("CI failed on PR #{}{}", parse_url(&v.url).map_or(0, |p| p.2), names(v))));
             }
         }
-        for x in sessions.iter_mut().filter(|x| on(x)) {
-            x.pr_watch.next = plan(&x.pr_watch, now);
+        for x in sessions.iter_mut() {
+            let Some(w) = watch_mut(x, &v.url) else { continue };
+            w.next = plan(w, now);
             x.derive(now);
         }
     }
