@@ -86,7 +86,8 @@ fn tested(cmd: &str, out: &str) -> Option<bool> {
     (said || !cmd.replace("||", "").contains('|')).then_some(true)
 }
 
-/// Fold one hook event into the turns of its session. True when a turn began or ended: the time to save them.
+/// Fold one hook event into the turns of its session. True when it is time to save them: a turn began or ended, or ten more
+/// steps went by (a restart in the middle of a long turn loses fewer than ten).
 pub fn fold(turns: &mut Vec<Turn>, ev: &Value, now: u64) -> bool {
     if ev.get("agent_id").is_some() {
         return false; // a subagent's steps are its own
@@ -121,6 +122,7 @@ pub fn fold(turns: &mut Vec<Turn>, ev: &Value, now: u64) -> bool {
                 id: s(ev, "tool_use_id").unwrap_or("").into(), tool: tool.into(), arg: clip(&step_arg(tool, input)), desc,
                 test: tool == "Bash" && has_any(s(input, "command").unwrap_or(""), &TESTS), at: now, ..Act::default()
             });
+            return (t.cut + t.acts.len()) % 10 == 0;
         }
         "PostToolUse" | "PostToolUseFailure" => {
             let id = s(ev, "tool_use_id").unwrap_or("");
@@ -303,9 +305,11 @@ mod tests {
             fold(&mut t, &json!({"event": "UserPromptSubmit", "prompt": format!("p{i}")}), i as u64);
         }
         assert_eq!((t.len(), t[0].prompt.as_str()), (TURNS, "p3"));
+        let mut saves = 0;
         for i in 0..ACTS + 5 {
-            fold(&mut t, &ev("PreToolUse", &i.to_string(), "Read", json!({"tool_input": {"file_path": "a"}})), 99);
+            saves += usize::from(fold(&mut t, &ev("PreToolUse", &i.to_string(), "Read", json!({"tool_input": {"file_path": "a"}})), 99));
         }
+        assert_eq!(saves, ACTS / 10);
         assert_eq!((t[TURNS - 1].acts.len(), t[TURNS - 1].cut), (ACTS, 5));
     }
 
