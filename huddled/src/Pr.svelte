@@ -2,7 +2,7 @@
   import { invoke } from "./transport";
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
-  // The agent's open PR: hand it a CI failure, or the review comments you pick. Everything here comes from GitHub: plain text, never HTML.
+  // The agent's open PR: hand it a CI failure, or the review comments you pick, or merge it. Everything here comes from GitHub: plain text, never HTML.
   let { s, fail }: { s: Session; fail?: (e: unknown) => void } = $props();
   const v = $derived(s.pr_watch.view?.state === "open" ? s.pr_watch.view : null);
   const can = $derived(!!s.tmux_pane && !s.voice); // we can type into it
@@ -10,6 +10,22 @@
   let ticked = $state<string[]>([]);
   // A comment that changed has a new id: it has to be read and picked again.
   const picked = $derived(v ? v.comments.map((c) => c.id).filter((id) => ticked.includes(id)) : []);
+  // Merging needs a second click within 3 s, on the same commit: a push in between disarms it.
+  let armed = $state("");
+  let timer: ReturnType<typeof setTimeout>;
+  let merging = $state(false);
+  const name = $derived(v ? `${v.url.split("/").slice(3, 5).join("/")}#${v.url.split("/").at(-1)}` : "");
+  function merge(sha: string) {
+    clearTimeout(timer);
+    if (armed !== sha) {
+      armed = sha;
+      timer = setTimeout(() => (armed = ""), 3000);
+      return;
+    }
+    armed = "";
+    merging = true;
+    invoke("merge_pr", { id: s.id, sha }).catch((e) => fail?.(e)).finally(() => (merging = false));
+  }
   const send = (cmd: string, args: object = {}, then = () => {}) => {
     busy = true;
     invoke<boolean>(cmd, { id: s.id, ...args })
@@ -22,7 +38,7 @@
   };
 </script>
 
-{#if v && ((v.ci && can) || v.comments.length)}
+{#if v}
   <div class="pr-box">
     {#if v.ci === "failed" && can}
       <div class="line">
@@ -48,6 +64,13 @@
         {/each}
       </ul>
     {/if}
+    {#if v.merge}
+      <button class="merge" class:armed={armed === v.sha} disabled={merging} title="{v.title} ({v.merge}, commit {v.sha.slice(0, 7)})" onclick={() => merge(v.sha)}>
+        {merging ? "Merging…" : armed === v.sha ? `Confirm: merge ${name} into ${v.base}` : "Merge"}
+      </button>
+    {:else if v.block}
+      <span class="place">Can't merge: {v.block}</span>
+    {/if}
   </div>
 {/if}
 
@@ -66,6 +89,8 @@
   button { flex: none; background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; transition: filter 150ms ease-out; }
   button:hover:not(:disabled) { filter: brightness(1.25); }
   button:disabled { opacity: 0.5; cursor: default; }
+  .merge { align-self: flex-start; max-width: 100%; overflow-wrap: anywhere; }
+  .merge.armed { background: #f33; color: #fff; box-shadow: 0 0 0 2px #fff3; }
   .send { background: var(--lime); color: #111; font-weight: 600; }
   @media (pointer: coarse) { button { padding: 8px 14px; } label { min-height: 36px; } }
 </style>

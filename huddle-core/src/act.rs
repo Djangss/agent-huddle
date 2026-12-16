@@ -123,6 +123,24 @@ pub fn gh_prs(path: &str, urls: &[String]) -> Option<Vec<crate::pr::View>> {
     crate::pr::parse(urls, &out)
 }
 
+/// Merge the PR if GitHub allows it now and its head is still `sha`: asked again here, whatever the screen showed.
+/// Also returns what GitHub said meanwhile, for the label.
+pub fn gh_merge(path: &str, url: &str, sha: &str) -> (Option<crate::pr::View>, Result<(), String>) {
+    let (Some(gh), Some(mut v)) = (which(path, "gh"), gh_prs(path, &[url.into()]).and_then(|mut v| v.pop())) else {
+        return (None, Err("not merged: no answer from GitHub".into()));
+    };
+    let args = match crate::pr::merge_args(&v, sha) {
+        Ok(a) => a,
+        Err(e) => return (Some(v), Err(e)),
+    };
+    let done = match gh_run(Command::new(gh).args(args), 30) {
+        Some((true, ..)) => Ok(v.state = "merged".into()),
+        Some((_, _, err)) => Err(format!("not merged: {}", crate::pr::clean(&err, 300))),
+        None => Err("no answer from GitHub: the PR may be merged, check it there".into()),
+    };
+    (Some(v), done)
+}
+
 /// Executable `name` in the `path` dirs (or `name` itself when it holds a '/').
 pub fn which(path: &str, name: &str) -> Option<std::path::PathBuf> {
     use std::os::unix::fs::PermissionsExt;
@@ -529,6 +547,38 @@ mod tests {
         assert_eq!(gh_prs(&p, &urls).unwrap()[0].ci, "running");
         assert_eq!(gh_prs(&fake_gh("off", "echo 'error connecting to api.github.com' >&2; exit 1"), &urls), None);
         assert_eq!(gh_prs("", &urls), None);
+    }
+
+    /// A `gh` that logs its merges, whose PR has head `sha`, and fails the merge with `refuse`.
+    fn merging_gh(name: &str, sha: &str, refuse: &str) -> (String, std::path::PathBuf) {
+        let log = env::temp_dir().join(format!("huddle-gh-{name}-{}.log", std::process::id()));
+        let _ = fs::remove_file(&log);
+        let pr = format!(r#"{{"state":"OPEN","title":"T","headRefOid":"{sha}","baseRefName":"main","isDraft":false,"isMergeQueueEnabled":false,"mergeStateStatus":"CLEAN"}}"#);
+        let answer = format!(r#"{{"data":{{"p0":{{"viewerPermission":"WRITE","squashMergeAllowed":true,"pullRequest":{pr}}}}}}}"#);
+        let end = if refuse.is_empty() { "exit 0".into() } else { format!("echo '{refuse}' >&2; exit 1") };
+        (fake_gh(name, &format!("if [ \"$1\" = api ]; then echo '{answer}'; exit 0; fi\necho \"$@\" >> '{}'\n{end}", log.display())), log)
+    }
+
+    #[test]
+    fn merge_runs_gh_once_on_the_commit_shown() {
+        let (url, sha) = ("https://github.com/o/r/pull/1", "abcdef1234");
+        let (p, log) = merging_gh("merge", sha, "");
+        let (v, done) = gh_merge(&p, url, sha);
+        assert_eq!((done, v.unwrap().state.as_str()), (Ok(()), "merged"));
+        assert_eq!(fs::read_to_string(&log).unwrap(), format!("pr merge {url} --squash --match-head-commit {sha}\n"));
+    }
+
+    #[test]
+    fn merge_is_refused_for_another_commit_by_github_or_without_gh() {
+        let url = "https://github.com/o/r/pull/1";
+        let (p, log) = merging_gh("moved", "bbbbbb5678", "");
+        let (v, done) = gh_merge(&p, url, "abcdef1234");
+        assert!(done.is_err_and(|e| e.contains("new commit")) && v.unwrap().sha == "bbbbbb5678");
+        assert!(!log.exists(), "gh pr merge never ran");
+        let (p, _) = merging_gh("policy", "abcdef1234", "the base branch policy prohibits the merge.");
+        let (v, done) = gh_merge(&p, url, "abcdef1234");
+        assert_eq!((done, v.unwrap().state.as_str()), (Err("not merged: the base branch policy prohibits the merge.".into()), "open"));
+        assert!(gh_merge("", url, "abcdef1234").1.is_err());
     }
 
     /// Real answer (read-only): `HUDDLE_TEST_PR=https://github.com/o/r/pull/1 cargo test -p huddle-core -- --ignored gh_prs_real --nocapture`

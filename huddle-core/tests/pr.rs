@@ -362,6 +362,63 @@ fn hostile_comments_stay_inside_their_quotes() {
     send_review(&mut v[0], &ids[..2], 32).unwrap();
 }
 
+/// GitHub's answer for a PR that can be merged, with `over` on the PR and `repo` on its repository.
+fn green(over: Value, repo: Value) -> View {
+    let mut r = json!({"viewerPermission": "ADMIN", "squashMergeAllowed": true, "mergeCommitAllowed": true, "rebaseMergeAllowed": true,
+        "pullRequest": {"state": "OPEN", "title": "T", "headRefOid": A, "baseRefName": "main", "isDraft": false, "isMergeQueueEnabled": false, "mergeStateStatus": "CLEAN", "reviewDecision": null, "statusCheckRollup": {"state": "SUCCESS"}}});
+    r["pullRequest"].as_object_mut().unwrap().extend(over.as_object().unwrap().clone());
+    r.as_object_mut().unwrap().extend(repo.as_object().unwrap().clone());
+    parse(&[URL.into()], &json!({"data": {"p0": r}}).to_string()).unwrap().remove(0)
+}
+
+#[test]
+fn merge_is_offered_only_when_github_allows_it() {
+    let no = json!({});
+    assert_eq!(green(no.clone(), no.clone()).merge.as_deref(), Some("squash"));
+    assert_eq!(green(json!({"statusCheckRollup": null}), no.clone()).merge.as_deref(), Some("squash"), "no checks");
+    assert_eq!(green(no.clone(), json!({"squashMergeAllowed": false})).merge.as_deref(), Some("merge"));
+    assert_eq!(green(no.clone(), json!({"squashMergeAllowed": false, "mergeCommitAllowed": false})).merge.as_deref(), Some("rebase"));
+    for (over, why) in [
+        (json!({"statusCheckRollup": {"state": "FAILURE"}}), "CI failed"),
+        (json!({"statusCheckRollup": {"state": "PENDING"}}), "CI is running"),
+        (json!({"isDraft": true}), "it is a draft"),
+        (json!({"mergeStateStatus": "DIRTY"}), "conflicts with main"),
+        (json!({"mergeStateStatus": "BEHIND"}), "the branch is behind main"),
+        (json!({"mergeStateStatus": "BLOCKED", "reviewDecision": "REVIEW_REQUIRED"}), "review required"),
+        (json!({"mergeStateStatus": "BLOCKED", "reviewDecision": "CHANGES_REQUESTED"}), "changes requested"),
+        (json!({"mergeStateStatus": "BLOCKED"}), "branch protection does not allow it"),
+        (json!({"mergeStateStatus": "UNSTABLE"}), "some checks did not pass"),
+        (json!({"mergeStateStatus": "UNKNOWN"}), "GitHub is still checking it"),
+        (json!({"mergeStateStatus": "NEW_VALUE"}), "GitHub is still checking it"),
+        (json!({"isMergeQueueEnabled": true}), "main uses a merge queue, merge it on GitHub"),
+    ] {
+        let v = green(over, no.clone());
+        assert_eq!((v.merge.as_deref(), v.block.as_str()), (None, why));
+        assert!(merge_args(&v, A).is_err_and(|e| e.contains(why)));
+    }
+    assert!(green(no.clone(), json!({"viewerPermission": "READ"})).merge.is_none());
+    assert!(green(no, json!({"squashMergeAllowed": false, "mergeCommitAllowed": false, "rebaseMergeAllowed": false})).merge.is_none());
+}
+
+#[test]
+fn merge_is_tied_to_the_commit_shown() {
+    let v = green(json!({}), json!({}));
+    assert_eq!(merge_args(&v, A).unwrap(), ["pr", "merge", URL, "--squash", "--match-head-commit", A]);
+    assert!(merge_args(&v, B).is_err_and(|e| e.contains("new commit")));
+    assert!(merge_args(&green(json!({"state": "MERGED"}), json!({})), A).is_err());
+}
+
+#[test]
+fn an_undecided_merge_is_asked_again_soon_but_not_forever() {
+    let mut v = vec![];
+    open(&mut v, "a", 10);
+    let unsure = green(json!({"mergeStateStatus": "UNKNOWN"}), json!({}));
+    update(&mut v, &[], &[unsure.clone()], 1000);
+    assert!(is_due(&v, 1060));
+    update(&mut v, &[], &[unsure], 1200);
+    assert!(!is_due(&v, 1300) && is_due(&v, 1500));
+}
+
 #[test]
 fn another_branch_forgets_the_pr_but_not_what_was_told() {
     let mut v = vec![];

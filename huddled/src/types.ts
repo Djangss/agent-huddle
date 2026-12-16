@@ -57,7 +57,9 @@ export interface Ref {
 }
 /** The agent's PR as GitHub last described it. */
 export interface PrView {
+  url: string;
   state: "open" | "merged" | "closed";
+  title: string;
   /** head commit */
   sha: string;
   /** "" without checks */
@@ -69,6 +71,11 @@ export interface PrView {
   changes: boolean;
   /** the last 30 of them, oldest first */
   comments: { id: string; author: string; /** file:line, "" for a review */ place: string; text: string }[];
+  /** target branch */
+  base: string;
+  /** "squash", "merge" or "rebase" when it can be merged now; else null, and `block` says why */
+  merge: string | null;
+  block: string;
 }
 export interface Limit {
   pct: number;

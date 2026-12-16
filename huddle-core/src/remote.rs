@@ -56,6 +56,8 @@ pub const COMMANDS: &[&str] = &[
     "send_ci", "set_ci_auto",
     // Its review comments (#152): the ones chosen by id, quoted by the daemon.
     "send_review",
+    // Merge its PR (#154), under `root` only; the daemon checks the commit and GitHub's go-ahead again.
+    "merge_pr",
 ];
 
 /// tmux sessions behind the web terminal's tabs are named with this prefix.

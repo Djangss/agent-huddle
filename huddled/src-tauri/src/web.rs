@@ -172,14 +172,17 @@ async fn call(app: AppHandle, cmd: &str, a: Value, body: &[u8], mime: &str) -> R
     match cmd {
         "say" => ok(say(app, arg(&a, "id")?, arg(&a, "text")?).await?),
         "unqueue" => ok(unqueue(app, arg(&a, "id")?, arg(&a, "index")?, arg(&a, "text")?, arg(&a, "send")?).await?),
+        // Under `root` like a download: the diff holds file contents.
         "changes" => {
-            // Under `root` like a download: the diff holds file contents, and the repo can start above the session's folder.
             let id: String = arg(&a, "id")?;
-            let (app2, id2) = (app.clone(), id.clone());
-            tauri::async_runtime::spawn_blocking(move || {
-                remote::in_root(conf(&app2).remote.root.as_deref(), &git::top(&find(&app2, &id2)?.cwd)?).map(drop)
-            }).await.map_err(|e| e.to_string())??;
+            repo_in_root(&app, &id).await?;
             ok(changes(app, id).await?)
+        }
+        // Under `root` too: the web may not act on the other projects' repos.
+        "merge_pr" => {
+            let id: String = arg(&a, "id")?;
+            repo_in_root(&app, &id).await?;
+            ok(merge_pr(app, id, arg(&a, "sha")?).await?)
         }
         "loose_ends" => ok(loose_ends(app, arg(&a, "repo")?, arg(&a, "fresh")?).await?),
         "say_all" => say_all(app, arg(&a, "text")?).await,
@@ -192,6 +195,14 @@ async fn call(app: AppHandle, cmd: &str, a: Value, body: &[u8], mime: &str) -> R
             tauri::async_runtime::spawn_blocking(move || blocking(&app, &cmd, &a)).await.map_err(|e| e.to_string())?
         }
     }
+}
+
+/// The session's repo must be under `root`; it can start above the session's folder.
+async fn repo_in_root(app: &AppHandle, id: &str) -> Result<(), String> {
+    let (app, id) = (app.clone(), id.to_string());
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::in_root(conf(&app).remote.root.as_deref(), &git::top(&find(&app, &id)?.cwd)?).map(drop)
+    }).await.map_err(|e| e.to_string())?
 }
 
 fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {

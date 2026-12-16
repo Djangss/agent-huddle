@@ -1,4 +1,4 @@
-//! PR follow-through (#151, #152): what GitHub says about the agents' PRs, when to ask again, and what a CI failure does. No I/O: `act::gh_prs` asks.
+//! PR follow-through (#151, #152, #154): what GitHub says about the agents' PRs, when to ask again, and what a CI failure does. No I/O: `act::gh_prs` asks.
 use crate::{Ref, Session, State};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -23,6 +23,14 @@ pub struct View {
     /// Those reviews and threads, oldest first, the last COMMENTS_MAX.
     #[serde(default)]
     pub comments: Vec<Comment>,
+    /// Target branch.
+    #[serde(default)]
+    pub base: String,
+    /// How to merge it ("squash", "merge" or "rebase") when GitHub allows it now; else None, and `block` says why.
+    #[serde(default)]
+    pub merge: Option<String>,
+    #[serde(default)]
+    pub block: String,
 }
 
 /// A review thread (its first comment, and the last reply if any) or the text of a "changes requested" review.
@@ -103,12 +111,12 @@ pub fn query(urls: &[String]) -> Vec<String> {
     let (mut vars, mut body, mut args) = (vec![], String::new(), vec![]);
     for (i, (o, r, n)) in urls.iter().filter_map(|u| parse_url(u)).enumerate() {
         vars.push(format!("$o{i}:String!,$r{i}:String!,$n{i}:Int!"));
-        body += &format!(" p{i}:repository(owner:$o{i},name:$r{i}){{pullRequest(number:$n{i}){{...P}}}}");
+        body += &format!(" p{i}:repository(owner:$o{i},name:$r{i}){{viewerPermission squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed pullRequest(number:$n{i}){{...P}}}}");
         // -f is always text; -F would read a file for a value starting with "@".
         args.extend(["-f".into(), format!("o{i}={o}"), "-f".into(), format!("r{i}={r}"), "-F".into(), format!("n{i}={n}")]);
     }
     let q = format!(
-        "query({}){{{body}}} fragment P on PullRequest{{state title headRefOid \
+        "query({}){{{body}}} fragment P on PullRequest{{state title headRefOid baseRefName isDraft isMergeQueueEnabled mergeStateStatus reviewDecision \
          statusCheckRollup{{state contexts(first:100){{nodes{{__typename ... on CheckRun{{name conclusion}} ... on StatusContext{{context state}}}}}}}} \
          latestOpinionatedReviews(last:20){{nodes{{id state body author{{login}}}}}} \
          reviewThreads(last:100){{nodes{{id isResolved path line originalLine \
@@ -157,7 +165,49 @@ fn view(url: &str, repo: &Value) -> Option<View> {
     let threads = open.len();
     comments.extend(open);
     comments.drain(..comments.len().saturating_sub(COMMENTS_MAX));
-    Some(View { url: url.into(), state: t("state").to_lowercase(), title: clean(t("title"), 200), sha: sha.into(), ci: ci.into(), failed, threads, changes, comments })
+    let base = clean(t("baseRefName"), 100);
+    let (merge, block) = match mergeable(repo, p, ci, &base) {
+        Ok(m) => (Some(m.into()), String::new()),
+        Err(e) => (None, e),
+    };
+    Some(View { url: url.into(), state: t("state").to_lowercase(), title: clean(t("title"), 200), sha: sha.into(), ci: ci.into(), failed, threads, changes, comments, base, merge, block })
+}
+
+const UNSURE: &str = "GitHub is still checking it";
+
+/// The merge method to use, or why it cannot be merged. Anything GitHub does not clearly allow is a no.
+fn mergeable(repo: &Value, p: &Value, ci: &str, base: &str) -> Result<&'static str, String> {
+    let method = [("squashMergeAllowed", "squash"), ("mergeCommitAllowed", "merge"), ("rebaseMergeAllowed", "rebase")].into_iter().find(|(k, _)| repo[*k] == true).map(|m| m.1);
+    let no = match (p["mergeStateStatus"].as_str().unwrap_or(""), p["reviewDecision"].as_str().unwrap_or("")) {
+        _ if p["isDraft"] != false => "it is a draft".into(),
+        _ if !matches!(repo["viewerPermission"].as_str(), Some("ADMIN" | "MAINTAIN" | "WRITE")) => "you cannot merge in this repository".into(),
+        // There `gh pr merge` would not merge but queue it, to be merged later on its own.
+        _ if p["isMergeQueueEnabled"] != false => format!("{base} uses a merge queue, merge it on GitHub"),
+        _ if ci == "failed" => "CI failed".into(),
+        _ if ci == "running" => "CI is running".into(),
+        ("DIRTY", _) => format!("conflicts with {base}"),
+        ("BEHIND", _) => format!("the branch is behind {base}"),
+        ("BLOCKED", "REVIEW_REQUIRED") => "review required".into(),
+        ("BLOCKED", "CHANGES_REQUESTED") => "changes requested".into(),
+        ("BLOCKED", _) => "branch protection does not allow it".into(),
+        ("UNSTABLE", _) => "some checks did not pass".into(),
+        ("CLEAN" | "HAS_HOOKS", _) => return method.ok_or_else(|| "the repository allows no merge method".into()),
+        _ => UNSURE.into(),
+    };
+    Err(no)
+}
+
+/// `gh` arguments merging `v`, a fresh view, as long as its head is still `sha`, the commit the user saw.
+/// Never --admin, --auto or --delete-branch: branch protection decides, and gh checks the commit once more.
+pub fn merge_args(v: &View, sha: &str) -> Result<Vec<String>, String> {
+    if v.state != "open" {
+        return Err(format!("the PR is already {}", v.state));
+    }
+    if v.sha != sha {
+        return Err("not merged: a new commit was pushed, look at it first".into());
+    }
+    let m = v.merge.as_ref().ok_or_else(|| format!("not merged: {}", v.block))?;
+    Ok(["pr", "merge", &v.url, &format!("--{m}"), "--match-head-commit", sha].map(String::from).into())
 }
 
 fn nodes(v: &Value) -> impl Iterator<Item = &Value> {
@@ -291,6 +341,11 @@ fn plan(w: &Watch, now: u64) -> Option<u64> {
     open.then_some(now + if running || now < w.fresh_until { POLL_SECS } else { OPEN_SECS })
 }
 
+/// Ask about `url` again at the next look.
+pub fn again(sessions: &mut [Session], url: &str) {
+    sessions.iter_mut().filter(|x| x.pr_watch.url.as_deref() == Some(url)).for_each(|x| x.pr_watch.next = Some(0));
+}
+
 pub fn is_due(sessions: &[Session], now: u64) -> bool {
     sessions.iter().any(|x| x.pr_watch.next.is_some_and(|t| t <= now))
 }
@@ -368,6 +423,7 @@ pub fn update(sessions: &mut [Session], recent: &[Session], views: &[View], now:
         let news = v.state == "open" && v.ci == "failed" && !told;
         for x in sessions.iter_mut().filter(|x| on(x)) {
             let old = x.pr_watch.view.replace(v.clone());
+            let old_block = old.as_ref().map(|o| o.block.clone());
             let moved = old.as_ref().is_some_and(|o| o.sha != v.sha);
             if passed || moved || v.state != "open" {
                 drop_queued(x);
@@ -375,6 +431,10 @@ pub fn update(sessions: &mut [Session], recent: &[Session], views: &[View], now:
             }
             if moved || old.is_none_or(|o| o.ci != "running") {
                 x.pr_watch.since = now;
+            }
+            // GitHub works out "can it be merged" after being asked: look again soon, but not forever.
+            if v.block == UNSURE && old_block.as_deref() != Some(UNSURE) {
+                x.pr_watch.fresh_until = now + FRESH_SECS;
             }
             x.pr_watch.autos = autos;
             x.pr_watch.review = if v.state == "open" { x.pr_watch.review.min(v.comments.len()) } else { 0 };

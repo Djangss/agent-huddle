@@ -675,12 +675,14 @@ fn flush_queues(app: &AppHandle) {
     });
 }
 
+/// One talk with GitHub at a time, so an older answer never replaces a newer one.
+static ONE_GH: Mutex<()> = Mutex::new(());
+
 /// Ask GitHub about the PRs that are due and tell what is new. Off the event thread: gh may take seconds.
 fn check_prs(app: &AppHandle) {
-    static ONE: Mutex<()> = Mutex::new(()); // one at a time, so an older answer never replaces a newer one
     let app = app.clone();
     thread::spawn(move || {
-        let _g = ONE.lock().unwrap();
+        let _g = ONE_GH.lock().unwrap();
         let urls = pr::due(&mut app.state::<Shared>().lock().unwrap(), now());
         if urls.is_empty() || demo::on() {
             return;
@@ -736,6 +738,25 @@ fn send_pr(app: &AppHandle, id: &str, put: impl FnOnce(&mut Session) -> Result<(
     drop(s);
     flush_queues(app);
     Ok(wait)
+}
+
+/// Merge the session's PR at commit `sha`, the one on screen. The page asks for a second click; `act::gh_merge` checks the rest.
+#[tauri::command]
+async fn merge_pr(app: AppHandle, id: String, sha: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let url = find(&app, &id)?.pr_watch.url.ok_or("this session has no PR")?;
+        if demo::on() {
+            return Err("not in demo mode".into());
+        }
+        let _g = ONE_GH.lock().unwrap();
+        let (view, done) = act::gh_merge(&env::var("PATH").unwrap_or_default(), &url, &sha);
+        fold_prs(&app, view.as_slice());
+        if done.is_err() {
+            pr::again(&mut app.state::<Shared>().lock().unwrap(), &url);
+            check_prs(&app);
+        }
+        done
+    }).await.map_err(|e| e.to_string())?
 }
 
 /// The "Send CI failures automatically" switch of one session.
@@ -1330,7 +1351,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

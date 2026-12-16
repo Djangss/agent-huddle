@@ -45,6 +45,8 @@ In the detail view, tap the model name at the bottom to change the session's **m
 
 When the CI of an agent's PR fails, **Send to agent** (`POST /api/send_ci`) types a fixed message into its session, queued while it is busy. `POST /api/set_ci_auto` is the switch that sends failures automatically. `POST /api/send_review` sends the review comments you ticked, by id: the text comes from the PC, never from the request.
 
+**Merge** (`POST /api/merge_pr`) merges an agent's PR at the commit the page showed, after a second tap. Only for a session whose repo is under `root`; without `root` it is refused.
+
 **Changes** in the detail view (`POST /api/changes`) shows a session's diff, only when its repo is under `root`.
 
 `GET /api/file?id=<session>&path=<path>` downloads any regular file under `root` (a relative path starts in that session's folder), up to 200 MiB. In the web page, a file path in a message's inline code is underlined: tap it to download. The file is always sent as an attachment with `Content-Security-Policy: sandbox`, never shown inline, so an HTML or SVG file an agent wrote cannot run on this origin.
