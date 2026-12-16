@@ -60,7 +60,16 @@
     term.open(el);
     picked = () => term.getSelection();
     // Ctrl+Shift+C copies the selection (Ctrl+C stays the shell's interrupt).
-    term.attachCustomKeyEventHandler((e) => !(e.type === "keydown" && e.ctrlKey && e.shiftKey && e.code === "KeyC" && (e.preventDefault(), copy(), true)));
+    // Esc belongs to the shell (vim, Claude Code): only a second one within half a second leaves the terminal, and is not sent.
+    let esc = 0;
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type === "keydown" && !e.repeat) {
+        const twice = e.key === "Escape" && e.timeStamp - esc < 500;
+        esc = e.key === "Escape" && !twice ? e.timeStamp : -1000;
+        if (twice) return term.blur(), false;
+      }
+      return !(e.type === "keydown" && e.ctrlKey && e.shiftKey && e.code === "KeyC" && (e.preventDefault(), copy(), true));
+    });
     fit.fit();
     const enc = new TextEncoder();
     let ws: WebSocket | null = null, gone = false, tries = 0;

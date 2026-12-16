@@ -63,7 +63,7 @@ From 900 px wide the page works like an inbox: a sidebar, the list, and the open
 - **List:** one group per project, and agents keep their place: a request shows as a coloured tag on its row. A lime dot marks a reply you have not opened yet (kept in this browser).
 - **Requests** are answered in the open agent. After your answer the next request opens, unless you have a reply half written.
 - **Story:** one chapter per message, with what the agent looked at, changed, ran, checked, decided and delivered. The line above it shows the stages that happened (issue, plan, code, tests, PR, CI, merge); click one to see its step. It comes from hook events by fixed rules: nothing is summarized or guessed. Tests marked `?` ran before the last change, did not finish, or had their result hidden by a pipe. The PC keeps the last 20 messages per session in `~/.local/state/agent-huddle/story/`, without tool output, and deletes files untouched for 30 days when huddled starts.
-- **Reply:** Enter sends, Shift+Enter starts a new line.
+- **Reply:** Enter sends, Shift+Enter starts a new line, Esc leaves the field and keeps the text.
 
 Press `?` for all keys. To give the agent more room:
 
@@ -71,7 +71,7 @@ Press `?` for all keys. To give the agent more room:
 |---|---|---|
 | `b` | **Compact**, at the bottom of the sidebar | The sidebar shrinks to icons and counts. |
 | `l` | Double chevron, top right of the list | While an agent is open, the list shrinks to its mascots. |
-| `t` | **Terminal** in the sidebar | Shows or hides the terminal. While you type in a shell, `t` goes to the shell: hide it with its ✕. |
+| `t` | **Terminal** in the sidebar | Shows or hides the terminal. While you type in a shell, every key goes to it: press `Esc` twice quickly to leave it, then `t` hides it. |
 | `z` | Arrows in the header | Focus: only the open agent. `Esc` leaves focus, a second `Esc` closes the agent. |
 
 The browser remembers the first two; focus always starts off.
