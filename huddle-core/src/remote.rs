@@ -52,6 +52,8 @@ pub const COMMANDS: &[&str] = &[
     "set_model",
     // Message queue, diff (under `root` only) and loose ends (#146).
     "unqueue", "changes", "loose_ends", "hide_loose",
+    // GitHub issues in and out (#153, #156); each is held to `root` in web.rs.
+    "issue_list", "issue_existing", "start_issue", "issue_projects", "create_issue",
 ];
 
 /// tmux sessions behind the web terminal's tabs are named with this prefix.

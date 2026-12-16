@@ -3,6 +3,7 @@ pub mod act;
 pub mod config;
 pub mod demo;
 pub mod git;
+pub mod issues;
 pub mod keys;
 pub mod launch;
 pub mod remote;

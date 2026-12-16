@@ -37,13 +37,15 @@ Restart huddled after changing it.
 1. **Bind address.** Listen on loopback or a private interface, never on every network.
 2. **Secret header.** Browsers cannot add headers to a WebSocket, so your proxy injects it. Without it: 401.
 3. **User allowlist** (optional). A second check on who your sign-in says you are, so another user of the same identity provider cannot get in.
-4. **Root.** `new_session` and `complete_path` only accept folders inside `root`, after resolving `..` and symlinks, also for `resume`. There is no flag to skip permission prompts.
+4. **Root.** `new_session`, `complete_path` and the issue commands only accept folders inside `root`, after resolving `..` and symlinks, also for `resume`. There is no flag to skip permission prompts.
 
 Only the commands the widget needs are served (`POST /api/<command>`); desktop-only ones (jump, open terminal, sounds, settings, voice) answer 404. Events arrive on the WebSocket `GET /api/events`. Pasted images are capped at 10 MiB; in the web page the paperclip next to Send picks photos or files. An image in another format (HEIC) or over the cap is re-encoded to JPEG first; any other file (`POST /api/save_upload`, up to 100 MiB) is saved under its own name in `~/.cache/agent-huddle/upload/<time>/`, and its path goes into the reply.
 
 In the detail view, tap the model name at the bottom to change the session's **model** or **effort** (`POST /api/set_model`, tmux sessions at their prompt only). The change is for that session: the default for new sessions is put back.
 
 **Changes** in the detail view (`POST /api/changes`) shows a session's diff, only when its repo is under `root`.
+
+**Issues** (#153, #156). The menu's **New issue** creates a GitHub issue (`POST /api/create_issue`, with `issue_projects` for the linked GitHub Projects) and **New session → From an issue** lists a project's open issues (`issue_list`), checks for an existing worktree (`issue_existing`) and starts an agent on one (`start_issue`). All five need a project inside `root`, and `start_issue` and `issue_existing` also need the worktree folder (a sibling of the main checkout, or the existing one) inside it. `recent_dirs` only lists folders inside `root`. They run `gh` and `git` on the PC with its own GitHub sign-in: whoever reaches the page can create issues there.
 
 `GET /api/file?id=<session>&path=<path>` downloads any regular file under `root` (a relative path starts in that session's folder), up to 200 MiB. In the web page, a file path in a message's inline code is underlined: tap it to download. The file is always sent as an attachment with `Content-Security-Policy: sandbox`, never shown inline, so an HTML or SVG file an agent wrote cannot run on this origin.
 

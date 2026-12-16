@@ -9,6 +9,35 @@
   let prompt = $state("");
   let found = $state<string[]>([]);
   let busy = $state(false);
+  // "From an issue": pick a project, then one of its open issues; the agent starts in a worktree made for it.
+  type Issue = { number: number; title: string; author: string };
+  let mode = $state<"dir" | "issue">("dir");
+  let issues = $state<Issue[] | null>(null);
+  let q = $state("");
+  let picked = $state<Issue | null>(null);
+  let existing = $state<string | null>(null);
+  const shown = $derived((issues ?? []).filter((i) => `#${i.number} ${i.title} ${i.author}`.toLowerCase().includes(q.toLowerCase())));
+  async function load(d: string) {
+    dir = d;
+    picked = existing = null;
+    q = "";
+    try {
+      issues = await invoke<Issue[]>("issue_list", { dir: d });
+    } catch (e) {
+      fail(e);
+    }
+  }
+  // Only the number goes in the prompt: the title is text anyone can write, and the agent reads the issue itself.
+  async function pick(i: Issue) {
+    picked = i;
+    existing = null;
+    prompt = `Work on issue #${i.number}. Read it first with: gh issue view ${i.number}`;
+    try {
+      existing = await invoke<string | null>("issue_existing", { dir, number: i.number });
+    } catch (e) {
+      fail(e);
+    }
+  }
   // The one box filters recent projects and, once it looks like a path, completes subdirectories.
   const isPath = $derived(/^[/~]/.test(dir));
   const matches = $derived(isPath ? found : recent.filter((d) => d.toLowerCase().includes(dir.toLowerCase())).slice(0, 8));
@@ -29,7 +58,8 @@
   async function go() {
     busy = true;
     try {
-      await invoke("new_session", { dir, model, prompt });
+      if (mode === "issue") await invoke("start_issue", { dir, number: picked!.number, model, prompt, reuse: existing !== null });
+      else await invoke("new_session", { dir, model, prompt });
       done();
     } catch (e) {
       fail(e);
@@ -39,15 +69,34 @@
 </script>
 
 <div class="new">
+  <div class="tabs">
+    <button class:sel={mode === "dir"} onclick={() => (mode = "dir")}>Folder</button>
+    <button class:sel={mode === "issue"} onclick={() => (mode = "issue")}>From an issue</button>
+  </div>
+  {#if mode === "issue" && issues}
+    <div class="crumb">
+      <button class="ic" title="Change project" onclick={() => ((issues = null), (picked = existing = null))}><Icon name="arrow-left" /></button>
+      <span title={dir}>{short(dir)}</span>
+    </div>
+    <input placeholder="Search issues" bind:value={q} />
+    <div class="opts">
+      {#each shown as i (i.number)}
+        <button class:sel={picked?.number === i.number} onclick={() => pick(i)} title={i.title}>#{i.number} {i.title} <small>by {i.author}</small></button>
+      {:else}
+        <div class="empty">{q ? "No match" : "No open issues"}</div>
+      {/each}
+    </div>
+    {#if existing}<div class="note" title={existing}>Issue #{picked?.number} already has a worktree: {short(existing)}</div>{/if}
+  {:else}
   <div class="row">
-    <input placeholder="Search projects or type a path (/…, ~/…)" bind:value={dir} />
+    <input placeholder="Search projects or type a path (/…, ~/…)" bind:value={dir} onkeydown={(e) => e.key === "Enter" && mode === "issue" && load(dir)} />
     <button class="ic" title="Browse folders" onclick={() => (browsing === null ? browse(isPath && dir ? dir : "~") : (browsing = null))}><Icon name="folder-open" /></button>
   </div>
   {#if browsing !== null}
     <div class="crumb">
       <button class="ic" title="Up" disabled={browsing === "/"} onclick={() => browse(up(browsing!))}><Icon name="arrow-left" /></button>
       <span title={browsing}>{short(browsing)}</span>
-      <button class="use" onclick={() => ((dir = browsing!), (browsing = null))}>Use this folder</button>
+      <button class="use" onclick={() => ((dir = browsing!), (browsing = null), mode === "issue" && load(dir))}>Use this folder</button>
     </div>
   {/if}
   <div class="opts">
@@ -59,15 +108,20 @@
       {/each}
     {:else}
     {#each matches as d (d)}
-      <button class:sel={d === dir} onclick={() => (dir = d)} title={d}>{short(d)}</button>
+      <button class:sel={d === dir} onclick={() => (mode === "issue" ? load(d) : (dir = d))} title={d}>{short(d)}</button>
     {:else}
       <div class="empty">{dir ? "No match" : "No recent projects"}</div>
     {/each}
     {/if}
   </div>
+  {/if}
   <input placeholder="Model (optional, e.g. haiku)" bind:value={model} />
   <textarea rows="2" placeholder="First prompt (optional)" bind:value={prompt}></textarea>
+  {#if mode === "issue"}
+    <button class="go" disabled={busy || !picked} onclick={go}>{existing ? "Open its worktree" : picked ? `Start on #${picked.number}` : "Pick an issue"}</button>
+  {:else}
   <button class="go" disabled={busy || !dir.startsWith("/") && !dir.startsWith("~")} onclick={go}>Start Claude Code</button>
+  {/if}
 </div>
 
 <style>
@@ -87,6 +141,11 @@
   .crumb span { flex: 1; min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
   .use { background: none; border: 1px solid var(--lime); color: var(--lime); border-radius: 6px; padding: 2px 8px; font: inherit; cursor: pointer; }
   .opts button :global(svg) { width: 14px; height: 14px; vertical-align: -2px; }
+  .tabs { display: flex; gap: 6px; }
+  .tabs button { flex: 1; background: none; border: 1px solid #3a3a3a; color: var(--muted); border-radius: 8px; padding: 4px; font: inherit; cursor: pointer; }
+  .tabs button.sel { color: var(--lime); border-color: var(--lime); }
+  .opts small { color: var(--muted); }
+  .note { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   .empty { color: var(--muted); text-align: center; padding: 8px 0; }
   .go { background: var(--lime); color: #111; border: 0; border-radius: 8px; padding: 7px; font: inherit; font-weight: 600; cursor: pointer; }
   .go:disabled { opacity: 0.4; cursor: default; }

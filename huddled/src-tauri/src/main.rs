@@ -1,6 +1,7 @@
 use huddle_core::act::{self, Game, Target};
 use huddle_core::demo;
 use huddle_core::git;
+use huddle_core::issues;
 use huddle_core::keys;
 use huddle_core::config::{self, clamp_size, Config, Size};
 use huddle_core::launch;
@@ -547,8 +548,11 @@ fn get_dictate(app: AppHandle) -> bool {
 #[tauri::command]
 async fn dictate(app: AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let x = find(&app, &id)?;
         let argv = conf(&app).dictate(&env::var("PATH").unwrap_or_default()).ok_or("no dictation tool")?;
+        if id == "here" {
+            return toggle_rec(&app, &id, &argv, || Ok(())); // the widget's own text field: it types at the focused cursor
+        }
+        let x = find(&app, &id)?;
         if x.voice.is_some() || matches!(act::target(&x), Target::Unknown) {
             return Err("can't locate terminal".into());
         }
@@ -939,6 +943,80 @@ fn new_session(app: AppHandle, sh: tauri::State<Shared>, dir: String, model: Str
     Ok(name)
 }
 
+fn gh_path() -> String {
+    format!("{}:{}/.local/bin", env::var("PATH").unwrap_or_default(), env::var("HOME").unwrap_or_default())
+}
+
+fn project_file() -> PathBuf {
+    state_file().with_file_name("issue-project")
+}
+
+/// GitHub work blocks (git fetch, gh over the network): off the event thread, the same functions the web server calls.
+async fn off<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+/// Open issues of the project in `dir`.
+fn gh_issue_list(dir: &str) -> Result<Vec<issues::Issue>, String> {
+    issues::list(&gh_path(), &launch::expand(dir))
+}
+
+/// The folder already holding a branch of issue `number`, if any.
+fn gh_issue_existing(dir: &str, number: u32) -> Result<Option<String>, String> {
+    Ok(issues::locate(&launch::expand(dir), number)?.existing.map(|e| e.0))
+}
+
+/// Branch, worktree and agent for an issue. A later failure removes what this call made.
+fn gh_start_issue(app: &AppHandle, dir: &str, number: u32, model: &str, prompt: &str, reuse: bool) -> Result<String, String> {
+    let s = issues::start(&gh_path(), &launch::expand(dir), number, reuse)?;
+    new_session(app.clone(), app.state(), s.path.to_string_lossy().into_owned(), model.into(), prompt.into(), None).inspect_err(|_| {
+        if s.made {
+            issues::undo(&s);
+        }
+    })
+}
+
+/// GitHub Projects linked to the repo and the one remembered for it.
+fn gh_issue_projects(dir: &str) -> Result<(Vec<issues::Project>, Option<u32>), String> {
+    let (repo, list) = issues::projects(&gh_path(), &launch::expand(dir))?;
+    let chosen = issues::remembered_project(&fs::read_to_string(project_file()).unwrap_or_default(), &repo).filter(|n| list.iter().any(|p| p.number == *n));
+    Ok((list, chosen))
+}
+
+fn gh_create_issue(dir: &str, title: &str, body: &str, project: Option<u32>) -> Result<issues::Created, String> {
+    let c = issues::create(&gh_path(), &launch::expand(dir), title, body, project)?;
+    if let (Some(n), None) = (project, &c.project_error) {
+        let f = project_file();
+        write_atomic(&f, issues::remember_project(&fs::read_to_string(&f).unwrap_or_default(), &c.repo, n).as_bytes());
+    }
+    Ok(c)
+}
+
+#[tauri::command]
+async fn issue_list(dir: String) -> Result<Vec<issues::Issue>, String> {
+    off(move || gh_issue_list(&dir)).await
+}
+
+#[tauri::command]
+async fn issue_existing(dir: String, number: u32) -> Result<Option<String>, String> {
+    off(move || gh_issue_existing(&dir, number)).await
+}
+
+#[tauri::command]
+async fn start_issue(app: AppHandle, dir: String, number: u32, model: String, prompt: String, reuse: bool) -> Result<String, String> {
+    off(move || gh_start_issue(&app, &dir, number, model.trim(), prompt.trim(), reuse)).await
+}
+
+#[tauri::command]
+async fn issue_projects(dir: String) -> Result<(Vec<issues::Project>, Option<u32>), String> {
+    off(move || gh_issue_projects(&dir)).await
+}
+
+#[tauri::command]
+async fn create_issue(dir: String, title: String, body: String, project: Option<u32>) -> Result<issues::Created, String> {
+    off(move || gh_create_issue(&dir, &title, &body, project)).await
+}
+
 #[tauri::command]
 fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waiting>, id: String) -> Result<(), String> {
     let x = s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?;
@@ -1242,7 +1320,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, issue_list, issue_existing, start_issue, issue_projects, create_issue, get_recent, summarize, digest, demo_mode, home_dir])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

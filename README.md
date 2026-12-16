@@ -16,6 +16,7 @@ Linux (Wayland or X11). Best on KDE Plasma.
 | **Answer from the widget** | Allow, Deny or *Allow always* on permission prompts; a risky command needs a second click. Approve plans, pick answers to questions, or reply in free text. When Claude lists things you must check or do (a `<huddle-todo>` block), the card says *For you* and the detail shows a checklist with a **Verified** button. [Permission](docs/screenshots/permission.png) · [Question](docs/screenshots/question.png) |
 | **Open any agent** | Its last reply in a speech bubble, its progress ring, and its subagents; click one to read its full report. [Detail](docs/screenshots/detail.png) · [Subagent](docs/screenshots/subagent.png) |
 | **From request to merge** | Reply to a busy agent and the message is sent when its turn ends. *Changes* in the detail shows its diff. *Loose ends* on a project lists work left uncommitted, not pushed or without a PR. |
+| **Issues in and out** | *New session → From an issue* makes the branch and its own worktree and starts an agent on it. *New issue* (⋯ menu) saves an idea, typed or dictated, as a GitHub issue and adds it to the repo's Project. Needs `gh`. |
 | **Catch up fast** | One-click summary per agent, *Summarize all*, and Recent sessions you can resume. [Digest](docs/screenshots/digest.png) |
 | **Make it yours** | Sizes Compact / Wide / Big / Huge, scale, sounds, wait times, accent color, all from ⋯ → Settings. [Settings](docs/screenshots/settings.png) |
 | **Stays out of the way** | Hides and keeps quiet while a fullscreen game runs (KDE), global shortcuts to answer the oldest request. |
@@ -46,7 +47,7 @@ New Claude Code sessions show up in the widget on their own. To remove everythin
 - **Lime means it needs you.** Answer on the card, or press **Meta+Alt+A** / **Meta+Alt+D** (KDE) to allow or deny the oldest request from anywhere.
 - **Several need you at once?** Click the lime **N need you** pill, press **f**, or press **Meta+Alt+T** (KDE): triage shows one request at a time, oldest first, and the next arrives after each answer (**a** / **d**, **1-9** then **Enter**, **s** to skip, **Esc** to leave).
 - **Pet a mascot** by clicking it.
-- **⋯ menu**: New session, Recent, Summarize all, Tell all agents (one message to every agent, or a standing instruction added to every prompt), Settings, size.
+- **⋯ menu**: New session, New issue, Recent, Summarize all, Tell all agents (one message to every agent, or a standing instruction added to every prompt), Settings, size.
 
 ### Keyboard
 

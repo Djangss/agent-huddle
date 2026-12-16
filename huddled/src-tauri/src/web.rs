@@ -217,12 +217,28 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
             Ok(Value::Null)
         },
         "hide_loose" => ok(hide_loose(arg(a, "repo")?, arg(a, "item")?)),
-        "recent_dirs" => ok(recent_dirs(app.state())),
+        "recent_dirs" => ok(recent_dirs(app.state()).into_iter().filter(|p| remote::in_root(root.as_deref(), p).is_ok()).collect::<Vec<_>>()),
         "complete_path" => ok(complete_path(arg(a, "typed")?).into_iter().filter(|p| remote::in_root(root.as_deref(), p).is_ok()).collect::<Vec<_>>()),
         "new_session" => {
             let (dir, resume): (String, Option<String>) = (arg(a, "dir")?, arg(a, "resume")?);
             remote::in_root(root.as_deref(), &start_dir(&dir, resume.as_deref()))?; // after resume swaps the dir
             ok(new_session(app.clone(), app.state(), dir, arg(a, "model")?, arg(a, "prompt")?, resume)?)
+        }
+        "issue_list" | "issue_projects" | "create_issue" | "issue_existing" | "start_issue" => {
+            let dir: String = arg(a, "dir")?;
+            remote::in_root(root.as_deref(), &dir)?;
+            match cmd {
+                "issue_list" => ok(gh_issue_list(&dir)?),
+                "issue_projects" => ok(gh_issue_projects(&dir)?),
+                "create_issue" => ok(gh_create_issue(&dir, &arg::<String>(a, "title")?, &arg::<String>(a, "body")?, arg(a, "project")?)?),
+                _ => {
+                    // The worktree it would open or make sits next to the main checkout: that folder too must be under root.
+                    let n: u32 = arg(a, "number")?;
+                    let loc = huddle_core::issues::locate(&launch::expand(&dir), n)?;
+                    remote::in_root(root.as_deref(), &loc.existing.map_or_else(|| loc.new_path.to_string_lossy().into_owned(), |e| e.0))?;
+                    if cmd == "issue_existing" { ok(gh_issue_existing(&dir, n)?) } else { ok(gh_start_issue(app, &dir, n, arg::<String>(a, "model")?.trim(), arg::<String>(a, "prompt")?.trim(), arg(a, "reuse")?)?) }
+                }
+            }
         }
         "set_model" => ok(set_model(app, &arg::<String>(a, "id")?, arg::<Option<String>>(a, "model")?.as_deref(), arg::<Option<String>>(a, "effort")?.as_deref())?),
         "close_session" => ok(close_session(app.clone(), app.state(), app.state(), arg(a, "id")?)?),

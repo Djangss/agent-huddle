@@ -81,7 +81,7 @@ fn out(cmd: &mut Command, secs: u64, codes: &[i32]) -> Result<String, String> {
 }
 
 /// No optional locks: an agent may run git in the same folder right now.
-fn command(dir: &str, args: &[&str]) -> Command {
+pub(crate) fn command(dir: &str, args: &[&str]) -> Command {
     let mut c = Command::new("git");
     c.env("GIT_OPTIONAL_LOCKS", "0").args(["-C", dir, "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"]).args(args);
     c
@@ -97,7 +97,7 @@ pub fn top(cwd: &str) -> Result<String, String> {
 }
 
 /// The remote's default branch ("origin/main"), else a local main or master.
-fn default_branch(dir: &str) -> Option<String> {
+pub(crate) fn default_branch(dir: &str) -> Option<String> {
     if let Ok(b) = git(dir, &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]) {
         return Some(b.trim().to_string());
     }
