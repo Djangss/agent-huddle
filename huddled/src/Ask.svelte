@@ -2,7 +2,7 @@
   import type { Question, Session } from "./types";
   import { ui } from "./ui.svelte";
   import { web } from "./transport";
-  let { s, answer }: { s: Session; answer: (id: string, choice: string) => void } = $props();
+  let { s, answer, full = false }: { s: Session; answer: (id: string, choice: string) => void; full?: boolean } = $props(); // full: descriptions as text, not on hover
   const qs = $derived<Question[]>(s.pending?.questions ?? []);
   let picked = $state<Record<string, string[]>>({}); // question text -> chosen labels
   let other = $state<Record<string, string>>({}); // question text -> free-text "Other" answer
@@ -41,9 +41,9 @@
       <div class="tag">{q.header}</div>
       <div class="q">{q.question}</div>
       {#each q.options as o}
-        <label title={o.description}>
+        <label class:full title={full ? undefined : o.description}>
           <input type={q.multiSelect ? "checkbox" : "radio"} name={q.question} checked={picked[q.question]?.includes(o.label)} onchange={() => pick(q, o.label)} />
-          {o.label}
+          {#if full && o.description}<span><b>{o.label}</b><small>{o.description}</small></span>{:else}{o.label}{/if}
         </label>
       {/each}
       <input class="other" placeholder="Other…" bind:value={other[q.question]} />
@@ -60,6 +60,9 @@
   .tag { align-self: flex-start; margin-top: 4px; padding: 1px 7px; border-radius: 4px; background: var(--lime); color: #111; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
   .q { font-weight: 600; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid #3a3a3a; } /* separates the question from its choices */
   label { display: flex; gap: 6px; align-items: center; font-size: 12.5px; cursor: pointer; }
+  label.full { align-items: flex-start; padding: 3px 0; }
+  label.full span { min-width: 0; overflow-wrap: anywhere; }
+  label small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
   input { accent-color: var(--lime); margin: 0; }
   input.other { background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
   .pills { display: flex; gap: 6px; margin-top: 6px; }
