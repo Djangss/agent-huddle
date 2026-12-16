@@ -929,3 +929,15 @@ fn queue_survives_a_restart_and_is_capped() {
     let back: Vec<Session> = serde_json::from_str(&serde_json::to_string(&v).unwrap()).unwrap();
     assert_eq!(back[0].queued.len(), QUEUE_MAX);
 }
+
+#[test]
+fn a_new_session_greets_until_its_first_message() {
+    let mut v = vec![];
+    apply(&mut v, &ev_s("n", "SessionStart", serde_json::json!({})), 1);
+    let hello = v[0].subtitle.clone();
+    assert!(!hello.is_empty() && hello != "Idle");
+    apply(&mut v, &ev_s("n", "SessionStart", serde_json::json!({})), 2);
+    assert_eq!(v[0].subtitle, hello, "the same line for the same session");
+    apply(&mut v, &ev_s("n", "UserPromptSubmit", serde_json::json!({"prompt": "go"})), 3);
+    assert_ne!(v[0].subtitle, hello);
+}

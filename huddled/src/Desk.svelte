@@ -125,7 +125,7 @@
       {#each turns as t, i (keys[i])}
         {@const last = i === turns.length - 1}
         <Chapter {t} {file} live={live && last} pending={last ? s.pending : null} open={!!opened[keys[i]]} toggle={() => (opened[keys[i]] = !opened[keys[i]])} reply={last && t.reply ? said : undefined} />
-      {:else}<p class="note">{s.subtitle || "Nothing asked yet."}</p>{/each}
+      {:else}<p class="note hello">{s.subtitle}</p>{/each}
       {#if note}<p class="note" class:bad={s.state === "error"}>{note}</p>{/if}
       {#if s.pending}<div class="request"><Perm {s} {answer} part="what" /><Ask {s} {answer} full cards /></div>{/if}
       {#if s.todo.length && !parts}{@render todo()}{/if}
@@ -203,6 +203,7 @@
   .tag { margin-bottom: 4px; color: var(--lime); font-size: 12px; font-weight: 600; }
   .request { scroll-margin-top: 60px; }
   .note { margin: 0; color: #a0a0a0; overflow-wrap: anywhere; user-select: text; }
+  .hello { padding: 12vh 0 4vh; color: var(--text); font-size: 22px; font-weight: 600; line-height: 1.35; text-align: center; text-wrap: balance; }
   .note.bad { color: #ff8a80; }
   .box { border: 1px solid #2e2e2e; border-radius: 10px; padding: 8px 14px; }
   .box summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
