@@ -414,7 +414,10 @@ pub fn clean(root: &str, path: &str, item: &Merged, live: &dyn Fn() -> Vec<Strin
         return Err("branch kept, it is checked out".into());
     }
     // Deletes only while the branch is still at the checked commit.
-    git(root, &["update-ref", "--no-deref", "-d", &format!("refs/heads/{}", now.name), &now.sha]).map(drop).map_err(|e| format!("branch kept: {e}"))
+    git(root, &["update-ref", "--no-deref", "-d", &format!("refs/heads/{}", now.name), &now.sha]).map_err(|e| format!("branch kept: {e}"))?;
+    // As `git branch -d` does: an old upstream would make new work under this name look merged. Fails when there is none.
+    let _ = git(root, &["config", "--local", "--remove-section", &format!("branch.{}", now.name)]);
+    Ok(())
 }
 
 /// Every loose end of the repo at `root`, and its merged branches (those are not in the first list).
@@ -594,12 +597,14 @@ mod tests {
         l.g("repo", &["merge", "-q", "--squash", "feat"]);
         l.g("repo", &["commit", "-q", "-m", "squashed"]);
         assert!(l.try_g("repo", &["merge-base", "--is-ancestor", "feat", "main"]).is_err());
+        l.g("repo", &["config", "branch.feat.remote", "origin"]);
         l.write("wt/target/out", "");
         l.write("wt/.env", "");
         let m = l.list(&[]).pop().unwrap();
         assert_eq!((m.files.clone(), m.kept.clone()), (vec![".env".to_string()], None)); // build output is not named
         l.clean(&m, &[]).unwrap();
         assert_eq!((l.there(), l.0.join("wt").exists(), l.0.join("repo/a").exists()), ((false, false), false, true));
+        assert!(l.try_g("repo", &["config", "branch.feat.remote"]).is_err());
         assert!(l.list(&[]).is_empty() && l.clean(&m, &[]).is_err());
     }
 
