@@ -5,7 +5,7 @@
   import { web } from "./transport";
   import { ui } from "./ui.svelte";
   import { pushable, pushOn, setPush } from "./push";
-  let { fail, muted, needsOnly, onNew, onRecent, onTell, onSettings, onDigest, onNeeds, onMute, onSize, onTerm }: { fail: (e: unknown) => void; muted: boolean; needsOnly: boolean; onNew: () => void; onRecent: () => void; onTell: () => void; onSettings: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void; onTerm?: () => void } = $props();
+  let { fail, muted, needsOnly, onNew, onIssue, onRecent, onTell, onSettings, onDigest, onNeeds, onMute, onSize, onTerm }: { fail: (e: unknown) => void; muted: boolean; needsOnly: boolean; onNew: () => void; onIssue: () => void; onRecent: () => void; onTell: () => void; onSettings: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void; onTerm?: () => void } = $props();
   let open = $state(false);
   let notif = $state(false);
   $effect(() => void (open && pushable && pushOn().then((v) => (notif = v))));
@@ -29,6 +29,7 @@
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="pop" class:up {@attach fit} onclick={(e) => e.stopPropagation()}>
       <button title="New session" onclick={run(onNew)}><Icon name="plus" size={14} /> New session</button>
+      <button title="Save an idea as a GitHub issue" onclick={run(onIssue)}><Icon name="pencil-square" size={14} /> New issue</button>
       <button title="Recent sessions" onclick={run(onRecent)}><Icon name="clock" size={14} /> Recent</button>
       <button title="Summarize all" onclick={run(onDigest)}><Icon name="queue-list" size={14} /> Summarize all</button>
       <button title="Send a message or a standing instruction to every agent" onclick={run(onTell)}><Icon name="user-group" size={14} /> Tell all agents</button>

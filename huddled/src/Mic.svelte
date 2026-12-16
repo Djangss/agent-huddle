@@ -4,13 +4,15 @@
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
   import { canMic } from "./voice";
-  let { s, fail, size = 16 }: { s: Session; fail: (e: unknown) => void; size?: number } = $props();
-  const rec = $derived(ui.rec === s.id);
-  const label = $derived(rec ? "Stop and send" : s.voice ? "Talk to agent" : "Dictate into this session");
+  // here: the widget's own focused text field (no session): the dictation tool types at the cursor.
+  let { s, fail, size = 16, here = false }: { s?: Session; fail: (e: unknown) => void; size?: number; here?: boolean } = $props();
+  const id = $derived(here ? "here" : s!.id);
+  const rec = $derived(ui.rec === id);
+  const label = $derived(here ? (rec ? "Stop dictating" : "Dictate here") : rec ? "Stop and send" : s!.voice ? "Talk to agent" : "Dictate into this session");
 </script>
 
-{#if !web && canMic(ui.dictate, s)}
-  <button type="button" class="mic" class:rec title={label} aria-label={label} onclick={(e) => (e.stopPropagation(), invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail))}><Icon name="microphone" {size} /></button>
+{#if !web && (here ? ui.dictate : canMic(ui.dictate, s!))}
+  <button type="button" class="mic" class:rec title={label} aria-label={label} onmousedown={(e) => here && e.preventDefault()} onclick={(e) => (e.stopPropagation(), invoke(s?.voice ? "talk" : "dictate", { id, fresh: false }).catch(fail))}><Icon name="microphone" {size} /></button>
 {/if}
 
 <style>

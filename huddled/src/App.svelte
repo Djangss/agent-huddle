@@ -17,6 +17,7 @@
   import Digest from "./Digest.svelte";
   import Detail from "./Detail.svelte";
   import NewSession from "./NewSession.svelte";
+  import NewIssue from "./NewIssue.svelte";
   import { hitArea } from "./hit";
   import Recent from "./Recent.svelte";
   import Settings from "./Settings.svelte";
@@ -131,6 +132,10 @@
   const shownVoices = $derived(shownSessions.filter((x) => x.voice));
   let voiceOff = $state(false);
   let picking = $state(false);
+  // The new-session panel shows the new-issue form instead; `issueDir` preselects the project of the open agent.
+  let issuing = $state(false);
+  let issueDir = $state("");
+  const newIssue = () => ((issueDir = cur?.cwd ?? ""), home(), (issuing = true), (picking = true));
   let recent = $state(false);
   let settings = $state(false);
   let telling = $state(false); // the "Tell all agents" panel
@@ -303,7 +308,8 @@
       <div class="brand"><span class="dot"></span> <span class="lbl">Agent Huddle</span></div>
       <button title="Agents" class:on={agents} onclick={home}><Icon name="rectangle-stack" size={16} /> <span class="lbl">Agents</span> <span class="count">{sessions.length}</span></button>
       <button title="Needs you" class:on={!!triage} class:need={needN > 0} disabled={!needN} onclick={openTriage}><Icon name="bell" size={16} /> <span class="lbl">Needs you</span> <span class="count">{needN}</span></button>
-      <button title="New session" class:on={picking} onclick={() => (home(), (picking = true))}><Icon name="plus" size={16} /> <span class="lbl">New session</span></button>
+      <button title="New session" class:on={picking && !issuing} onclick={() => (home(), (issuing = false), (picking = true))}><Icon name="plus" size={16} /> <span class="lbl">New session</span></button>
+      <button title="New issue" class:on={picking && issuing} onclick={newIssue}><Icon name="pencil-square" size={16} /> <span class="lbl">New issue</span></button>
       <button title="Recent" class:on={recent} onclick={() => (home(), (recent = true))}><Icon name="clock" size={16} /> <span class="lbl">Recent</span></button>
       <button title="Summarize all" class:on={!!digestIds} onclick={() => (home(), openDigest())}><Icon name="queue-list" size={16} /> <span class="lbl">Summarize all</span></button>
       <button title="Tell all agents" class:on={telling} onclick={() => (home(), (telling = true))}><Icon name="user-group" size={16} /> <span class="lbl">Tell all agents</span></button>
@@ -322,7 +328,7 @@
     {/if}
     {#if desk && split && !focus}<button class="slim-list" class:rail={slimList} title="{slimList ? "Expand" : "Compact"} the agents list (l)" aria-label="{slimList ? "Expand" : "Compact"} the agents list" aria-expanded={!slimList} onclick={() => (slimList = keep("slimList", !slimList))}><Icon name={slimList ? "chevron-double-right" : "chevron-double-left"} size={14} /></button>{/if}
     <!-- beside the sidebar, which shows the name, the header names the view -->
-    <span class="title" data-tauri-drag-region>{focus && cur ? `${nick(cur.id)} · ${cur.dir}` : desk ? (picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : telling ? "Tell all agents" : triage ? "Needs you" : "Agents") : "Agent Huddle"}</span>
+    <span class="title" data-tauri-drag-region>{focus && cur ? `${nick(cur.id)} · ${cur.dir}` : desk ? (picking ? (issuing ? "New issue" : "New session") : recent ? "Recent" : digestIds ? "Summarize all" : telling ? "Tell all agents" : triage ? "Needs you" : "Agents") : "Agent Huddle"}</span>
     {#if needN}<button class="need-count" class:pill={needN > 1} title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}>{needN} need{needN === 1 ? "s" : ""} you</button>{/if}
     <span class="spacer" data-tauri-drag-region></span>
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
@@ -334,7 +340,8 @@
       {fail}
       {muted}
       {needsOnly}
-      onNew={() => ((sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false), (picking = !picking))}
+      onNew={() => ((sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false), (picking = issuing || !picking), (issuing = false))}
+      onIssue={newIssue}
       onRecent={() => ((sel = null), (digestIds = null), (picking = false), (settings = false), (telling = false), (recent = !recent))}
       onTell={() => ((sel = null), (digestIds = null), (picking = false), (recent = false), (settings = false), (telling = !telling))}
       onTerm={ui.term.on ? () => (ui.term.open = true) : undefined}
@@ -360,7 +367,7 @@
   {:else if !collapsed && digestIds}
     <Digest ids={digestIds} {fail} />
   {:else if !collapsed && picking}
-    <NewSession {fail} done={() => (picking = false)} />
+    {#if issuing}<NewIssue {fail} dir={issueDir} done={() => (picking = false)} />{:else}<NewSession {fail} done={() => (picking = false)} />{/if}
   {:else if !collapsed && triage && !cur}
     <div class="clear"><Icon name="check-circle" size={40} />All clear</div>
   {:else if !collapsed && cur && !split}
