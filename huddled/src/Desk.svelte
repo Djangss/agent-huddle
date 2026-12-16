@@ -84,7 +84,12 @@
     else if (k === "merge") hit(mid.querySelector(".pr-box"));
   }
   /** Opens a file of the Changes box (the story knows only its name). */
-  function file(name: string) {
+  async function file(name: string) {
+    const box = mid.querySelector<HTMLDetailsElement>(".changes");
+    if (box && !box.open) {
+      box.open = true; // it reads the diff only now
+      for (let i = 0; i < 50 && !box.querySelector(".file, .note:not(.reading)"); i++) await new Promise((ok) => setTimeout(ok, 100));
+    }
     const sum = [...mid.querySelectorAll<HTMLElement>(".changes .file summary")].find((x) => x.title === name || x.title.endsWith(`/${name}`));
     if (!sum) return fail(`${name} has no change left against the default branch`);
     (sum.parentElement as HTMLDetailsElement).open = true;
@@ -137,7 +142,7 @@
           <div class="md">{#if g.result}{@html md(g.result)}{:else}{g.ended_at ? "Done, no result." : "Still running."}{/if}</div>
         </details>
       {/each}
-      {#if s.repo}<Changes {s} start />{/if}
+      {#if s.repo}<Changes {s} />{/if}
       <Summary id={s.id} {fail} />
     </div>
   </div>

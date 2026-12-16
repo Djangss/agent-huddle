@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { untrack } from "svelte";
   import { invoke } from "./transport";
   import type { Changes, Session } from "./types";
   // The folder's diff against the default branch, read when the fold opens and again after each turn while it is open.
   // Lines are plain text, never HTML: an agent wrote these files.
-  let { s, start = false }: { s: Session; start?: boolean } = $props(); // start: open from the beginning
-  let open = $state(untrack(() => start));
+  let { s }: { s: Session } = $props();
+  let open = $state(false);
   let got = $state<Changes | null>(null);
   let err = $state("");
   const busy = $derived(s.state === "working");
@@ -23,7 +22,7 @@
 <details class="changes" bind:open>
   <summary>Changes{#if got}{" "}({got.files.length}{got.cut ? "+" : ""}) <span class="add">+{sum("add")}</span> <span class="del">−{sum("del")}</span>{/if}</summary>
   {#if err}<div class="note">{err}</div>
-  {:else if !got}<div class="note">Reading…</div>
+  {:else if !got}<div class="note reading">Reading…</div>
   {:else}
     <div class="note">{got.files.length ? `Compared with ${got.base}, uncommitted work included` : `No changes compared with ${got.base}`}</div>
     {#each got.files as f (f.path)}
