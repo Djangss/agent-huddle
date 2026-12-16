@@ -62,6 +62,14 @@ fn statusline(k: usize, model: &str, ctx: u32) {
     }
 }
 
+/// GitHub's answer for a PR, in the shape `pr::query` gets it: the daemon has no real PR to ask about here.
+fn pr_status(url: &str, pr: Value) {
+    let m = json!({"event": "PrStatus", "url": url, "answer": {"data": {"p0": {"pullRequest": pr}}}});
+    if let Err(e) = UnixStream::connect(sock()).and_then(|mut s| writeln!(s, "{m}")) {
+        eprintln!("{}: {e} (is huddled running?)", sock());
+    }
+}
+
 /// Behaves like a blocking `huddle-hook`: sends the event, then blocks for the widget's reply line.
 fn ask(k: usize, ev: Value) {
     ASKING[k].store(true, Relaxed);
@@ -274,7 +282,7 @@ fn play_demo() {
 fn main() {
     let a: Vec<String> = env::args().skip(1).collect();
     if a.iter().any(|x| x == "--help" || x == "-h") {
-        println!("usage: HUDDLE_SIM_SOCKET=/tmp/x/huddle.sock huddle-sim [--demo]   (or --real for the live daemon's socket)\n--demo plays a fixed ~51 s storyboard with anonymised sessions (for scripts/record-demo), then exits.\nFakes 4 sessions with supervision chips, a permission request (plain, risky, plan in turn) every 10 s and a question every 13 s.");
+        println!("usage: HUDDLE_SIM_SOCKET=/tmp/x/huddle.sock huddle-sim [--demo]   (or --real for the live daemon's socket)\n--demo plays a fixed ~51 s storyboard with anonymised sessions (for scripts/record-demo), then exits.\nFakes 4 sessions with supervision chips, a PR whose CI failed, a permission request (plain, risky, plan in turn) every 10 s and a question every 13 s.");
         return;
     }
     if env::var_os("HUDDLE_SIM_SOCKET").is_none() && !a.iter().any(|x| x == "--real") {
@@ -316,6 +324,11 @@ fn main() {
     send("PostToolUse", 3, json!({"tool_name": "Bash", "tool_input": {"command": "cargo test"}, "tool_response": {"stdout": "ok"}}));
     send("PostToolUse", 3, json!({"tool_name": "Bash", "tool_input": {"command": "git push origin feat"}, "tool_response": {"stdout": ""}}));
     send("PostToolUse", 3, json!({"tool_name": "Bash", "tool_input": {"command": "gh pr create"}, "tool_response": {"stdout": "https://github.com/sim/repo/pull/42\n"}}));
+    sleep(Duration::from_millis(300)); // the daemon reads each connection on its own thread: the PR must be known first
+    pr_status("https://github.com/sim/repo/pull/42", json!({
+        "state": "OPEN", "title": "Add the price table", "headRefOid": "abc1234def5678900000000000000000000000ff",
+        "statusCheckRollup": {"state": "FAILURE", "contexts": {"nodes": [{"name": "test", "conclusion": "FAILURE"}, {"name": "lint", "conclusion": "FAILURE"}, {"name": "build", "conclusion": "SUCCESS"}]}},
+    }));
     eprintln!("huddle-sim running, ctrl-c to stop");
     thread::spawn(|| {
         // plain permission, then a risky command, then a plan to approve

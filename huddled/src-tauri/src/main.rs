@@ -4,6 +4,7 @@ use huddle_core::git;
 use huddle_core::keys;
 use huddle_core::config::{self, clamp_size, Config, Size};
 use huddle_core::launch;
+use huddle_core::pr;
 use huddle_core::summarize::{self, Cache};
 use huddle_core::voice::{self, agents_path, Voices};
 use huddle_core::{push_recent, write_atomic, add_placeholder, apply, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_effort, tail_usage, tail_version, newer_than_checked, tick, Session, State};
@@ -400,7 +401,7 @@ fn set_shown(app: &AppHandle, on: bool) {
 
 /// (identity of the top needs-you tag, just finished): a change of the first is a new request.
 fn mark(s: &Session) -> (Option<String>, bool) {
-    (s.need_key(), s.state == State::Done)
+    (s.hook_need(), s.state == State::Done)
 }
 
 fn persist_and_emit(app: &AppHandle, sessions: &[Session]) {
@@ -672,6 +673,69 @@ fn flush_queues(app: &AppHandle) {
             }
         }
     });
+}
+
+/// Ask GitHub about the PRs that are due and tell what is new. Off the event thread: gh may take seconds.
+fn check_prs(app: &AppHandle) {
+    static ONE: Mutex<()> = Mutex::new(()); // one at a time, so an older answer never replaces a newer one
+    let app = app.clone();
+    thread::spawn(move || {
+        let _g = ONE.lock().unwrap();
+        let urls = pr::due(&mut app.state::<Shared>().lock().unwrap(), now());
+        if urls.is_empty() || demo::on() {
+            return;
+        }
+        if let Some(views) = act::gh_prs(&env::var("PATH").unwrap_or_default(), &urls) {
+            fold_prs(&app, &views);
+        }
+    });
+}
+
+fn fold_prs(app: &AppHandle, views: &[pr::View]) {
+    let recent = app.state::<Recents>().0.lock().unwrap().clone();
+    let shared = app.state::<Shared>();
+    let notes = {
+        let mut s = shared.lock().unwrap();
+        let notes = pr::update(&mut s, &recent, views, now());
+        persist_and_emit(app, &s);
+        notes
+    };
+    flush_queues(app);
+    if notes.is_empty() {
+        return;
+    }
+    if conf(app).remote.enabled {
+        notes.iter().for_each(|n| push::send(&n.title, &n.body, &n.id));
+    }
+    if !silenced(app, &shared, true) {
+        notes.iter().for_each(|n| notify(&n.title, &n.body));
+        play(app, true);
+    }
+}
+
+/// Hand the PR's CI failure to its agent, through the queue: typed now at a plain prompt, else when the turn ends.
+/// True when it has to wait.
+#[tauri::command]
+fn send_ci(app: AppHandle, id: String) -> Result<bool, String> {
+    let shared = app.state::<Shared>();
+    let mut s = shared.lock().unwrap();
+    let x = s.iter_mut().find(|x| x.id == id).ok_or("unknown session")?;
+    pr::send_ci(x, now())?;
+    let wait = !x.at_plain_prompt();
+    persist_and_emit(&app, &s);
+    drop(s);
+    flush_queues(&app);
+    Ok(wait)
+}
+
+/// The "Send CI failures automatically" switch of one session.
+#[tauri::command]
+fn set_ci_auto(app: AppHandle, id: String, on: bool) -> Result<(), String> {
+    let shared = app.state::<Shared>();
+    let mut s = shared.lock().unwrap();
+    s.iter_mut().find(|x| x.id == id).ok_or("unknown session")?.pr_watch.auto = on;
+    persist_and_emit(&app, &s);
+    Ok(())
 }
 
 /// What the session's folder holds that the default branch does not.
@@ -975,6 +1039,13 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
             let clone = conn.try_clone();
             for line in BufReader::new(conn).lines().map_while(Result::ok) {
                 let Ok(mut ev) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+                if ev["event"] == "PrStatus" {
+                    // Not a hook event: huddle-sim's stand-in for GitHub's answer.
+                    if let Some(v) = ev["url"].as_str().and_then(|u| pr::parse(&[u.to_string()], &ev["answer"].to_string())) {
+                        fold_prs(&app, &v);
+                    }
+                    continue;
+                }
                 if ev["event"] == "StatusLine" {
                     // Not a hook event: it must never reach `apply` (it would clear a pending dialog).
                     if let Some(v) = ev["version"].as_str() {
@@ -1044,6 +1115,8 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                                     let mut s = shared.lock().unwrap();
                                     set_refs(&mut s, &sid, &b, issue, pr);
                                     persist_and_emit(&app, &s);
+                                    drop(s);
+                                    check_prs(&app);
                                 }
                             });
                         }
@@ -1055,9 +1128,13 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 persist_and_emit(&app, &s);
                 let auto = (name == "Stop" && main_turn && conf(&app).auto_summary && !demo::on()).then(|| s.iter().find(|x| x.id == sid).cloned()).flatten();
                 let flush = s.iter().any(|x| !x.queued.is_empty());
+                let ask = pr::is_due(&s, now());
                 drop(s);
                 if flush {
                     flush_queues(&app);
+                }
+                if ask {
+                    check_prs(&app);
                 }
                 if let Some(x) = ended {
                     record_ended(&app, x);
@@ -1202,6 +1279,7 @@ fn main() {
 
     let mut loaded: Vec<Session> = fs::read(state_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     prune(&mut loaded, now());
+    pr::start(&mut loaded);
     let shared: Shared = Arc::new(Mutex::new(loaded));
     let recents = Recents(Mutex::new(fs::read(recent_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()));
     let waiting: Waiting = Arc::default();
@@ -1242,7 +1320,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
+        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
@@ -1297,6 +1375,7 @@ fn main() {
             let voices = Arc::new(Mutex::new(Voices::new(agents_path())));
             thread::spawn(move || serve(h2, s2, waiting, voices, listener));
             web::start(h.clone());
+            check_prs(&h);
             thread::spawn(move || loop {
                 thread::sleep(Duration::from_secs(30));
                 silenced(&h, &shared, false); // catch-up notice after a game, if something was silenced
@@ -1310,9 +1389,13 @@ fn main() {
                     persist_and_emit(&h, &s);
                 }
                 let flush = s.iter().any(|x| !x.queued.is_empty());
+                let ask = pr::is_due(&s, now());
                 drop(s);
                 if flush {
                     flush_queues(&h);
+                }
+                if ask {
+                    check_prs(&h);
                 }
             });
             Ok(())

@@ -55,6 +55,16 @@ export interface Ref {
   title: string | null;
   state: "open" | "merged" | "closed" | null;
 }
+/** The agent's PR as GitHub last described it. */
+export interface PrView {
+  state: "open" | "merged" | "closed";
+  /** head commit */
+  sha: string;
+  /** "" without checks */
+  ci: "" | "running" | "passed" | "failed";
+  /** names of the failed checks, at most 5 */
+  failed: string[];
+}
 export interface Limit {
   pct: number;
   /** unix seconds */
@@ -142,6 +152,11 @@ export interface Session {
   exchanges: Exchange[];
   issue: Ref | null;
   pr: Ref | null;
+  pr_watch: {
+    view: PrView | null;
+    /** send CI failures automatically */
+    auto: boolean;
+  };
   /** context window fill, percent; "~" in the UI when it is a transcript estimate (ctx_exact_at null) */
   ctx_pct: number | null;
   ctx_exact_at: number | null;

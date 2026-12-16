@@ -43,6 +43,8 @@ Only the commands the widget needs are served (`POST /api/<command>`); desktop-o
 
 In the detail view, tap the model name at the bottom to change the session's **model** or **effort** (`POST /api/set_model`, tmux sessions at their prompt only). The change is for that session: the default for new sessions is put back.
 
+When the CI of an agent's PR fails, **Send to agent** (`POST /api/send_ci`) types a fixed message into its session, queued while it is busy. `POST /api/set_ci_auto` is the switch that sends failures automatically.
+
 **Changes** in the detail view (`POST /api/changes`) shows a session's diff, only when its repo is under `root`.
 
 `GET /api/file?id=<session>&path=<path>` downloads any regular file under `root` (a relative path starts in that session's folder), up to 200 MiB. In the web page, a file path in a message's inline code is underlined: tap it to download. The file is always sent as an attachment with `Content-Security-Policy: sandbox`, never shown inline, so an HTML or SVG file an agent wrote cannot run on this origin.

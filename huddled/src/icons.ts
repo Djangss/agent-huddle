@@ -60,6 +60,7 @@ import UserGroupS from "heroicons/24/solid/user-group.svg?raw";
 import KeyS from "heroicons/24/solid/key.svg?raw";
 import CreditCardS from "heroicons/24/solid/credit-card.svg?raw";
 import ExclamationTriangleS from "heroicons/24/solid/exclamation-triangle.svg?raw";
+import XCircleS from "heroicons/24/solid/x-circle.svg?raw";
 import HeartS from "heroicons/24/solid/heart.svg?raw";
 import MoonS from "heroicons/24/solid/moon.svg?raw";
 
@@ -140,5 +141,6 @@ export const solid: Record<string, string> = {
   "credit-card": CreditCardS,
   "exclamation-triangle": ExclamationTriangleS,
   "moon": MoonS,
+  "x-circle": XCircleS,
   "heart": HeartS,
 };

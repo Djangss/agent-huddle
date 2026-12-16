@@ -81,6 +81,20 @@ Wayland clients cannot force their own stacking. Add a window rule: System Setti
 
 **Loose ends** (project header) lists worktrees with uncommitted files, branches with commits on no remote, and pushed branches with no PR (asks `gh`; without it that last check is skipped). Not listed: the default branch, branches with a PR in any state and nothing unpushed, branches whose upstream is gone, and local `test-*` and `worktree-agent-*` branches. Read when an agent of the project starts or ends a turn (cached 30 s) and when you open the list. Only projects with a listed session are read. × hides a line (`loose_hidden.json` in the state dir, shared by the widget and the phone) until its file count or last commit changes; it never touches git.
 
+## PR follow-through
+
+`huddle-core/src/pr.rs` holds the rules, `act::gh_prs` asks GitHub. One `gh api graphql` call covers every PR that is due, github.com only. Without `gh`, offline or on an error, the last status stays and nothing alerts.
+
+- **When it asks:** after `git push` or `gh pr create`, at an agent's turn end, and when `huddled` starts. Then every 60 s while CI runs, for 2 h at most. After a push it also looks up to three more times, because GitHub takes a moment to register the checks.
+- **Label:** a clock (running), a check (passed) or a cross (failed) next to the PR, with the failed checks named in the detail view. The PR's title and state (open, merged, closed) are refreshed by the same answer.
+- **Alert:** a failure adds a lime **CI failed** tag, with one sound and one notification per commit (the commits already told are saved with the session). When several agents share a PR, only the last active one is told. It clears on **Send to agent**, on your next prompt to that agent, on a new commit, or when CI passes or the PR closes.
+- **Send to agent** goes through the message queue, so it never answers a permission, a plan or a question. It is dropped from the queue if CI passes or the commit changes first.
+- **Send CI failures automatically** (detail view, per agent, off by default): at most twice per PR, then it alerts. The count starts again when CI passes or the PR changes.
+- Check names are written by the repository: control and invisible characters are removed, each is cut to 60 characters, at most 5 are listed, and an `@path` is broken up so it cannot attach a file to the prompt.
+- Known limit: a run restarted by hand on GitHub shows up at the agent's next turn end.
+
+`huddle-sim` fakes GitHub's answer with a `PrStatus` line on the socket, next to the hook events.
+
 ## Mascot movements
 
 `huddled/src/mood.ts` holds the rules and `Mascot.svelte` plays them. Everything comes from fields the session already carries; nothing here needs a hook of its own.

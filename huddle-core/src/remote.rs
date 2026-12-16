@@ -52,6 +52,8 @@ pub const COMMANDS: &[&str] = &[
     "set_model",
     // Message queue, diff (under `root` only) and loose ends (#146).
     "unqueue", "changes", "loose_ends", "hide_loose",
+    // CI of the agent's PR (#151): a fixed message typed like `say`, and its switch.
+    "send_ci", "set_ci_auto",
 ];
 
 /// tmux sessions behind the web terminal's tabs are named with this prefix.

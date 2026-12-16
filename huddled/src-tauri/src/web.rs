@@ -225,6 +225,8 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
             ok(new_session(app.clone(), app.state(), dir, arg(a, "model")?, arg(a, "prompt")?, resume)?)
         }
         "set_model" => ok(set_model(app, &arg::<String>(a, "id")?, arg::<Option<String>>(a, "model")?.as_deref(), arg::<Option<String>>(a, "effort")?.as_deref())?),
+        "send_ci" => ok(send_ci(app.clone(), arg(a, "id")?)?),
+        "set_ci_auto" => ok(set_ci_auto(app.clone(), arg(a, "id")?, arg(a, "on")?)?),
         "close_session" => ok(close_session(app.clone(), app.state(), app.state(), arg(a, "id")?)?),
         "home_dir" => ok(home_dir()),
         "broadcast_targets" => ok(broadcast_targets(app.state())),

@@ -1,12 +1,17 @@
 <script lang="ts">
   import { invoke } from "./transport";
-  import type { Ref } from "./types";
+  import Icon from "./Icon.svelte";
+  import { ciWord } from "./detail";
+  import type { PrView, Ref } from "./types";
   // Issue (circle) and PR (square) labels. full: with the title (detail view); else number and, for a PR, a non-open state.
-  let { issue, pr, full = false, fail }: { issue: Ref | null; pr: Ref | null; full?: boolean; fail?: (e: unknown) => void } = $props();
+  let { issue, pr, view = null, full = false, fail }: { issue: Ref | null; pr: Ref | null; view?: PrView | null; full?: boolean; fail?: (e: unknown) => void } = $props();
   const text = (kind: string, r: Ref, isPr: boolean) => {
     const tail = full ? (r.title ?? (r.state ?? "")) + (full && r.title && isPr && r.state ? ` · ${r.state}` : "") : isPr && r.state && r.state !== "open" ? r.state : "";
     return `${kind} #${r.number}${tail ? ` · ${tail}` : ""}`;
   };
+  // CI of the open PR: mark and word in the detail view, the mark alone on a card.
+  const ci = $derived(view?.state === "open" ? ciWord(view) : "");
+  const marks: Record<string, string> = { running: "clock", passed: "check-circle", failed: "x-circle" };
   const go = (r: Ref) => (e: Event) => (e.stopPropagation(), r.url && invoke("open_url", { url: r.url }).catch((x) => fail?.(x)));
 </script>
 
@@ -21,6 +26,7 @@
   <span class="refs">
     {#if issue}{@render label(issue, "Issue", false)}{/if}
     {#if pr}{@render label(pr, "PR", true)}{/if}
+    {#if ci && view}<span class="ci {view.ci}" title={ci}><Icon name={marks[view.ci]} size={12} />{#if full}<span>{ci}</span>{:else}<span class="sr">{ci}</span>{/if}</span>{/if}
   </span>
 {/if}
 
@@ -33,6 +39,11 @@
   i { width: 8px; height: 8px; flex: none; border: 1.5px solid currentColor; box-sizing: border-box; }
   .issue i { border-radius: 50%; }
   .pr i { border-radius: 2px; }
+  .ci { position: relative; display: inline-flex; align-items: center; gap: 3px; min-width: 0; max-width: 100%; font-size: 11px; color: #f5a623; }
+  .ci.passed { color: #6fdc8c; }
+  .ci.failed { color: #ef5350; }
+  .ci span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ci .sr { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .ref.merged { color: #a97cf5; }
   .ref.closed { color: var(--muted); }
 </style>

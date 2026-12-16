@@ -1,0 +1,271 @@
+//! PR follow-through (#151): what GitHub says about the agents' PRs, when to ask again, and what a CI failure does. No I/O: `act::gh_prs` asks.
+use crate::{Ref, Session, State};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// One PR as GitHub last described it. Check names are already cleaned (`clean`).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+pub struct View {
+    pub url: String,
+    /// "open", "merged" or "closed".
+    pub state: String,
+    pub title: String,
+    /// Head commit.
+    pub sha: String,
+    /// "running", "passed", "failed", or "" without checks.
+    pub ci: String,
+    pub failed: Vec<String>,
+}
+
+/// A session's PR: the last view, and what was already said about it. Saved with the session, so a restart repeats nothing.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[serde(default)]
+pub struct Watch {
+    pub url: Option<String>,
+    pub view: Option<View>,
+    /// "Send CI failures automatically".
+    pub auto: bool,
+    /// Failures sent by the switch for this PR since CI last passed.
+    pub autos: u32,
+    /// The "CI failed" tag is up.
+    pub alert: bool,
+    /// Commits whose failure was already told, newest last. Kept when the PR changes: the agent may come back to its branch.
+    pub alerted: Vec<String>,
+    /// The CI message put in the queue, to take it out again when it is out of date.
+    pub queued: Option<String>,
+    /// When to ask GitHub again, how long a push keeps us asking, and since when CI runs (unix secs).
+    pub next: Option<u64>,
+    pub fresh_until: u64,
+    pub since: u64,
+}
+
+/// Chip icon of a CI failure; the failed-tools status chip has the same one, but is no need.
+pub const CI_ICON: &str = "x-circle";
+pub const AUTO_MAX: u32 = 2;
+const POLL_SECS: u64 = 60;
+const RUN_MAX_SECS: u64 = 2 * 3600;
+/// After a push GitHub takes a while to register the checks: up to three more looks, whatever the first one says.
+const FRESH_SECS: u64 = 180;
+const ALERTED_KEEP: usize = 20;
+const NAME_MAX: usize = 60;
+const NAMES_MAX: usize = 5;
+
+/// Something to notify: one sound, one notification.
+#[derive(Debug, PartialEq)]
+pub struct Note {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+}
+
+/// `https://github.com/o/r/pull/12` -> (o, r, 12). Nothing else: the URL comes from command output.
+pub fn parse_url(url: &str) -> Option<(&str, &str, u32)> {
+    let mut p = url.strip_prefix("https://github.com/")?.split('/');
+    let (o, r, k, n) = (p.next()?, p.next()?, p.next()?, p.next()?.parse().ok()?);
+    let ok = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+    (p.next().is_none() && k == "pull" && ok(o) && ok(r)).then_some((o, r, n))
+}
+
+/// `gh api graphql` arguments asking for every PR of `urls` in one call, aliased p0, p1... (each must pass `parse_url`).
+pub fn query(urls: &[String]) -> Vec<String> {
+    let (mut vars, mut body, mut args) = (vec![], String::new(), vec![]);
+    for (i, (o, r, n)) in urls.iter().filter_map(|u| parse_url(u)).enumerate() {
+        vars.push(format!("$o{i}:String!,$r{i}:String!,$n{i}:Int!"));
+        body += &format!(" p{i}:repository(owner:$o{i},name:$r{i}){{pullRequest(number:$n{i}){{...P}}}}");
+        // -f is always text; -F would read a file for a value starting with "@".
+        args.extend(["-f".into(), format!("o{i}={o}"), "-f".into(), format!("r{i}={r}"), "-F".into(), format!("n{i}={n}")]);
+    }
+    let q = format!(
+        "query({}){{{body}}} fragment P on PullRequest{{state title headRefOid \
+         statusCheckRollup{{state contexts(first:100){{nodes{{__typename ... on CheckRun{{name conclusion}} ... on StatusContext{{context state}}}}}}}}}}",
+        vars.join(",")
+    );
+    let mut all: Vec<String> = ["api", "graphql", "--hostname", "github.com", "-f"].map(String::from).into();
+    all.push(format!("query={q}"));
+    all.extend(args);
+    all
+}
+
+/// The answer to `query(urls)`. A PR GitHub does not know (deleted, no access) is left out; None when there is no answer at all.
+pub fn parse(urls: &[String], json: &str) -> Option<Vec<View>> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let data = v.get("data")?.as_object()?;
+    Some(urls.iter().filter(|u| parse_url(u).is_some()).enumerate().filter_map(|(i, u)| view(u, data.get(&format!("p{i}"))?)).collect())
+}
+
+fn view(url: &str, repo: &Value) -> Option<View> {
+    let p = repo.get("pullRequest").filter(|p| p.is_object())?;
+    let t = |k: &str| p[k].as_str().unwrap_or("");
+    let sha = t("headRefOid");
+    if sha.len() < 7 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let roll = &p["statusCheckRollup"];
+    let ci = match roll["state"].as_str() {
+        None => "",
+        Some("SUCCESS") => "passed",
+        Some("FAILURE" | "ERROR") => "failed",
+        Some(_) => "running",
+    };
+    let mut failed: Vec<String> = vec![];
+    for n in roll["contexts"]["nodes"].as_array().into_iter().flatten().filter(|_| ci == "failed") {
+        let bad = matches!(n["conclusion"].as_str().or(n["state"].as_str()), Some("FAILURE" | "ERROR" | "TIMED_OUT" | "CANCELLED" | "ACTION_REQUIRED" | "STARTUP_FAILURE"));
+        let name = clean(n["name"].as_str().or(n["context"].as_str()).unwrap_or(""), NAME_MAX);
+        if bad && !name.is_empty() && !failed.contains(&name) && failed.len() < NAMES_MAX {
+            failed.push(name);
+        }
+    }
+    Some(View { url: url.into(), state: t("state").to_lowercase(), title: clean(t("title"), 200), sha: sha.into(), ci: ci.into(), failed })
+}
+
+/// Text from GitHub on one line: no control characters, none that are invisible or reorder the line (what you read is what is sent), `max` characters.
+pub fn clean(t: &str, max: usize) -> String {
+    let hidden = |c: char| matches!(c, '\u{ad}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{e0000}'..='\u{e0fff}');
+    let t: String = t.chars().filter(|c| !hidden(*c)).map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() <= max { t } else { format!("{}…", t.chars().take(max - 1).collect::<String>().trim_end()) }
+}
+
+/// Claude Code attaches the file of an `@path` in a prompt: text written by others must not pick files.
+fn no_mentions(t: &str) -> String {
+    let mut out = String::new();
+    for c in t.chars() {
+        let word = out.chars().last().is_some_and(char::is_alphanumeric);
+        out.push(c);
+        if c == '@' && !word {
+            out.push(' ');
+        }
+    }
+    out
+}
+
+fn names(v: &View) -> String {
+    if v.failed.is_empty() { String::new() } else { format!(": {}", v.failed.join(", ")) }
+}
+
+/// What the agent is told about a failed run.
+pub fn ci_message(v: &View) -> String {
+    let n = parse_url(&v.url).map_or(0, |p| p.2);
+    no_mentions(&format!("CI failed on PR #{n} (commit {}){}. Read the failed logs with gh run view --log-failed, fix the cause, then push.", &v.sha[..7], names(v)))
+}
+
+fn drop_queued(x: &mut Session) {
+    if let Some(t) = x.pr_watch.queued.take() {
+        x.queued.retain(|q| *q != t);
+    }
+}
+
+/// `x.pr` may have changed: start over for another PR, keeping the switch and the commits already told.
+pub(crate) fn sync(x: &mut Session) {
+    let url = x.pr.as_ref().and_then(|p| p.url.clone());
+    if x.pr_watch.url != url {
+        drop_queued(x);
+        let old = std::mem::take(&mut x.pr_watch);
+        x.pr_watch = Watch { url, auto: old.auto, alerted: old.alerted, next: Some(0), ..Default::default() };
+    }
+}
+
+/// Ask now, and for a while: the agent just pushed or opened the PR.
+pub(crate) fn pushed(x: &mut Session, now: u64) {
+    sync(x);
+    (x.pr_watch.next, x.pr_watch.fresh_until) = (Some(0), now + FRESH_SECS);
+}
+
+/// Daemon start: every PR may have moved meanwhile.
+pub fn start(sessions: &mut [Session]) {
+    for x in sessions {
+        sync(x);
+        x.pr_watch.next = Some(0);
+    }
+}
+
+fn plan(w: &Watch, now: u64) -> Option<u64> {
+    let running = w.view.as_ref().is_some_and(|v| v.state == "open" && v.ci == "running") && now < w.since + RUN_MAX_SECS;
+    (running || now < w.fresh_until).then_some(now + POLL_SECS)
+}
+
+pub fn is_due(sessions: &[Session], now: u64) -> bool {
+    sessions.iter().any(|x| x.pr_watch.next.is_some_and(|t| t <= now))
+}
+
+/// PRs to ask about now. Their next time is set here already, so an answer that never comes does not stop the checking.
+pub fn due(sessions: &mut [Session], now: u64) -> Vec<String> {
+    let mut urls: Vec<String> = vec![];
+    for x in sessions.iter_mut().filter(|x| x.pr_watch.next.is_some_and(|t| t <= now)) {
+        let url = x.pr_watch.url.clone().filter(|u| parse_url(u).is_some());
+        x.pr_watch.next = if url.is_some() { plan(&x.pr_watch, now) } else { None };
+        urls.extend(url.filter(|u| !urls.contains(u)));
+    }
+    urls
+}
+
+/// Can a message for this session go through the queue: in tmux, not a voice agent, and a turn end or a prompt will come.
+fn takes_queue(x: &Session) -> bool {
+    x.tmux_pane.is_some() && x.voice.is_none() && !matches!(x.state, State::Error | State::Ended)
+}
+
+/// Queue the failure message; the queue never answers a permission, a plan or a question.
+fn queue_ci(x: &mut Session) -> Result<(), String> {
+    let text = x.pr_watch.view.as_ref().filter(|v| v.state == "open" && v.ci == "failed").map(ci_message).ok_or("CI is not failed any more")?;
+    if !takes_queue(x) {
+        return Err("this session can't take a message now".into());
+    }
+    if !x.queued.contains(&text) {
+        x.enqueue(text.clone())?;
+    }
+    x.pr_watch.queued = Some(text);
+    Ok(())
+}
+
+/// The **Send to agent** button. The caller then flushes the queue: typed at once when the agent is at its prompt.
+pub fn send_ci(x: &mut Session, now: u64) -> Result<(), String> {
+    queue_ci(x)?;
+    x.pr_watch.alert = false;
+    x.derive(now);
+    Ok(())
+}
+
+/// Fold fresh views in. `recent`: ended sessions, which may already have told a commit (a cleared or resumed agent).
+pub fn update(sessions: &mut [Session], recent: &[Session], views: &[View], now: u64) -> Vec<Note> {
+    let mut notes = vec![];
+    for v in views {
+        let on = |x: &Session| x.pr_watch.url.as_ref() == Some(&v.url);
+        let told = sessions.iter().filter(|x| on(x)).chain(recent).any(|x| x.pr_watch.alerted.contains(&v.sha));
+        let passed = v.ci == "passed";
+        let autos = if passed { 0 } else { sessions.iter().filter(|x| on(x)).map(|x| x.pr_watch.autos).max().unwrap_or(0) };
+        let news = v.state == "open" && v.ci == "failed" && !told;
+        for x in sessions.iter_mut().filter(|x| on(x)) {
+            let old = x.pr_watch.view.replace(v.clone());
+            let moved = old.as_ref().is_some_and(|o| o.sha != v.sha);
+            if passed || moved || v.state != "open" {
+                drop_queued(x);
+                x.pr_watch.alert = false;
+            }
+            if moved || old.is_none_or(|o| o.ci != "running") {
+                x.pr_watch.since = now;
+            }
+            x.pr_watch.autos = autos;
+            if news {
+                x.pr_watch.alerted.push(v.sha.clone());
+                let n = x.pr_watch.alerted.len().saturating_sub(ALERTED_KEEP);
+                x.pr_watch.alerted.drain(..n);
+            }
+            x.pr = Some(Ref { number: parse_url(&v.url).map_or(0, |p| p.2), url: Some(v.url.clone()), title: Some(v.title.clone()), state: Some(v.state.clone()) });
+        }
+        // Several agents on one PR: only the last active one is told.
+        if let Some(i) = (0..sessions.len()).filter(|&i| news && on(&sessions[i])).max_by_key(|&i| sessions[i].updated_at) {
+            let x = &mut sessions[i];
+            if x.pr_watch.auto && autos < AUTO_MAX && queue_ci(x).is_ok() {
+                sessions.iter_mut().filter(|x| on(x)).for_each(|x| x.pr_watch.autos = autos + 1);
+            } else {
+                x.pr_watch.alert = true;
+                notes.push(Note { id: x.id.clone(), title: x.title(), body: format!("CI failed on PR #{}{}", x.pr.as_ref().map_or(0, |p| p.number), names(v)) });
+            }
+        }
+        for x in sessions.iter_mut().filter(|x| on(x)) {
+            x.pr_watch.next = plan(&x.pr_watch, now);
+            x.derive(now);
+        }
+    }
+    notes
+}

@@ -12,7 +12,7 @@
 </script>
 
 <div class="footer">
-  {#if refs}<Refs issue={s.issue} pr={s.pr} {fail} />{/if}
+  {#if refs}<Refs issue={s.issue} pr={s.pr} view={s.pr_watch.view} {fail} />{/if}
   <span class="spacer"></span>
   <span class="meta">
     {#if s.ctx_pct != null}
