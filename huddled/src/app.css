@@ -146,6 +146,23 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 .desk .main > .list { flex: none; width: var(--list); } /* no room: it sat on top of the title */
 .desk .main > .list.split { width: 84px; }
 .desk .list.split .section > .icon:first-child { display: inline-flex; } /* the folder marks where a project starts */
+.inbox { gap: 0; padding-block: 8px; }
+.inbox :is(.section, .sec-act) { padding-top: 14px; padding-bottom: 5px; }
+.inbox .section { padding-left: 8px; cursor: pointer; }
+.inbox div.section { cursor: default; }
+.inbox > :first-child, .inbox > :first-child > * { padding-top: 6px; }
+.inbox.split .irow { display: flex; justify-content: center; padding: 6px 0; }
+.inbox.split .irow > :not(.m) { display: none; }
+/* A mouse needs no 44 px, and a computer does not zoom into small fields: those two are for touch. */
+.web .panel.desk { font-size: 14px; }
+@media (pointer: fine) {
+  .web .panel.desk button:not(.copy, .run, .chip) { min-height: 0; }
+  .web .panel.desk :is(header button, .btns button, .go, .mic) { min-width: 0; }
+  .web .panel.desk :is(input, textarea) { font-size: 14px !important; }
+  .web .panel.desk input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; }
+}
+.desk .col > :is(.broadcast, .new, .recent, .digest) { width: 100%; box-sizing: border-box; max-width: 640px; margin-inline: auto; }
+.desk .col > :is(.recent, .digest) { max-width: 820px; }
 .main.focus > .list { display: none; } /* hidden, not removed: it keeps its scroll */
 .main.focus > .detail { border-left: 0; padding-inline: max(12px, calc(50% - 450px)); } /* a readable column */
 @media (hover: none) { .md .code :is(.copy, .run) { opacity: 1; } } /* nothing to hover on a touch screen */

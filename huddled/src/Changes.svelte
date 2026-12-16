@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { invoke } from "./transport";
   import type { Changes, Session } from "./types";
   // The folder's diff against the default branch, read when the fold opens and again after each turn while it is open.
   // Lines are plain text, never HTML: an agent wrote these files.
-  let { s }: { s: Session } = $props();
-  let open = $state(false);
+  let { s, start = false }: { s: Session; start?: boolean } = $props(); // start: open from the beginning
+  let open = $state(untrack(() => start));
   let got = $state<Changes | null>(null);
   let err = $state("");
   const busy = $derived(s.state === "working");

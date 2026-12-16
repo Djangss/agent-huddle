@@ -8,11 +8,15 @@
   import Card from "./Card.svelte";
   import CardMenu from "./CardMenu.svelte";
   import { copyCode, openPath } from "./md";
-  import { byProject } from "./groups";
+  import { byProject, type Group } from "./groups";
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
   import Menu from "./Menu.svelte";
   import Row from "./Row.svelte";
+  import InboxRow from "./InboxRow.svelte";
+  import Desk from "./Desk.svelte";
+  import Keys from "./Keys.svelte";
+  import { first, look, nextNeed, unread, waiting, type Seen } from "./inbox";
   import UsageBar from "./UsageBar.svelte";
   import Digest from "./Digest.svelte";
   import Detail from "./Detail.svelte";
@@ -71,6 +75,12 @@
       held = id;
       setTimeout(() => (held = null), 700);
     }
+    // The inbox: once the answered agent said thanks, the next request opens. Never while something is typed, nor after you moved.
+    if (desk && id === sel && choice !== "terminal")
+      setTimeout(() => {
+        const next = nextNeed(sessions, id);
+        if (next && sel === id && !ui.draft && !panel) sel = hi = next;
+      }, 700);
     if (choice !== "terminal") {
       flash[id] = choice === "allow" ? "Allowed" : choice === "always" ? "Always allowed" : choice === "deny" ? "Denied" : choice === "keep" ? "Still planning" : "Answered";
       setTimeout(() => delete flash[id], 2000);
@@ -108,6 +118,7 @@
   // Home-screen icon badge (installed PWA only; iOS shows it once notifications are allowed).
   $effect(() => void (web && "setAppBadge" in navigator && (needN ? navigator.setAppBadge(needN) : navigator.clearAppBadge()).catch(() => {})));
   function openTriage() {
+    if (desk) return void openAgent(waiting(sessions)[0]?.id ?? null);
     const q = syncQueue([], sessions);
     if (!q.length) return;
     (sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (handled = 0), (triage = q);
@@ -142,7 +153,29 @@
   // The web page on a computer (>= 900 px): a sidebar instead of the menu, the full list beside the detail.
   const wideWeb = new MediaQuery("min-width: 900px");
   const desk = $derived(web && wideWeb.current);
+  const snug = new MediaQuery("max-width: 1150px"); // no room for the full sidebar
   $effect(() => void document.documentElement.classList.toggle("term", ui.term.on));
+  // The inbox of the desktop page. `seen`: the replies already opened, kept in this browser.
+  const panel = $derived(picking || recent || settings || telling || !!digestIds);
+  const openAgent = (id: string | null) => { if (id) home(), (sel = hi = id); };
+  let keysOn = $state(false);
+  let seen = $state.raw<Seen | null>((() => { try { return JSON.parse(localStorage.getItem("seen") ?? "null"); } catch { return null; } })());
+  $effect(() => {
+    if (!desk || !sessions.length) return;
+    const next = look(untrack(() => seen), sessions, docVisible && !panel ? sel : null);
+    if (JSON.stringify(next) === untrack(() => JSON.stringify(seen))) return;
+    seen = next;
+    try { localStorage.setItem("seen", JSON.stringify(next)); } catch {}
+  });
+  let now = $state(Math.floor(Date.now() / 1000));
+  $effect(() => {
+    if (!desk || !docVisible) return;
+    now = Math.floor(Date.now() / 1000);
+    void sessions; // an agent that just moved is "now", not a minute late
+    const t = setInterval(() => (now = Math.floor(Date.now() / 1000)), 30_000);
+    return () => clearInterval(t);
+  });
+  $effect(() => { if (desk && triage) { const id = triage[0] ?? sel; (triage = null), (sel = id); } }); // the window got wider in the middle of the queue
   const home = () => ((sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (triage = null));
   const split = $derived((desk || ui.size === "wide" || ui.size === "big" || ui.size === "huge") && !!cur); // wide, big, huge: detail beside the list
   // On a computer: the sidebar shrinks to icons and the list to the mascot rail (remembered), or one agent takes the page.
@@ -155,7 +188,9 @@
   $effect(() => { if (!cur) zoom = false; }); // the next agent opens beside the list again
   // Keyboard: `hi` is the card the arrows move over (shown as selected); the open detail, when any, is the target.
   let hi = $state<string | null>(null);
-  const order = $derived([...groups.flatMap((g) => [...g.need, ...(shut(g.key) ? [] : g.rest)]), ...(voiceOff ? [] : shownVoices)]);
+  const needs = $derived(waiting(shownSessions));
+  const projects = $derived(needsOnly ? [] : byProject(terminals, () => false).map((g) => ({ ...g, n: g.rest.length, rest: g.rest.filter((x) => !isNeed(x)) }))); // in a steady order
+  const order = $derived(desk ? [...needs, ...projects.flatMap((g) => (shut(g.key) ? [] : g.rest)), ...(voiceOff ? [] : shownVoices.filter((x) => !isNeed(x)))] : [...groups.flatMap((g) => [...g.need, ...(shut(g.key) ? [] : g.rest)]), ...(voiceOff ? [] : shownVoices)]);
   // Risky allow and close need the key twice within 3 s, like the buttons.
   let armed = "";
   let armTimer: ReturnType<typeof setTimeout>;
@@ -175,15 +210,31 @@
   function key(e: KeyboardEvent) {
     if ((e.target as HTMLElement).closest?.(".xterm")) return; // every key belongs to the shell, Esc included
     if (ui.read) return void (e.key === "Escape" && (ui.read = null)); // no shortcut answers a card hidden behind the reader
+    if (keysOn) return void (e.key === "Escape" && (keysOn = false));
+    const typing = (e.target as HTMLElement).closest?.<HTMLElement>("input:not([type=radio], [type=checkbox]), textarea, select");
+    if (desk && e.key === "Escape" && typing) return void typing.blur(); // the draft stays
     if (e.key === "Escape" && focus) return void ((ui.reply = null), (zoom = false)); // the next Esc closes the agent
     if (e.key === "Escape") return void ((ui.reply = null), (triage = null), (sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false), (telling = false));
     if (!web && e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
     const el = e.target as HTMLElement;
-    if (e.ctrlKey || e.altKey || e.metaKey || el.closest("input, textarea, select, [contenteditable]") || picking || digestIds || recent || settings || telling) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || (desk ? typing : el.closest("input, textarea, select, [contenteditable]")) || picking || digestIds || recent || settings || telling) return;
     if (desk && (e.key === "b" || ((e.key === "l" || e.key === "z") && cur))) {
       if (e.key === "b") slimSide = keep("slimSide", !slimSide);
       else if (e.key === "l") slimList = keep("slimList", !slimList);
       else zoom = !zoom;
+      return void e.preventDefault();
+    }
+    if (desk) {
+      const q = !!cur?.pending?.questions;
+      const k = e.key;
+      if (k === "?") keysOn = true;
+      else if (k === "s") openAgent(nextNeed(sessions, sel));
+      else if (q && /^[1-9]$/.test(k)) ui.ask = { seq: ui.ask.seq + 1, n: +k };
+      else if (q && k === "Enter" && (!el.closest("button, summary, a") || el.closest(".irow"))) ui.ask = { seq: ui.ask.seq + 1, n: 0 };
+      else if (k === "A" && cur?.pending?.rule) answer(cur.id, "always");
+      else if (k === "r" && cur?.tmux_pane && !cur.voice) ui.reply = cur.id; // the daemon queues it behind a request
+      else if (k === "Enter" && el.closest("button, summary, a")) return;
+      else return void agentKey(e);
       return void e.preventDefault();
     }
     if (triage) {
@@ -201,6 +252,9 @@
       else return;
       return void e.preventDefault();
     }
+    agentKey(e);
+  }
+  function agentKey(e: KeyboardEvent) {
     const ids = order.map((x) => x.id);
     const at = ids.indexOf(sel ?? hi ?? "");
     const move = (d: number) => {
@@ -258,7 +312,10 @@
   }
 
   onMount(() => {
-    invoke<Session[]>("get_sessions").then(setSessions);
+    invoke<Session[]>("get_sessions").then((l) => {
+      setSessions(l);
+      if (desk && !l.some((x) => x.id === sel)) sel = hi = first(l); // a notification's agent is already open
+    });
     const theme = (t: Record<string, string>) => {
       const st = document.documentElement.style;
       st.setProperty("--bg", t.bg);
@@ -297,13 +354,14 @@
   onresize={hitArea}
 />
 
+{#if keysOn}<Keys done={() => (keysOn = false)} />{/if}
 {#if ui.read}<Reader r={ui.read} done={() => (ui.read = null)} {fail} />{/if}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="panel" class:desk oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
   {#if desk && !focus}
     {@const agents = !picking && !recent && !digestIds && !telling && !settings && !triage}
-    <nav class="side" class:slim={slimSide}>
+    <nav class="side" class:slim={slimSide || snug.current}>
       <div class="brand"><span class="dot"></span> <span class="lbl">Agent Huddle</span></div>
       <button title="Agents" class:on={agents} onclick={home}><Icon name="rectangle-stack" size={16} /> <span class="lbl">Agents</span> <span class="count">{sessions.length}</span></button>
       <button title="Needs you" class:on={!!triage} class:need={needN > 0} disabled={!needN} onclick={openTriage}><Icon name="bell" size={16} /> <span class="lbl">Needs you</span> <span class="count">{needN}</span></button>
@@ -313,27 +371,25 @@
       <button title="Tell all agents" class:on={telling} onclick={() => (home(), (telling = true))}><Icon name="user-group" size={16} /> <span class="lbl">Tell all agents</span></button>
       {#if ui.term.on}<button title="Terminal" class:on={ui.term.open} onclick={() => (ui.term.open = !ui.term.open)}><Icon name="command-line" size={16} /> <span class="lbl">Terminal</span></button>{/if}
       <span class="spacer"></span>
+      <button title="Keys (?)" onclick={() => (keysOn = true)}><Icon name="question-mark-circle" size={16} /> <span class="lbl">Keys</span></button>
       <button title="Needs me only" class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" size={16} /> <span class="lbl">Needs me only</span></button>
-      <button title="{slimSide ? "Expand" : "Compact"} the sidebar (b)" aria-expanded={!slimSide} onclick={() => (slimSide = keep("slimSide", !slimSide))}><Icon name={slimSide ? "chevron-double-right" : "chevron-double-left"} size={16} /> <span class="lbl">Compact</span></button>
+      {#if !snug.current}<button title="{slimSide ? "Expand" : "Compact"} the sidebar (b)" aria-expanded={!slimSide} onclick={() => (slimSide = keep("slimSide", !slimSide))}><Icon name={slimSide ? "chevron-double-right" : "chevron-double-left"} size={16} /> <span class="lbl">Compact</span></button>{/if}
+      {#if !slimSide && !snug.current}<UsageBar {usage} active={shown && docVisible} tight />{/if}
     </nav>
   {/if}
   <div class="col">
-  <header data-tauri-drag-region>
+  {#if !desk || panel}<header data-tauri-drag-region>
     {#if cur || triage || picking || digestIds || recent || settings || telling || (ui.term.open && !desk)}
       <button title="Back" onclick={() => (ui.term.open && !desk ? (ui.term.open = false) : 0, (picking = false), (triage = null), (sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false))}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
-    {#if desk && split && !focus}<button class="slim-list" class:rail={slimList} title="{slimList ? "Expand" : "Compact"} the agents list (l)" aria-label="{slimList ? "Expand" : "Compact"} the agents list" aria-expanded={!slimList} onclick={() => (slimList = keep("slimList", !slimList))}><Icon name={slimList ? "chevron-double-right" : "chevron-double-left"} size={14} /></button>{/if}
     <!-- beside the sidebar, which shows the name, the header names the view -->
-    <span class="title" data-tauri-drag-region>{focus && cur ? `${nick(cur.id)} · ${cur.dir}` : desk ? (picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : telling ? "Tell all agents" : triage ? "Needs you" : "Agents") : "Agent Huddle"}</span>
-    {#if needN}<button class="need-count" class:pill={needN > 1} title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}>{needN} need{needN === 1 ? "s" : ""} you</button>{/if}
+    <span class="title" data-tauri-drag-region>{desk ? (picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : "Tell all agents") : "Agent Huddle"}</span>
+    {#if needN && !desk}<button class="need-count" class:pill={needN > 1} title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}>{needN} need{needN === 1 ? "s" : ""} you</button>{/if}
     <span class="spacer" data-tauri-drag-region></span>
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
     {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x.id)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
-    {#if desk && split}
-      <button title={focus ? "Leave focus (z or Esc)" : "Focus on this agent (z)"} aria-pressed={focus} class:on={focus} onclick={() => (zoom = !zoom)}><Icon name={focus ? "arrows-pointing-in" : "arrows-pointing-out"} /></button>
-    {/if}
     {#if !desk}<Menu
       {fail}
       {muted}
@@ -350,7 +406,7 @@
     />
     <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>{/if}
     {#if !web}<button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>{/if}
-  </header>
+  </header>{/if}
   <!-- An expired proxy sign-in looks the same as a PC that is off; only a reload reaches the sign-in page. -->
   {#if down}<button class="down" onclick={() => location.reload()}>PC unreachable · tap to reload</button>{/if}
   {#if !collapsed && ui.term.open && !desk}
@@ -367,6 +423,27 @@
     <NewSession {fail} done={() => (picking = false)} />
   {:else if !collapsed && triage && !cur}
     <div class="clear"><Icon name="check-circle" size={40} />All clear</div>
+  {:else if !collapsed && desk}
+    <div class="main" class:focus>
+      <div class="list inbox" class:split={split && slimList}>
+        {#if needs.length}
+          <div class="section need" title="Needs you"><Icon name="bell" size={14} /> Needs you <span class="count">{needs.length}</span></div>
+          {#each needs as s (s.id)}{@render irow(s, true)}{/each}
+        {/if}
+        {#each projects as g (g.key)}
+          {@render projectHead(g, g.n, false)}
+          {#if !shut(g.key)}{#each g.rest as s (s.id)}{@render irow(s, false)}{/each}{/if}
+        {/each}
+        {#if !needs.length && !projects.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
+        {#if shownVoices.some((x) => !isNeed(x))}
+          {@render voiceHead()}
+          {#if !voiceOff}{#each shownVoices.filter((x) => !isNeed(x)) as s (s.id)}{@render irow(s, false)}{/each}{/if}
+        {/if}
+      </div>
+      {#if cur?.voice}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />
+      {:else if cur}{#key cur.id}<Desk s={cur} {answer} {fail} flash={flash[cur.id]} {tools} />{/key}
+      {:else}<div class="pick">Pick an agent on the left, or use ↑ ↓ and Enter</div>{/if}
+    </div>
   {:else if !collapsed && cur && !split}
     {#if triage}{@render strip(triage)}{/if}
     {#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}
@@ -375,18 +452,7 @@
     <div class="main" class:focus>
     <div class="list" class:split={split && (!desk || slimList)}>
       {#each groups as g (g.key)}
-        {@const left = loose[g.key]}
-        {@const ends = left?.list ?? []}
-          <div class="section-row">
-            <button class="section" class:need={g.need.length > 0} title={g.key} onclick={() => fold(g.key)}>
-              <Icon name="folder-open" size={14} /> {g.name} <span class="count">{g.need.length + g.rest.length}</span>
-              <span class="spacer"></span><Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />
-            </button>
-            {#if ends.length || left?.hidden || left?.merged.length}<button class="sec-act ends" aria-label="Loose ends" title="Work left behind: uncommitted, not pushed, without a PR, or merged and not cleaned up" aria-expanded={looseOpen === g.key} onclick={() => ((looseOpen = looseOpen === g.key ? null : g.key), looseOpen && readLoose(g.key, true).catch(fail))}><Icon name="link-slash" size={14} /> {[ends.length && `${ends.length} loose end${ends.length === 1 ? "" : "s"}`, left?.merged.length && `${left.merged.length} merged`].filter(Boolean).join(" · ")}</button>{/if}
-            <button class="sec-act" title="New session in {g.name}" aria-label="New session in {g.name}" onclick={() => invoke("new_session", { dir: g.key, model: "", prompt: "" }).catch(fail)}><Icon name="plus" size={14} /></button>
-            {#if !web || ui.term.on}<button class="sec-act" title="Terminal here" aria-label="Terminal here" onclick={() => termHere((g.need[0] ?? g.rest[0]).id)}><Icon name="command-line" size={14} /></button>{/if}
-          </div>
-        {#if left && (ends.length || left.hidden || left.merged.length) && looseOpen === g.key && !(split && (!desk || slimList))}<Loose view={left} hide={(item) => invoke("hide_loose", { repo: g.key, item }).then(() => readLoose(g.key)).catch(fail)} clean={(items) => invoke("clean_merged", { repo: g.key, items }).catch(fail).then(() => readLoose(g.key, true)).catch(fail)} />{/if}
+        {@render projectHead(g, g.need.length + g.rest.length, g.need.length > 0)}
         {#each g.need as s (s.id)}
           <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
         {/each}
@@ -398,10 +464,7 @@
       {/each}
       {#if !groups.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
       {#if voices.length}
-        <button class="section" onclick={() => invoke("set_flag", { name: "voice_collapsed", on: (voiceOff = !voiceOff) })}>
-          <Icon name="microphone" size={14} /> Voice agents <span class="count">{voices.length}</span>
-          <span class="spacer"></span><Icon name={voiceOff ? "chevron-down" : "chevron-up"} size={14} />
-        </button>
+        {@render voiceHead()}
         {#if !voiceOff}
           {#each shownVoices as s (s.id)}
             {#if isNeed(s)}
@@ -417,11 +480,45 @@
     </div>
   {/if}
   {#if desk && ui.term.open}<Terminal id={cur?.id ?? null} {fail} close={() => (ui.term.open = false)} />{/if}
-  {#if !collapsed && !picking && !digestIds && !recent && !settings && !telling && !(cur && !split) && !focus && !(ui.term.open && !desk)}<UsageBar {usage} active={shown && docVisible} />{/if}
+  {#if !collapsed && !picking && !digestIds && !recent && !settings && !telling && !(cur && !split) && !desk && !ui.term.open}<UsageBar {usage} active={shown && docVisible} />{/if}
   {#if toast}<div class="toast">{toast}</div>{/if}
   {#if ctx && ctxS}<CardMenu s={ctxS} x={ctx.x} y={ctx.y} done={() => (ctx = null)} {fail} />{/if}
   </div>
 </div>
+
+{#snippet projectHead(g: Group, n: number, need: boolean)}
+{@const left = loose[g.key]}
+{@const ends = left?.list ?? []}
+  <div class="section-row">
+    <button class="section" class:need title={g.key} onclick={() => fold(g.key)}>
+      <Icon name="folder-open" size={14} /> {g.name} <span class="count">{n}</span>
+      <span class="spacer"></span><Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />
+    </button>
+    {#if ends.length || left?.hidden || left?.merged.length}<button class="sec-act ends" aria-label="Loose ends" title="Work left behind: uncommitted, not pushed, without a PR, or merged and not cleaned up" aria-expanded={looseOpen === g.key} onclick={() => ((looseOpen = looseOpen === g.key ? null : g.key), looseOpen && readLoose(g.key, true).catch(fail))}><Icon name="link-slash" size={14} /> {[ends.length && `${ends.length} loose end${ends.length === 1 ? "" : "s"}`, left?.merged.length && `${left.merged.length} merged`].filter(Boolean).join(" · ")}</button>{/if}
+    <button class="sec-act" title="New session in {g.name}" aria-label="New session in {g.name}" onclick={() => invoke("new_session", { dir: g.key, model: "", prompt: "" }).catch(fail)}><Icon name="plus" size={14} /></button>
+    {#if !web || ui.term.on}<button class="sec-act" title="Terminal here" aria-label="Terminal here" onclick={() => termHere(terminals.find((x) => (x.repo ?? x.cwd) === g.key)!.id)}><Icon name="command-line" size={14} /></button>{/if}
+  </div>
+{#if left && (ends.length || left.hidden || left.merged.length) && looseOpen === g.key && !(split && (!desk || slimList))}<Loose view={left} hide={(item) => invoke("hide_loose", { repo: g.key, item }).then(() => readLoose(g.key)).catch(fail)} clean={(items) => invoke("clean_merged", { repo: g.key, items }).catch(fail).then(() => readLoose(g.key, true)).catch(fail)} />{/if}
+{/snippet}
+
+{#snippet voiceHead()}
+  <button class="section" onclick={() => invoke("set_flag", { name: "voice_collapsed", on: (voiceOff = !voiceOff) })}>
+    <Icon name="microphone" size={14} /> Voice agents <span class="count">{voices.length}</span>
+    <span class="spacer"></span><Icon name={voiceOff ? "chevron-down" : "chevron-up"} size={14} />
+  </button>
+{/snippet}
+
+{#snippet irow(s: Session, project: boolean)}
+  <InboxRow {s} {now} {project} fresh={unread(s, seen)} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = hi = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+{/snippet}
+
+{#snippet tools()}
+  <span class="tools">
+    {#if !focus}<button title="{slimList ? "Expand" : "Compact"} the agents list (l)" aria-label="{slimList ? "Expand" : "Compact"} the agents list" aria-expanded={!slimList} onclick={() => (slimList = keep("slimList", !slimList))}><Icon name={slimList ? "chevron-double-right" : "chevron-double-left"} /></button>{/if}
+    <button title={focus ? "Leave focus (z or Esc)" : "Focus on this agent (z)"} aria-label={focus ? "Leave focus" : "Focus on this agent"} aria-pressed={focus} class:on={focus} onclick={() => (zoom = !zoom)}><Icon name={focus ? "arrows-pointing-in" : "arrows-pointing-out"} /></button>
+    <button title="Actions" aria-label="Actions" onclick={(e) => e.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: e.clientX, clientY: e.clientY }))}><Icon name="ellipsis-horizontal" /></button>
+  </span>
+{/snippet}
 
 {#snippet strip(q: string[])}
   <div class="triage" data-sid={q[0]}>
@@ -448,10 +545,10 @@
   .side .need { color: var(--lime); }
   .side .count { margin-left: auto; color: var(--muted); font-size: 12px; }
   .side .spacer { flex: 1; }
-  /* In the header, over the top right corner of the list (its 8 px padding + its width); over the rail it follows the back arrow. */
-  .desk header { position: relative; }
-  .desk header .slim-list { min-width: 28px; min-height: 28px; padding: 0; justify-content: center; }
-  .desk header .slim-list:not(.rail) { position: absolute; left: calc(8px + var(--list) - 28px); }
+  .tools { flex: none; display: flex; gap: 2px; }
+  .tools button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; background: none; border: 0; border-radius: 7px; color: #a0a0a0; cursor: pointer; }
+  .tools button:hover { background: #2a2a2a; color: var(--text); }
+  .tools .on { color: var(--lime); }
   .side.slim { width: 64px; }
   .side.slim .lbl { display: none; }
   .side.slim .brand { justify-content: center; }

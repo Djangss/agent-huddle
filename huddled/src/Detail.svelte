@@ -19,6 +19,7 @@
   import Pr from "./Pr.svelte";
   import Queued from "./Queued.svelte";
   import Reply from "./Reply.svelte";
+  import Summary from "./Summary.svelte";
   import { nick } from "./names";
   import type { Session, State } from "./types";
   import { ui } from "./ui.svelte";
@@ -48,19 +49,6 @@
     return () => clearInterval(t);
   });
   const fmt = (n: number) => `${Math.floor(Math.max(n, 0) / 60)}:${String(Math.max(n, 0) % 60).padStart(2, "0")}`;
-  let sum = $state("");
-  let sumErr = $state("");
-  let busy = $state(false);
-  async function summarize() {
-    busy = true;
-    sumErr = "";
-    try {
-      sum = await invoke<string>("summarize", { id: s.id });
-    } catch (e) {
-      sumErr = String(e);
-    }
-    busy = false;
-  }
   let typed = $state("");
   const send = () => {
     const text = typed;
@@ -177,18 +165,7 @@
             {/each}
           </ul>
         {/if}
-        <div class="summary">
-          <button class="sumbtn" disabled={busy} onclick={summarize}>
-            {#if busy}Summarizing…{:else}<Icon name="document-text" size={14} /> Summarize{/if}
-          </button>
-          {#if sumErr}<div class="err">{sumErr}</div>{/if}
-          {#if sum && !busy}
-            <div class="out">
-              <button class="copy" title="Copy" onclick={() => copy(sum)}><Icon name="clipboard-document" size={14} /></button>
-              <div class="md sumtext">{@html md(sum)}</div>
-            </div>
-          {/if}
-        </div>
+        <Summary id={s.id} {fail} />
       {/if}
     </details>
   </div>
@@ -284,12 +261,6 @@
   .newbtn { background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
   .newbtn:hover:not(:disabled) { color: var(--lime); }
   .newbtn:disabled { color: var(--muted); cursor: default; }
-  .sumbtn { display: inline-flex; align-items: center; gap: 6px; background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
-  .sumbtn:hover:not(:disabled) { color: var(--lime); }
-  .sumbtn:disabled { color: var(--muted); cursor: default; }
-  .err { color: #ff8a80; margin-top: 6px; }
-  .out { position: relative; background: #111; border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
-  .sumtext { line-height: 1.45; padding-right: 22px; }
   .copy { position: absolute; top: 6px; right: 6px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; }
   .copy:hover { color: var(--lime); }
   @media (prefers-reduced-motion: reduce) {

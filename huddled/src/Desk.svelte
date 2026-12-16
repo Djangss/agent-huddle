@@ -1,0 +1,211 @@
+<script lang="ts">
+  import { tick, untrack, type Snippet } from "svelte";
+  import Ask from "./Ask.svelte";
+  import Changes from "./Changes.svelte";
+  import Chapter from "./Chapter.svelte";
+  import { detailView, splitTodo } from "./detail";
+  import Footer from "./Footer.svelte";
+  import Mascot from "./Mascot.svelte";
+  import { md } from "./md";
+  import { nick } from "./names";
+  import Perm from "./Perm.svelte";
+  import Pr from "./Pr.svelte";
+  import Queued from "./Queued.svelte";
+  import Refs from "./Refs.svelte";
+  import Reply from "./Reply.svelte";
+  import { chapter, known, merge, stages, type Stage } from "./story";
+  import Summary from "./Summary.svelte";
+  import Todo from "./Todo.svelte";
+  import { invoke } from "./transport";
+  import type { Session, Turn } from "./types";
+  import { ui } from "./ui.svelte";
+  // One agent on the desktop web page: where its work is, what it did message by message, and the reply field.
+  // Made again for each agent (keyed by the parent). `tools`: the parent's buttons, at the end of the header.
+  let { s, answer, flash, fail, tools }: { s: Session; answer: (id: string, choice: string) => void; flash?: string; fail: (e: unknown) => void; tools: Snippet } = $props();
+  const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
+  const v = $derived(detailView(s));
+
+  // The daemon's turns over the ones the session carries. Asked again when a step, a reply or the PR changed: only the last turn then.
+  let got = $state.raw<Turn[]>([]);
+  const turns = $derived(merge(known(s), got));
+  const key = $derived(JSON.stringify([s.exchanges.at(-1), s.steps?.map((x) => [x.at, x.ok]), s.pending?.kind, s.state, s.pr_watch.view?.ci, s.pr_watch.view?.state]));
+  $effect(() => {
+    void key;
+    let live = true; // a slow answer must not replace a newer one
+    invoke<Turn[]>("story", { id: s.id, since: untrack(() => got.at(-1)?.at ?? 0) }).then((t) => live && (got = merge(got, t)), (e) => live && fail(e));
+    return () => void (live = false);
+  });
+  const live = $derived(s.state === "working" || !!s.pending);
+  const way = $derived(stages(s, turns));
+  // Two messages can start in the same second.
+  const keys = $derived(turns.map((t, i) => `${t.at}${turns[i - 1]?.at === t.at ? `-${i}` : ""}`));
+  // The newest chapter opens by itself and stays open when a newer one comes: nothing folds under the reader.
+  let opened = $state<Record<string, boolean>>({});
+  $effect.pre(() => {
+    const k = keys.at(-1);
+    if (k) untrack(() => (opened[k] ??= true));
+  });
+
+  // On opening, the view goes to what matters: the request, the reply, else the newest step. It follows only while nobody scrolled away.
+  let mid: HTMLElement;
+  let left = -1; // where the last move left it
+  let follow = true;
+  $effect.pre(() => {
+    void [key, got];
+    follow = !mid || left < 0 || Math.abs(mid.scrollTop - left) < 4;
+  });
+  $effect(() => {
+    void [key, got];
+    if (!follow) return;
+    const el = mid.querySelector(".request") ?? (live ? mid.querySelector(".ch:last-of-type .in") : mid.querySelector(".last"));
+    el?.scrollIntoView({ block: live && !s.pending ? "end" : "start" });
+    left = mid.scrollTop;
+  });
+
+  const hit = (el: Element | null | undefined) => {
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.classList.remove("hit");
+    void (el as HTMLElement).offsetWidth; // restarts the highlight
+    el.classList.add("hit");
+  };
+  const link = (k: Stage) => (k === "issue" ? s.issue?.url : k === "pr" || k === "ci" ? s.pr?.url : null);
+  const where = (k: Stage) => turns.findLastIndex((t, i) => chapter(t, live && i === turns.length - 1, s.pending).some((e) => e.stage === k));
+  /** A stage opens its last step; without one, its page on GitHub, or the merge box. */
+  async function go(k: Stage) {
+    const i = where(k);
+    if (i >= 0) {
+      opened[keys[i]] = true;
+      await tick();
+      return hit([...mid.querySelectorAll(`.ch:nth-of-type(${i + 1}) [data-stage="${k}"]`)].at(-1));
+    }
+    const url = link(k);
+    if (url) invoke("open_url", { url }).catch(fail);
+    else if (k === "merge") hit(mid.querySelector(".pr-box"));
+  }
+  /** Opens a file of the Changes box (the story knows only its name). */
+  function file(name: string) {
+    const sum = [...mid.querySelectorAll<HTMLElement>(".changes .file summary")].find((x) => x.title === name || x.title.endsWith(`/${name}`));
+    if (!sum) return fail(`${name} has no change left against the default branch`);
+    (sum.parentElement as HTMLDetailsElement).open = true;
+    hit(sum.parentElement);
+  }
+
+  const parts = $derived(s.todo.length && turns.at(-1)?.reply ? splitTodo(turns.at(-1)!.reply!) : null);
+  // What an error or a limit says, unless the reply says it already.
+  const note = $derived((s.state === "error" || (need && !s.pending)) && s.subtitle && !turns.at(-1)?.reply?.includes(s.subtitle) ? s.subtitle : "");
+  const mark = { done: "✓", now: "•", bad: "✗", old: "?", next: "" };
+</script>
+
+<div class="detail desk-detail" data-drop={s.id} data-session={s.id} data-menu={s.id} data-need={need?.icon}>
+  <div class="top">
+    <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} size={44} />
+    <div class="who">
+      <h2>{nick(s.id)} <span>{s.task ?? s.dir}</span></h2>
+      <div class="sub"><span class="dir" title={s.cwd}>{s.dir}</span><Refs issue={s.issue} pr={s.pr} view={s.pr_watch.view} {fail} />{#if flash}<b class="flash">{flash}</b>{/if}</div>
+    </div>
+    <Footer {s} {fail} refs={false} />
+    {@render tools()}
+  </div>
+  {#if way.length}
+    <nav class="way" aria-label="Where this work is">
+      {#each way as x, i (x.key)}
+        {#if i}<hr class={way[i - 1].state === "done" && x.state !== "next" ? "done" : ""} />{/if}
+        <button class={x.state} title={x.title} onclick={() => go(x.key)}><span class="mk" aria-hidden="true">{mark[x.state]}</span>{x.name}<span class="sr">: {x.title}</span></button>
+      {/each}
+    </nav>
+  {/if}
+  <div class="mid" bind:this={mid}>
+    <div class="column">
+      {#each turns as t, i (keys[i])}
+        {@const last = i === turns.length - 1}
+        <Chapter {t} {file} live={live && last} pending={last ? s.pending : null} open={!!opened[keys[i]]} toggle={() => (opened[keys[i]] = !opened[keys[i]])} reply={last && t.reply ? said : undefined} />
+      {:else}<p class="note">{s.subtitle || "Nothing asked yet."}</p>{/each}
+      {#if note}<p class="note" class:bad={s.state === "error"}>{note}</p>{/if}
+      {#if s.pending}<div class="request"><Perm {s} {answer} part="what" /><Ask {s} {answer} full cards /></div>{/if}
+      {#if s.todo.length && !parts}{@render todo()}{/if}
+      <Pr {s} {fail} />
+      {#if s.total}
+        <details class="box">
+          <summary>Tasks {s.done} of {s.total} <span>{s.progress_label}</span></summary>
+          <ul>{#each s.todos as t}<li class={t.status}>{t.status === "completed" ? "✓" : t.status === "in_progress" ? "•" : "○"} {t.content}</li>{/each}</ul>
+        </details>
+      {/if}
+      {#each s.subs as g (g.id)}
+        <details class="box">
+          <summary>{g.kind} <span>{g.desc}</span> <em>{g.ended_at ? "done" : g.tool || "starting"}</em></summary>
+          <div class="md">{#if g.result}{@html md(g.result)}{:else}{g.ended_at ? "Done, no result." : "Still running."}{/if}</div>
+        </details>
+      {/each}
+      {#if s.repo}<Changes {s} start />{/if}
+      <Summary id={s.id} {fail} />
+    </div>
+  </div>
+  {#if s.pending && !s.pending.questions}<div class="act"><div class="column"><Perm {s} {answer} part="buttons" /></div></div>{/if}
+  <div class="rep">
+    <div class="column">
+      <Queued {s} {fail} />
+      {#if v.reply}<Reply {s} {fail} multi focus={ui.reply === s.id} hint={s.pending ? "Request open above: sent when this turn ends" : s.state === "working" ? "Working: sent when this turn ends" : `Reply to ${nick(s.id)}…`} />
+      {:else}<p class="note">Not in tmux: answer this agent in its terminal.</p>{/if}
+    </div>
+  </div>
+</div>
+
+{#snippet todo()}
+  {#key s.todo.join("\n")}<Todo {s} can={v.reply && !s.pending} {fail} />{/key}
+{/snippet}
+
+{#snippet said()}
+  <div class="last">
+    {#if parts}
+      {#if parts[0].trim()}<div class="md">{@html md(parts[0])}</div>{/if}
+      {@render todo()}
+      {#if parts[1].trim()}<div class="md">{@html md(parts[1])}</div>{/if}
+    {:else}<div class="md">{@html md(turns.at(-1)?.reply ?? "")}</div>{/if}
+  </div>
+{/snippet}
+
+<style>
+  .desk-detail { display: flex; flex-direction: column; overflow: hidden; padding: 0 !important; line-height: 1.5; }
+  .top { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 24px; border-bottom: 1px solid #2e2e2e; }
+  .top :global(.footer) { flex: none; margin: 0; font-size: 12px; }
+  .who { flex: 1; min-width: 0; }
+  h2 { margin: 0; font-size: 15px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h2 span { font-weight: 500; color: #c4c4c4; margin-left: 4px; }
+  .sub :global(.refs) { flex-wrap: nowrap; flex: none; }
+  .sub { overflow: hidden; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; color: #a0a0a0; }
+  .dir { flex: 0 1 auto; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .flash { color: var(--lime); }
+  @media (max-width: 1150px) { .top :global(.gauge), .top :global(.gauge + span)::before { display: none; } }
+  .way { flex: none; display: flex; align-items: center; padding: 8px 18px; border-bottom: 1px solid #2e2e2e; overflow-x: auto; scrollbar-width: none; }
+  .way button { flex: none; display: flex; align-items: center; gap: 5px; padding: 3px 5px; background: none; border: 0; border-radius: 7px; font: inherit; font-size: 13px; color: var(--text); white-space: nowrap; cursor: pointer; }
+  .way button:hover { background: #2a2a2a; }
+  .way .next { color: #a0a0a0; }
+  .way hr { flex: 1; min-width: 10px; max-width: 46px; margin: 0; border: 0; border-top: 2px solid #3a3a3a; }
+  .way hr.done { border-color: #5f7a2c; }
+  .mk { display: grid; place-items: center; width: 16px; height: 16px; box-sizing: border-box; flex: none; border: 1.5px solid #666; border-radius: 50%; font: 700 10px/1 Inter, sans-serif; color: #111; }
+  .done > .mk { background: var(--lime); border-color: var(--lime); }
+  .now > .mk { background: #f5a623; border-color: #f5a623; }
+  .bad > .mk { background: #ef5350; border-color: #ef5350; }
+  .old > .mk { color: #d6d6d6; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mid { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 14px 20px 24px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; position: relative; }
+  .column { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .column > :global(*) { flex: none; min-width: 0; }
+  .last { font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; scroll-margin-top: 120px; }
+  .request { scroll-margin-top: 60px; }
+  .note { margin: 0; color: #a0a0a0; overflow-wrap: anywhere; user-select: text; }
+  .note.bad { color: #ff8a80; }
+  .box { border: 1px solid #2e2e2e; border-radius: 10px; padding: 8px 14px; }
+  .box summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .box summary :is(span, em) { color: #a0a0a0; font-style: normal; margin-left: 6px; }
+  .box :is(ul, .md) { margin: 8px 0 4px; padding: 0; list-style: none; overflow-wrap: anywhere; user-select: text; }
+  .box .completed { color: #a0a0a0; }
+  .act { flex: none; padding: 12px 24px; background: #1e1e1e; border-top: 1px solid #2e2e2e; }
+  .rep { flex: none; padding: 10px 24px 14px; }
+  .rep .column { gap: 6px; }
+  .rep :global(.queued) { max-height: 20vh; overflow-y: auto; }
+  .mid :global(.hit) { animation: hit 1.4s; }
+  @keyframes hit { 0%, 30% { background: #46501d; } }
+  @media (prefers-reduced-motion: reduce) { .mid :global(.hit) { animation: none; background: #2b3016; } }
+</style>

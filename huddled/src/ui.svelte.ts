@@ -11,6 +11,7 @@ export type Reading = { id: string; title: string; text?: string };
 export const ui = $state({ size: "compact", dictate: false, rec: null as string | null, attn: null as string | null, rest: 0, reply: null as string | null,
   hover: null as string | null, ask: { seq: 0, n: 0 }, last: "", sent: null as { id: string; queued: boolean } | null,
   drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]>,
+  draft: null as string | null, // the session whose Reply field holds text: the page must not leave it by itself
   // mascots: the one that just failed or finished (the others glance at it for 1 s), the session whose Reply is being typed in, and the one just given files (seq changes each time)
   glance: null as string | null, typing: null as string | null, fed: { id: "", seq: 0 },
   read: null as Reading | null, // web: the open reader

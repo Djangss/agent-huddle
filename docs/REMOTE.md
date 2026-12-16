@@ -58,7 +58,14 @@ Browser requests whose `Origin` does not match `X-Forwarded-Host` (or `Host`) ge
 
 ## On a computer
 
-From 900 px wide the page shows a sidebar, the list and the open agent side by side. To give the agent more room:
+From 900 px wide the page works like an inbox: a sidebar, the list, and the open agent.
+
+- **List:** agents that need you come first, oldest request on top, then one group per project. A lime dot marks a reply you have not opened yet (kept in this browser).
+- **Requests** are answered in the open agent. After your answer the next request opens, unless you have a reply half written.
+- **Story:** one chapter per message, with what the agent looked at, changed, ran, checked, decided and delivered. The line above it shows the stages that happened (issue, plan, code, tests, PR, CI, merge); click one to see its step. It comes from hook events by fixed rules: nothing is summarized or guessed. Tests marked `?` ran before the last change, did not finish, or had their result hidden by a pipe. The PC keeps the last 20 messages per session in `~/.local/state/agent-huddle/story/`, without tool output, and deletes files untouched for 30 days when huddled starts.
+- **Reply:** Enter sends, Shift+Enter starts a new line.
+
+Press `?` for all keys. To give the agent more room:
 
 | Key | Button | What it does |
 |---|---|---|

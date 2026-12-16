@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { Session } from "./types";
+  import { md } from "./md";
   import { web } from "./transport";
   import { ui } from "./ui.svelte";
-  let { s, answer }: { s: Session; answer: (id: string, choice: string) => void } = $props();
+  // part: the desktop page shows what is asked in full in the page, and keeps the buttons in view under it.
+  let { s, answer, part }: { s: Session; answer: (id: string, choice: string) => void; part?: "what" | "buttons" } = $props();
   const risky = $derived(s.pending?.kind === "risky");
   const plan = $derived(s.pending?.kind === "plan");
   // Risky commands need a second click: the first arms the red button for 3s.
@@ -22,21 +24,23 @@
 </script>
 
 {#if s.pending && !s.pending.questions}
-  {#if plan}
+  {#if part === "buttons"}{:else if plan && part && s.pending.plan}
+    <div class="doc md">{@html md(s.pending.plan)}</div>
+  {:else if plan}
     <div class="cmd plan">{s.pending.plan ?? s.pending.detail}</div>
     {#if web && s.pending.plan}<button class="read" onclick={(e) => (e.stopPropagation(), (ui.read = { id: s.id, title: "Plan", text: s.pending!.plan! }))}>Read full plan</button>{/if}
   {:else}
     {#if s.pending.desc}<div class="desc">{s.pending.desc}</div>{/if}
-    <div class="cmd" class:risky>{s.pending.tool}: {s.pending.detail}</div>
+    <div class="cmd" class:risky class:whole={!!part}>{s.pending.tool}: {s.pending.detail}</div>
     {#if s.pending.rule}<div class="rule">Always adds <code>{s.pending.rule}</code></div>{/if}
   {/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="pills" onclick={(e) => e.stopPropagation()}>
-    <button class="allow" class:risky class:armed onclick={go("allow")}>{plan ? "Approve" : armed ? "Confirm allow" : "Allow"}</button>
+  {#if part !== "what"}<div class="pills" class:big={part} onclick={(e) => e.stopPropagation()}>
+    <button class="allow" class:risky class:armed onclick={go("allow")}>{plan ? "Approve" : armed ? "Confirm allow" : "Allow"}{#if part}<kbd>a</kbd>{/if}</button>
     {#if s.pending.rule}<button title="Allow and add the rule {s.pending.rule}" onclick={go("always")}>Always</button>{/if}
-    <button onclick={go(plan ? "keep" : "deny")}>{plan ? "Keep planning" : "Deny"}</button>
+    <button onclick={go(plan ? "keep" : "deny")}>{plan ? "Keep planning" : "Deny"}{#if part}<kbd>d</kbd>{/if}</button>
     {#if !web}<button onclick={go("terminal")}>In terminal</button>{/if}
-  </div>
+  </div>{/if}
 {/if}
 
 <style>
@@ -46,6 +50,8 @@
     word-break: break-all; max-height: 4.2em; overflow: hidden; user-select: text;
   }
   .cmd.risky { border: 1px solid #d33; }
+  .cmd.whole { font-size: 12.5px; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; max-height: none; padding: 10px 14px; border-radius: 10px; }
+  .doc { background: #202020; border: 1px solid #353535; border-radius: 12px; padding: 16px 22px; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
   .desc { margin-top: 8px; font-weight: 600; }
   .desc + .cmd { margin-top: 4px; }
   .cmd.plan { white-space: pre-wrap; max-height: 11em; overflow-y: auto; scrollbar-width: thin; }
@@ -55,6 +61,9 @@
     background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px;
     font: inherit; font-size: 12px; cursor: pointer; transition: filter 150ms ease-out;
   }
+  .big { margin: 0; gap: 8px; }
+  .big button { font-size: 14px; padding: 6px 14px; border-radius: 8px; }
+  kbd { font: 11px "JetBrains Mono", monospace; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; opacity: 0.65; margin-left: 6px; }
   button:hover { filter: brightness(1.25); }
   .read { margin-top: 6px; }
   .allow { background: var(--lime); color: #111; font-weight: 600; }

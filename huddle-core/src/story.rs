@@ -1,6 +1,6 @@
 //! The story of a session's work: its last turns, with what the agent did in each. Kept apart from `Session`, which is
 //! sent whole on every event; the page asks for the story of the agent it shows.
-use crate::{cap, has_any, s, short, step_arg, Exchange, Step, TESTS};
+use crate::{cap, has_any, out_text, s, short, step_arg, Exchange, Step, TESTS};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -22,11 +22,14 @@ pub struct Act {
     pub arg: String,
     #[serde(default)]
     pub desc: String,
-    /// None while it runs.
+    /// None while it runs, and for good when it was interrupted or denied.
     pub ok: Option<bool>,
     /// A command that runs tests.
     #[serde(default)]
     pub test: bool,
+    /// Tests behind a pipe, which hides their exit code, and whose output says nothing either.
+    #[serde(default)]
+    pub unsure: bool,
     /// Lines of an edit.
     #[serde(default)]
     pub add: u32,
@@ -70,6 +73,19 @@ fn lines(tool: &str, r: &Value) -> (u32, u32) {
     }
 }
 
+/// What a test command that exited well really says: Some(false) when its output counts failures (`cmd | tail` always
+/// exits well), None when a pipe hides the result.
+fn tested(cmd: &str, out: &str) -> Option<bool> {
+    let w: Vec<&str> = out.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let n = |t: &str| t.parse::<u32>().ok();
+    // "2 failed" (cargo, pytest, vitest, jest), "fail 2" (node)
+    if w.windows(2).any(|p| p[1] == "failed" && n(p[0]) > Some(0) || p[0] == "fail" && n(p[1]) > Some(0)) || out.contains("test result: FAILED") {
+        return Some(false);
+    }
+    let said = w.windows(2).any(|p| (p[1] == "passed" && n(p[0]).is_some()) || (p[0] == "pass" && n(p[1]).is_some()));
+    (said || !cmd.replace("||", "").contains('|')).then_some(true)
+}
+
 /// Fold one hook event into the turns of its session. True when a turn began or ended: the time to save them.
 pub fn fold(turns: &mut Vec<Turn>, ev: &Value, now: u64) -> bool {
     if ev.get("agent_id").is_some() {
@@ -95,8 +111,6 @@ pub fn fold(turns: &mut Vec<Turn>, ev: &Value, now: u64) -> bool {
             let Some(t) = turns.last_mut() else { return false };
             t.end = Some(now);
             t.reply = s(ev, "last_assistant_message").map(cap).or(t.reply.take());
-            // Interrupted or denied calls raise no event of their own.
-            t.acts.iter_mut().filter(|a| a.ok.is_none()).for_each(|a| a.ok = Some(false));
             return true;
         }
         "PreToolUse" if tool != "TodoWrite" => {
@@ -111,9 +125,18 @@ pub fn fold(turns: &mut Vec<Turn>, ev: &Value, now: u64) -> bool {
         "PostToolUse" | "PostToolUseFailure" => {
             let id = s(ev, "tool_use_id").unwrap_or("");
             let Some(a) = turns.last_mut().and_then(|t| t.acts.iter_mut().find(|a| a.ok.is_none() && if id.is_empty() { a.tool == tool } else { a.id == id })) else { return false };
+            if ev.get("is_interrupt") == Some(&Value::Bool(true)) {
+                return false;
+            }
             a.ok = Some(name == "PostToolUse");
             if name == "PostToolUse" {
                 let r = ev.get("tool_response").unwrap_or(&Value::Null);
+                if a.test {
+                    let mut out = String::new();
+                    out_text(r, &mut out);
+                    let sure = tested(s(input, "command").unwrap_or(&a.arg), &out);
+                    (a.ok, a.unsure) = (sure.or(Some(true)), sure.is_none());
+                }
                 (a.add, a.del) = lines(tool, r);
                 if tool == "AskUserQuestion" {
                     let all = r.get("answers").or_else(|| input.get("answers")).and_then(Value::as_object);
@@ -257,11 +280,20 @@ mod tests {
         }
         assert!(fold(&mut t, &json!({"event": "Stop", "last_assistant_message": "Done."}), 30));
         let a = &t[0].acts;
-        assert_eq!(a.iter().map(|a| a.ok).collect::<Vec<_>>(), [Some(true), Some(false), Some(true), Some(true), Some(false)]);
+        assert_eq!(a.iter().map(|a| a.ok).collect::<Vec<_>>(), [Some(true), Some(false), Some(true), Some(true), None]);
         assert_eq!((a[0].arg.as_str(), a[0].add, a[0].del), ("net.ts", 2, 1));
         assert!(a[1].test && a[1].desc == "Run the tests" && !a[4].test);
         assert_eq!((a[2].arg.contains("Redis"), a[2].arg.contains("Yes"), a[3].add), (true, true, 3));
         assert_eq!((t[0].reply.as_deref(), t[0].end), (Some("Done."), Some(30)));
+    }
+
+    #[test]
+    fn a_pipe_does_not_make_tests_pass() {
+        assert_eq!(tested("cargo test", ""), Some(true));
+        assert_eq!(tested("cargo test || true", "test result: FAILED. 1 passed; 2 failed;"), Some(false));
+        assert_eq!(tested("cargo test | tail", "test result: ok. 103 passed; 0 failed"), Some(true));
+        assert_eq!(tested("node --test | tail", "# pass 8\n# fail 1"), Some(false));
+        assert_eq!(tested("pnpm test | grep x", "x"), None);
     }
 
     #[test]

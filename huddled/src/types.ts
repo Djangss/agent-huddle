@@ -138,6 +138,33 @@ export interface LooseView {
   hidden: number;
   merged: Merged[];
 }
+/** One tool call of a past or running turn, without its output; `tool` "PR" is news from GitHub (text in `desc`). */
+export interface Act {
+  id?: string;
+  tool: string;
+  arg: string;
+  desc: string;
+  /** null while it runs, and for good when it was interrupted or denied */
+  ok: boolean | null;
+  /** the command runs tests */
+  test: boolean;
+  /** the result of the tests is hidden by a pipe */
+  unsure?: boolean;
+  /** lines of an edit */
+  add: number;
+  del: number;
+  at: number;
+}
+/** One message of the user and what the agent did with it (the `story` command, at most 20 per session). */
+export interface Turn {
+  prompt: string;
+  reply: string | null;
+  at: number;
+  end: number | null;
+  acts: Act[];
+  /** older steps left out */
+  cut: number;
+}
 export interface Session {
   id: string;
   dir: string;

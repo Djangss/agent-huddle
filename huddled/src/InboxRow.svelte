@@ -1,0 +1,48 @@
+<script lang="ts">
+  import { ciWord } from "./detail";
+  import { age, gist } from "./inbox";
+  import Mascot from "./Mascot.svelte";
+  import { nick } from "./names";
+  import type { Session } from "./types";
+  // One agent in the list of the desktop web page: who, on what, and what matters now. Requests are answered in the detail.
+  let { s, now, open, project = false, fresh = false, flash, selected = false, bye = false }: { s: Session; now: number; open: () => void; project?: boolean; fresh?: boolean; flash?: string; selected?: boolean; bye?: boolean } = $props();
+  const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
+  const task = $derived(s.voice ?? (project && s.task ? `${s.dir} · ${s.task}` : (s.task ?? s.dir)));
+  const kind = $derived(need && (s.pending ? { plan: "Plan", choice: "Choice", perm: "Permission", risky: "Permission" }[s.pending.kind] : need.label));
+  const pr = $derived(s.pr_watch.view);
+  const status = $derived(s.state === "error" ? "Error" : pr?.state === "open" && pr.ci ? ciWord({ ...pr, failed: [] }) : s.pr ? `PR ${s.pr.state ?? `#${s.pr.number}`}` : "");
+</script>
+
+<button class="irow" class:selected class:bye class:fresh aria-current={selected || undefined} data-sid={need ? s.id : undefined} data-drop={s.id} data-menu={s.id} data-state={s.state} data-need={need?.icon} onclick={open}>
+  <Mascot id={s.id} state={s.state} need={need?.icon} size={36} {s} {flash} {bye} title={`${nick(s.id)} · ${task}`} />
+  <span class="t cut"><b>{nick(s.id)}</b> {task}</span>
+  <span class="age">{#if fresh}<i class="new" role="img" aria-label="New reply" title="New reply"></i>{:else if s.state === "working"}<i class="busy" role="img" aria-label="Working" title="Working"></i>{/if}{age(s.updated_at, now)}</span>
+  <span class="l cut">{flash ?? gist(s)}</span>
+  {#if kind}<span class="kind">{kind}</span>{:else if status}<span class="st {s.state === 'error' ? 'failed' : (pr?.state === 'open' && pr.ci) || ''}">{status}</span>{/if}
+</button>
+
+<style>
+  .irow { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; width: 100%; padding: 8px; background: none; border: 0; border-radius: 10px; font: inherit; line-height: 1.45; color: var(--text); text-align: left; cursor: pointer; }
+  .irow:hover { background: #222; }
+  .irow.selected { background: #303030; }
+  .irow.bye { opacity: 0; transition: opacity 400ms; pointer-events: none; }
+  .irow:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; }
+  .irow > :global(.m) { grid-row: span 2; }
+  .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t { color: #c4c4c4; }
+  .t b { color: var(--text); font-weight: 600; margin-right: 2px; }
+  .fresh .t, .fresh .t b { color: #fff; font-weight: 700; }
+  .l { color: #a0a0a0; font-size: 13px; }
+  .fresh .l { color: #d8d8d8; }
+  .age { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: #a0a0a0; font-size: 12px; }
+  .age i { width: 8px; height: 8px; border-radius: 50%; }
+  .new { background: var(--lime); }
+  .busy { background: #e8e8e8; animation: busy 1s infinite alternate; }
+  @keyframes busy { to { opacity: 0.25; } }
+  .kind { justify-self: end; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--need); color: #111; border-radius: 99px; padding: 0 8px; font-size: 12px; font-weight: 600; line-height: 19px; }
+  .st { justify-self: end; color: #a0a0a0; font-size: 12px; white-space: nowrap; }
+  .st.passed { color: #6fdc8c; }
+  .st.running { color: #f5a623; }
+  .st.failed { color: #ff7b78; }
+  @media (prefers-reduced-motion: reduce) { .busy { animation: none; } }
+</style>

@@ -2,7 +2,8 @@
   import type { Question, Session } from "./types";
   import { ui } from "./ui.svelte";
   import { web } from "./transport";
-  let { s, answer, full = false }: { s: Session; answer: (id: string, choice: string) => void; full?: boolean } = $props(); // full: descriptions as text, not on hover
+  // full: descriptions as text, not on hover; cards: the desktop page, options as bordered cards with the key that picks them
+  let { s, answer, full = false, cards = false }: { s: Session; answer: (id: string, choice: string) => void; full?: boolean; cards?: boolean } = $props();
   const qs = $derived<Question[]>(s.pending?.questions ?? []);
   let picked = $state<Record<string, string[]>>({}); // question text -> chosen labels
   let other = $state<Record<string, string>>({}); // question text -> free-text "Other" answer
@@ -22,13 +23,15 @@
     picked = {};
     other = {};
   };
-  // Triage keys (App): a digit picks that option of the first unanswered question (else toggles in the first multi-select), Enter sends.
+  // The question the digit keys answer now: the first one without an answer, else the first multi-select.
+  const keyed = $derived(qs.find((x) => !picked[x.question]?.length && !other[x.question]?.trim()) ?? qs.find((x) => x.multiSelect) ?? (cards ? qs.at(-1) : undefined));
+  // Keys (App): a digit picks that option, Enter sends.
   let seen = ui.ask.seq;
   $effect(() => {
     if (ui.ask.seq === seen) return;
     seen = ui.ask.seq;
     if (!ui.ask.n) return void (ready && send());
-    const q = qs.find((x) => !picked[x.question]?.length && !other[x.question]?.trim()) ?? qs.find((x) => x.multiSelect);
+    const q = keyed;
     const o = q?.options[ui.ask.n - 1];
     if (q && o) pick(q, o.label);
   });
@@ -36,20 +39,21 @@
 
 {#if s.pending?.questions}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="ask" onclick={(e) => e.stopPropagation()}>
+  <div class="ask" class:cards onclick={(e) => e.stopPropagation()}>
     {#each qs as q}
       <div class="tag">{q.header}</div>
       <div class="q">{q.question}</div>
-      {#each q.options as o}
-        <label class:full title={full ? undefined : o.description}>
+      {#each q.options as o, i}
+        <label class:full class:on={picked[q.question]?.includes(o.label)} title={full ? undefined : o.description}>
           <input type={q.multiSelect ? "checkbox" : "radio"} name={q.question} checked={picked[q.question]?.includes(o.label)} onchange={() => pick(q, o.label)} />
           {#if full && o.description}<span><b>{o.label}</b><small>{o.description}</small></span>{:else}{o.label}{/if}
+          {#if cards && q === keyed && i < 9}<kbd>{i + 1}</kbd>{/if}
         </label>
       {/each}
       <input class="other" placeholder="Other…" bind:value={other[q.question]} />
     {/each}
     <div class="pills">
-      <button class="send" disabled={!ready} onclick={send}>Send</button>
+      <button class="send" disabled={!ready} onclick={send}>{#if cards}Send answer<kbd>Enter</kbd>{:else}Send{/if}</button>
       {#if !web}<button onclick={(e) => { e.stopPropagation(); answer(s.id, "terminal"); }}>Type in terminal</button>{/if}
     </div>
   </div>
@@ -65,6 +69,17 @@
   label small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
   input { accent-color: var(--lime); margin: 0; }
   input.other { background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
+  .cards { margin: 0; gap: 8px; }
+  .cards .q { border: 0; padding: 0; margin: 0 0 2px; font-size: 15px; }
+  .cards label { gap: 12px; padding: 10px 14px; border: 1px solid #3a3a3a; border-radius: 10px; font-size: 14px; line-height: 1.5; }
+  .cards label > input { margin-top: 4px; flex: none; }
+  .cards label:hover { background: #222; }
+  .cards label.on { border-color: var(--lime); background: #262a17; }
+  .cards label small { font-size: 13px; color: #a0a0a0; }
+  .cards input.other { padding: 8px 12px; border-radius: 8px; }
+  .cards button { font-size: 14px; padding: 6px 14px; border-radius: 8px; }
+  kbd { font: 11px "JetBrains Mono", monospace; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; opacity: 0.65; margin-left: auto; }
+  button kbd { margin-left: 6px; }
   .pills { display: flex; gap: 6px; margin-top: 6px; }
   button {
     background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px;
