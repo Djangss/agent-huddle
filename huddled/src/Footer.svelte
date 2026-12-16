@@ -13,7 +13,6 @@
 
 <div class="footer">
   {#if refs}<Refs issue={s.issue} pr={s.pr} view={s.pr_watch.view} {fail} />{/if}
-  <span class="spacer"></span>
   <span class="meta">
     {#if s.ctx_pct != null}
       <span class="gauge" class:hot={s.ctx_pct > 80} title="Context window">
@@ -30,9 +29,9 @@
 {#if sheet}<ModelSheet {s} done={() => (sheet = false)} />{/if}
 
 <style>
-  .footer { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--muted); min-width: 0; }
-  .spacer { flex: 1; }
-  .meta { display: inline-flex; align-items: center; gap: 0; flex: none; }
+  /* Wraps on a phone: the tags keep their size and the meta goes under them. */
+  .footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin-top: 6px; font-size: 11px; color: var(--muted); min-width: 0; }
+  .meta { display: inline-flex; align-items: center; gap: 0; flex: none; margin-left: auto; }
   .meta > span + span::before { content: "·"; margin: 0 5px; }
   .gauge { display: inline-flex; align-items: center; gap: 2px; }
   .gauge b { width: 5px; height: 9px; border-radius: 1px; background: #3a3a3a; margin: 0; }
