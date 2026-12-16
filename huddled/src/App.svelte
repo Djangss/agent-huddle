@@ -489,10 +489,10 @@
 {@const ends = left?.list ?? []}
   <div class="section-row">
     <button class="section" class:need title={g.key} onclick={() => fold(g.key)}>
-      <Icon name="folder-open" size={14} /> {g.name} <span class="count">{n}</span>
+      <Icon name="folder-open" size={14} /> <span class="pname">{g.name}</span> <span class="count">{n}</span>
       <span class="spacer"></span><Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />
     </button>
-    {#if ends.length || left?.hidden || left?.merged.length}<button class="sec-act ends" aria-label="Loose ends" title="Work left behind: uncommitted, not pushed, without a PR, or merged and not cleaned up" aria-expanded={looseOpen === g.key} onclick={() => ((looseOpen = looseOpen === g.key ? null : g.key), looseOpen && readLoose(g.key, true).catch(fail))}><Icon name="link-slash" size={14} /> {[ends.length && `${ends.length} loose end${ends.length === 1 ? "" : "s"}`, left?.merged.length && `${left.merged.length} merged`].filter(Boolean).join(" · ")}</button>{/if}
+    {#if ends.length || left?.hidden || left?.merged.length}<button class="sec-act ends" aria-label="Loose ends" title="Work left behind: uncommitted, not pushed, without a PR, or merged and not cleaned up" aria-expanded={looseOpen === g.key} onclick={() => ((looseOpen = looseOpen === g.key ? null : g.key), looseOpen && readLoose(g.key, true).catch(fail))}><Icon name="link-slash" size={14} /> <span>{#if ends.length}{ends.length}<span class="words">{ends.length === 1 ? " loose end" : " loose ends"}</span>{/if}{ends.length && left?.merged.length ? " · " : ""}{left?.merged.length ? `${left.merged.length} merged` : ""}</span></button>{/if}
     <button class="sec-act" title="New session in {g.name}" aria-label="New session in {g.name}" onclick={() => invoke("new_session", { dir: g.key, model: "", prompt: "" }).catch(fail)}><Icon name="plus" size={14} /></button>
     {#if !web || ui.term.on}<button class="sec-act" title="Terminal here" aria-label="Terminal here" onclick={() => termHere(terminals.find((x) => (x.repo ?? x.cwd) === g.key)!.id)}><Icon name="command-line" size={14} /></button>{/if}
   </div>

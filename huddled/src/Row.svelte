@@ -37,7 +37,7 @@
 <div class="row" class:selected class:bye data-drop={s.id} data-menu={s.id} data-state={s.state} onclick={open} onpointerenter={(e) => ((hover = true), hoverCard(s.id, e.currentTarget))} onpointerleave={() => ((hover = false), ui.hover === s.id && (ui.hover = null))}>
   <Mascot id={s.id} state={s.state} size={44} {s} {flash} {bye} {title} />
   <div class="body">
-    <div class="line">
+    <div class="line" class:long={tag && tag.label.length > 16}>
       <span class="name"><b class="nick">{nick(s.id)}</b> <span class="where">{where}</span></span>
       <StatePill {s} />
       {#if tag}<Chips chips={[tag]} {fail} />{/if}
@@ -61,6 +61,11 @@
   .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .line :global(.chips) { margin: 0; flex: 0 1 auto; min-width: 0; overflow: hidden; }
   .name { font-weight: 700; min-width: 6ch; flex: 1 1 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* A phone: a long tag goes on its own line, it squeezed the name and the state. */
+  @media (max-width: 480px) {
+    :global(.web) .line.long { flex-wrap: wrap; row-gap: 0; }
+    :global(.web) .line.long :global(.chips) { order: 1; flex-basis: 100%; }
+  }
   .go { display: inline-flex; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; flex: none; }
   .go.danger { color: #fff; background: #d33; font: inherit; font-size: 12px; padding: 0 6px; }
   .go:hover { color: var(--text); background: #333; }

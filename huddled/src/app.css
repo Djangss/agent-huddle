@@ -73,6 +73,8 @@ header button.on { color: var(--lime); }
 .section:hover { color: var(--text); }
 .section-row { display: flex; align-items: center; }
 .section-row .section { flex: 1; min-width: 0; }
+.pname { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 480px) { .web .sec-act.ends .words { display: none; } } /* a phone: "8 · 3 merged", the project name needs the room */
 .sec-act { background: none; border: 0; padding: 6px 5px 0; color: var(--muted); cursor: pointer; display: flex; align-items: center; } /* same top padding as .section: icons line up */
 .sec-act:hover { color: var(--text); }
 @media (pointer: coarse) { .sec-act { padding: 6px 10px 0; } } /* a finger, not a mouse */
