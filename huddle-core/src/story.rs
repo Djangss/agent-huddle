@@ -136,7 +136,8 @@ pub fn fold(turns: &mut Vec<Turn>, ev: &Value, now: u64) -> bool {
                 if a.test {
                     let mut out = String::new();
                     out_text(r, &mut out);
-                    let sure = tested(s(input, "command").unwrap_or(&a.arg), &out);
+                    // In the background: it has only started, and its end raises no event.
+                    let sure = if r.get("backgroundTaskId").is_some() { None } else { tested(s(input, "command").unwrap_or(&a.arg), &out) };
                     (a.ok, a.unsure) = (sure.or(Some(true)), sure.is_none());
                 }
                 (a.add, a.del) = lines(tool, r);
@@ -296,6 +297,14 @@ mod tests {
         assert_eq!(tested("cargo test | tail", "test result: ok. 103 passed; 0 failed"), Some(true));
         assert_eq!(tested("node --test | tail", "# pass 8\n# fail 1"), Some(false));
         assert_eq!(tested("pnpm test | grep x", "x"), None);
+    }
+
+    #[test]
+    fn tests_in_the_background_are_not_a_pass() {
+        let mut t = vec![Turn::default()];
+        fold(&mut t, &ev("PreToolUse", "a", "Bash", json!({"tool_input": {"command": "make test", "run_in_background": true}})), 1);
+        fold(&mut t, &ev("PostToolUse", "a", "Bash", json!({"tool_response": {"stdout": "", "stderr": "", "interrupted": false, "backgroundTaskId": "b1"}})), 2);
+        assert!(t[0].acts[0].unsure);
     }
 
     #[test]
