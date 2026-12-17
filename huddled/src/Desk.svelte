@@ -14,6 +14,7 @@
   import Refs from "./Refs.svelte";
   import Reply from "./Reply.svelte";
   import { chapter, known, merge, stages, subFor, type Stage } from "./story";
+  import { gist, line } from "./inbox";
   import Summary from "./Summary.svelte";
   import Spark from "./Spark.svelte";
   import Todo from "./Todo.svelte";
@@ -53,12 +54,16 @@
   let opened = $state<Record<string, boolean>>({});
   let past = $state(0); // how many chapters are in History
   let history = $state(false);
-  // Subagents show on the line of the call that started them. A box at the bottom keeps the others: not found in the turns,
-  // or still running in a chapter that is folded or in History.
+  // Subagents show on the line of the call that started them, and in the crew above. A box at the bottom keeps those not found in the turns.
   const home = $derived(new Map(turns.flatMap((t, i) => t.acts.filter((a) => a.tool === "Agent" || a.tool === "Task").map((a) => [subFor(a, s.subs)?.id, keys[i]] as const))));
   const loose = $derived(s.subs.filter((g) => !home.has(g.id)));
   const CREW = 6; // subagents in the crew row; older ones are still on their lines
-  const words: Record<string, string> = { working: "Working…", done: "Done.", idle: "Waiting for you.", error: "Something went wrong." };
+  // What the mascot says: the open request, else the first line of its last reply; nothing rather than a raw command.
+  const says = $derived(s.pending ? gist(s) : line(turns.findLast((t) => t.reply)?.reply ?? ""));
+  // The scene folds into one sticky line while you read down the story; both ends of the threshold differ so it cannot flicker.
+  let folded = $state(false);
+  const scrolled = () => (folded = mid.scrollTop > (folded ? 8 : 80));
+  const running = $derived(s.subs.filter((g) => !g.ended_at));
   /** A crew member's line in the story, opened (its chapter too), else its box at the bottom. */
   async function meet(id: string) {
     const k = home.get(id);
@@ -149,13 +154,17 @@
     </nav>
   {/if}
   <!-- The agent and its crew stay in sight above the story: what it says now, and each subagent, live or done. -->
-  <div class="scene">
+  <div class="scene" class:folded>
     <div class="column">
       <div class="stage">
-        <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} size={96} />
-        <p class="bubble" class:ask={!!need}>{(turns.length && s.subtitle) || words[s.state] || s.state}</p><!-- a new session's spark is already said below -->
+        <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} size={folded ? 36 : 96} />
+        {#if says}
+          {#if s.pending}<button class="bubble ask" title="Answer it" onclick={() => hit(mid.querySelector(".request"), "start")}>{says} <span class="go">Answer ↓</span></button>
+          {:else}<p class="bubble">{says}</p>{/if}
+        {:else}<span class="spacer"></span>{/if}
+        {#if folded}{#each running as g (g.id)}<button class="dot" title="{g.desc || g.kind}: {g.tool || 'starting'}" onclick={() => meet(g.id)}><Mascot id={g.id} state="working" size={20} /></button>{/each}{/if}
       </div>
-      {#if s.subs.length}
+      {#if s.subs.length && !folded}
         <div class="crew">
           {#each s.subs.slice(-CREW) as g (g.id)}
             <button class="mate" class:run={!g.ended_at} title={g.ended_at ? "Show its report" : "Show where it started"} onclick={() => meet(g.id)}>
@@ -168,7 +177,7 @@
       {/if}
     </div>
   </div>
-  <div class="mid" bind:this={mid}>
+  <div class="mid" bind:this={mid} onscroll={scrolled}>
     <div class="column">
       {#if past}
         <button class="hist" aria-expanded={history} onclick={() => (history = !history)}>History <span>{past} earlier message{past === 1 ? "" : "s"}</span></button>
@@ -176,7 +185,7 @@
       {#each turns as t, i (keys[i])}
         {@const last = i === turns.length - 1}
         {#if i >= past || history}
-          <Chapter {t} id={keys[i]} {file} subs={s.subs} live={live && last} pending={last ? s.pending : null} open={!!opened[keys[i]]} toggle={() => (opened[keys[i]] = !opened[keys[i]])} reply={last && t.reply ? said : undefined} />
+          <Chapter {t} id={keys[i]} {file} {meet} subs={s.subs} live={live && last} pending={last ? s.pending : null} open={!!opened[keys[i]]} toggle={() => (opened[keys[i]] = !opened[keys[i]])} reply={last && t.reply ? said : undefined} />
         {/if}
       {:else}<Spark text={s.subtitle} />{/each}
       {#if note}<p class="note" class:bad={s.state === "error"}>{note}</p>{/if}
@@ -256,7 +265,15 @@
   .stage { position: relative; }
   .stage::before { content: ""; position: absolute; left: 112px; top: 50%; width: 12px; height: 12px; background: var(--card); border-radius: 2px; transform: translate(-50%, -50%) rotate(45deg); }
   .stage:has(.ask)::before { background: color-mix(in srgb, var(--need, var(--lime)) 12%, var(--card)); }
-  .bubble { position: relative; flex: 1; margin: 0; background: var(--card); border-radius: 14px; padding: 10px 14px; font-size: 14.5px; line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; user-select: text; }
+  .scene.folded { padding-block: 6px; }
+  .folded .stage::before { left: 52px; }
+  .folded .bubble { -webkit-line-clamp: 1; line-clamp: 1; padding-block: 6px; font-size: 13.5px; }
+  .spacer { flex: 1; }
+  .stage:not(:has(.bubble))::before { content: none; }
+  .dot { flex: none; display: inline-flex; padding: 0; background: none; border: 0; cursor: pointer; }
+  button.bubble { font: inherit; color: var(--text); text-align: left; border: 0; cursor: pointer; }
+  .go { color: var(--need, var(--lime)); font-weight: 600; white-space: nowrap; }
+  .bubble { position: relative; flex: 1; margin: 0; background: var(--card); border-radius: 14px; padding: 10px 14px; font-size: 14.5px; line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; user-select: text; }
   .bubble.ask { background: color-mix(in srgb, var(--need, var(--lime)) 12%, var(--card)); }
   .crew { display: flex; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: none; }
   .mate { flex: 0 0 210px; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 6px; background: var(--card); border: 0; border-left: 3px solid var(--done); border-radius: 10px; font: inherit; color: var(--text); text-align: left; cursor: pointer; }

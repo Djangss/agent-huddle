@@ -16,7 +16,7 @@ export function nextNeed(list: Pick<Session, "id" | "chips" | "updated_at">[], i
 /** What to open when nothing is: the oldest request, else the latest activity. */
 export const first = (list: Pick<Session, "id" | "chips" | "updated_at">[]): string | null => (waiting(list)[0] ?? [...list].sort((a, b) => b.updated_at - a.updated_at)[0])?.id ?? null;
 
-const line = (t: string) => plain(t.replace(/<\/?huddle-todo>/g, "")).split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+export const line = (t: string) => plain(t.replace(/<\/?huddle-todo>/g, "")).split("\n").map((l) => l.trim()).find(Boolean) ?? "";
 
 /** The second line of a row: what matters about this agent now. */
 export function gist(s: Session): string {
