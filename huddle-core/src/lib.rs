@@ -478,37 +478,13 @@ fn todo(msg: &str) -> Vec<String> {
 
 // shortcut: substring match on the lowercased command, no shell parsing; misses obfuscated forms, may flag `echo "rm -rf"`.
 const RISKY: [&str; 13] = ["rm -r", "rm -fr", "git push --force", "git push -f", "git reset --hard", "git clean -f", "drop table", "drop database", "kubectl delete", "mkfs", "dd if=", "chmod -r 777", "> /dev/sd"];
-/// What a session says before its first message. Fixed lines: no model is asked.
-const SPARKS: [&str; 24] = [
-    "One builder, a whole crew. What do we ship today?",
-    "Big companies have meetings. You have agents.",
-    "The idea is yours. The typing is mine.",
-    "Small team, unfair advantage.",
-    "Ship the version that scares you a little.",
-    "Your next company may start with this prompt.",
-    "Yesterday it took a team. Today it takes a sentence.",
-    "Build the thing you keep explaining to people.",
-    "Taste is the moat. Code is the easy part now.",
-    "Done today beats perfect next quarter.",
-    "Dream in years, ship in hours.",
-    "Nobody remembers the roadmap. They remember the launch.",
-    "Start ugly. Start now.",
-    "You bring the vision, I bring the hands.",
-    "Every empire was once an empty folder.",
-    "Make something one person can't live without.",
-    "The future is being built by people who just started.",
-    "Fewer slides, more demos.",
-    "Aim higher: the cost of trying just collapsed.",
-    "Solve your own problem first. Then sell it.",
-    "Curiosity is the best co-founder.",
-    "Talk to users, then talk to me.",
-    "A blank prompt is the best place to be.",
-    "Break it, learn, ship it again.",
-];
+/// What a session says before its first message, one per line. Fixed lines: no model is asked. The app rotates them too (Spark.svelte).
+const SPARKS: &str = include_str!("sparks.txt");
 
 /// The same line for the same session.
 fn spark(id: &str) -> &'static str {
-    SPARKS[id.bytes().fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b.into())) % SPARKS.len()]
+    let lines: Vec<&str> = SPARKS.lines().collect();
+    lines[id.bytes().fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b.into())) % lines.len()]
 }
 
 const TESTS: [&str; 9] = ["cargo test", "pytest", "npm test", "npm run test", "pnpm test", "yarn test", "go test", "make test", "vitest"];
