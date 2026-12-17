@@ -434,6 +434,9 @@ fn release(mut c: UnixStream) {
 /// Send the hook its reply line and clear the card's dialog. "always" needs a rule the card offered.
 fn reply_to(app: &AppHandle, id: &str, choice: &str) {
     let shared = app.state::<Shared>();
+    if id.starts_with(PLACEHOLDER) {
+        return trust_reply(app, &shared, id, choice);
+    }
     if choice == "always" && !shared.lock().unwrap().iter().any(|x| x.id == id && x.pending.as_ref().is_some_and(|p| p.rule.is_some())) {
         return;
     }
@@ -443,6 +446,21 @@ fn reply_to(app: &AppHandle, id: &str, choice: &str) {
     }
     let mut s = shared.lock().unwrap();
     clear_pending(&mut s, id);
+    persist_and_emit(app, &s);
+}
+
+/// A launcher placeholder's trust dialog: type the answer into its pane, only if the dialog is on screen.
+/// Denied: claude exits, so the card goes.
+fn trust_reply(app: &AppHandle, shared: &Shared, id: &str, choice: &str) {
+    let pane = shared.lock().unwrap().iter().find(|x| x.id == id).and_then(|x| x.tmux_pane.clone());
+    let keys = pane.as_deref().and_then(|p| launch::trust_keys(&act::tmux(&["capture-pane", "-p", "-t", p]).ok()?, choice).map(|k| (p, k)));
+    let sent = keys.is_some_and(|(p, k)| act::tmux(&[&["send-keys", "-t", p][..], k].concat()).is_ok());
+    let mut s = shared.lock().unwrap();
+    if sent && choice == "deny" {
+        s.retain(|x| x.id != id);
+    } else {
+        clear_pending(&mut s, id);
+    }
     persist_and_emit(app, &s);
 }
 

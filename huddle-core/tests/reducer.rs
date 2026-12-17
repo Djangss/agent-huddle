@@ -517,6 +517,7 @@ fn placeholder_replaced_by_first_event_from_its_pane() {
     add_placeholder(&mut v, "proj", "/tmp/proj", "%7", 100);
     assert_eq!((v[0].id.as_str(), v[0].dir.as_str(), v[0].need().is_some()), ("new:proj", "proj", true));
     assert!(v[0].subtitle.contains("trust"));
+    assert_eq!(v[0].pending.as_ref().map(|p| (p.tool.as_str(), p.detail.as_str())), Some(("Trust folder", "/tmp/proj")));
     let ev = |pane: &str| serde_json::json!({"session_id": "real", "event": "SessionStart", "cwd": "/tmp/proj", "tmux_pane": pane});
     apply(&mut v, &ev("%8"), 110);
     assert_eq!(v.len(), 2); // other pane: placeholder stays

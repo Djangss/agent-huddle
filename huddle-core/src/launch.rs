@@ -136,6 +136,21 @@ pub fn valid_session_id(id: &str) -> bool {
     (8..=64).contains(&id.len()) && !id.starts_with('-') && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
+/// tmux keys answering Claude Code's folder trust dialog shown on `screen` (`capture-pane` text), or None when it is not on screen.
+/// "allow" moves the cursor to "Yes, I trust this folder" unless it is already there, then confirms; "deny" is the dialog's esc (exit).
+pub fn trust_keys(screen: &str, choice: &str) -> Option<&'static [&'static str]> {
+    if !screen.contains("trust this folder") {
+        return None;
+    }
+    let on_yes = screen.lines().any(|l| l.contains('❯') && l.contains("Yes, I trust"));
+    match choice {
+        "allow" if on_yes => Some(&["Enter"]),
+        "allow" => Some(&["Down", "Enter"]),
+        "deny" => Some(&["Escape"]),
+        _ => None,
+    }
+}
+
 /// Validate, start the tmux session (`resume`: `claude --resume <id>`), bring it to the user. Returns the session name.
 pub fn launch(dir: &str, model: &str, prompt: &str, resume: Option<&str>) -> Result<String, String> {
     let dir = expand(dir);
@@ -167,6 +182,16 @@ pub fn launch(dir: &str, model: &str, prompt: &str, resume: Option<&str>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trust_keys_only_when_the_dialog_shows() {
+        let screen = " Accessing workspace:\n /tmp/x\n ❯ No, exit\n   Yes, I trust this folder\n enter to confirm · esc to cancel";
+        assert_eq!(trust_keys(screen, "allow"), Some(&["Down", "Enter"][..]));
+        assert_eq!(trust_keys(&screen.replace("❯ No", "  No").replace("  Yes", "❯ Yes"), "allow"), Some(&["Enter"][..]));
+        assert_eq!(trust_keys(screen, "deny"), Some(&["Escape"][..]));
+        assert_eq!(trust_keys(screen, "terminal"), None);
+        assert_eq!(trust_keys("> ready\n", "allow"), None); // already trusted: claude's own prompt gets no keys
+    }
 
     #[test]
     fn names() {

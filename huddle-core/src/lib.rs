@@ -765,6 +765,7 @@ impl Session {
             _ if kind == "choice" => "asks a question".into(),
             _ if kind == "plan" => "plan ready".into(),
             _ if kind == "risky" => "risky command".into(),
+            _ if self.pending.is_some() && self.id.starts_with(PLACEHOLDER) => "trust this folder?".into(),
             _ if self.pending.is_some() => "needs permission".into(),
             s if s != State::Working && !self.todo.is_empty() => self.todo[0].clone(),
             s if s != State::Working && self.question.is_some() => self.question.clone().unwrap_or_default(),
@@ -923,6 +924,9 @@ pub fn add_placeholder(sessions: &mut Vec<Session>, name: &str, dir: &str, pane:
     let mut x = Session::new(&id, now);
     (x.cwd, x.dir, x.tmux_pane, x.state) = (dir.into(), base(dir.trim_end_matches('/')).into(), Some(pane.into()), State::Waiting);
     x.alert = Some(Alert { kind: "perm".into(), detail: "Waiting in terminal — trust this folder?".into(), url: None });
+    // Answerable from the widget and the PWA: no hook runs before trust, so the daemon types the answer into the pane.
+    // Not kept across a daemon restart (pending never is): the alert above remains.
+    x.pending = Some(Pending { tool: "Trust folder".into(), detail: dir.into(), questions: None, kind: "perm".into(), plan: None, rule: None, desc: None });
     x.derive(now);
     sessions.push(x);
 }
