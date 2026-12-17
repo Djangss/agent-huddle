@@ -8,7 +8,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import Card from "./Card.svelte";
   import CardMenu from "./CardMenu.svelte";
-  import { copyCode, openPath } from "./md";
+  import { copyCode, openLink, openPath } from "./md";
   import { byProject, type Group } from "./groups";
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
@@ -351,7 +351,7 @@
   });
 </script>
 
-<svelte:document onclickcapture={(e) => (web && openPath(e, (id, title) => (ui.read = { id, title })), copyCode(e, web ? (ui.term.on ? (cmd, el, go) => ((ui.term.req = { cmd, go, id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null }), (ui.term.open = true)) : undefined) : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail)))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
+<svelte:document onclickcapture={(e) => (openLink(e, (url) => void invoke("open_url", { url }).catch(fail)), web && openPath(e, (id, title) => (ui.read = { id, title })), copyCode(e, web ? (ui.term.on ? (cmd, el, go) => ((ui.term.req = { cmd, go, id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null }), (ui.term.open = true)) : undefined) : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail)))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window
   onkeydown={key}
   onresize={hitArea}

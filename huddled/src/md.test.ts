@@ -79,3 +79,14 @@ test("readable: UTF-8 text only", () => {
   assert.equal(readable(new Uint8Array([0x50, 0x4b, 0, 1])), null); // NUL: binary
   assert.equal(readable(new Uint8Array([0xff, 0xd8, 0xff])), null); // not UTF-8
 });
+
+test("https links in agent text become links; nothing else does", () => {
+  const a = (u: string, l = u) => `<a class="link" href="${u}" title="${u}" target="_blank" rel="noopener noreferrer">${l}</a>`;
+  assert.equal(md("See https://github.com/o/r/pull/4."), `<p>See ${a("https://github.com/o/r/pull/4")}.</p>`);
+  assert.equal(md("[the PR](https://x.dev/a_b*c*) now"), `<p>${a("https://x.dev/a_b*c*", "the PR")} now</p>`);
+  assert.equal(md("q https://x.dev/?a=1&b=2, ok"), `<p>q ${a("https://x.dev/?a=1&amp;b=2")}, ok</p>`);
+  assert.equal(md("(https://x.dev/p)"), `<p>(${a("https://x.dev/p")})</p>`);
+  assert.equal(md('"https://x.dev/<script>"'), `<p>&quot;${a("https://x.dev/")}&lt;script&gt;&quot;</p>`);
+  assert.equal(md("`https://x.dev` http://x.dev javascript:alert(1)"), "<p><code>https://x.dev</code> http://x.dev javascript:alert(1)</p>");
+  assert.equal(md("**https://x.dev/a**"), `<p><b>${a("https://x.dev/a")}</b></p>`);
+});

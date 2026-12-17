@@ -1,18 +1,33 @@
-// Tiny markdown subset for agent text: **bold**, *italic*, `code`, fenced code, # headings, "- " / "* " / "1. " lists,
+// Tiny markdown subset for agent text: **bold**, *italic*, `code`, https links (bare or [label](url)), fenced code, # headings, "- " / "* " / "1. " lists,
 // | tables |, paragraphs. Everything is escaped first, so the output only ever contains the tags built here.
 const ENT: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-// \u0000 and \u0001 are internal markers (code spans, sub-items): never taken from the text.
-const esc = (t: string) => t.replace(/[\u0000\u0001]/g, "").replace(/[&<>"']/g, (c) => ENT[c]);
+// \u0000, \u0001 and \u0002 are internal markers (code spans, sub-items, links): never taken from the text.
+const esc = (t: string) => t.replace(/[\u0000-\u0002]/g, "").replace(/[&<>"']/g, (c) => ENT[c]);
 
 // Code spans are set aside first, so **bold `with code` inside** still bolds and stars inside code stay literal.
 const inline = (t: string) => {
   const codes: string[] = [];
   const s = t.replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`);
+  // Links next, so stars or underscores in a URL stay literal. The text is escaped: a URL ends at an entity of < > " '.
+  const as: string[] = [];
+  const a = (url: string, label: string) => `\u0002${as.push(`<a class="link" href="${url}" title="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`) - 1}\u0002`;
   return s
+    .replace(/\[([^\]]+)\]\((https:\/\/[^\s()]+)\)/g, (_, l, u) => a(u, l))
+    .replace(/https:\/\/(?:(?!&(?:lt|gt|quot|#39);)[^\s()\u0000\u0002])*(?:(?!&(?:lt|gt|quot|#39);)[^\s().,;:!?*\u0000\u0002])/g, (u) => a(u, u))
     .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
     .replace(/(^|[^\w*])\*(\S[^*]*?)\*(?!\w)/g, "$1<i>$2</i>")
-    .replace(/\u0000(\d+)\u0000/g, (_, i) => `<code${isPath(codes[+i]) ? ' class="path"' : ""}>${codes[+i]}</code>`);
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => `<code${isPath(codes[+i]) ? ' class="path"' : ""}>${codes[+i]}</code>`)
+    .replace(/\u0002(\d+)\u0002/g, (_, i) => as[+i]);
 };
+
+/** A click on a link in agent text: the browser on the desktop (the widget would navigate itself), a new tab on the web. */
+export function openLink(e: MouseEvent, open: (url: string) => void) {
+  const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a.link");
+  if (!a) return;
+  e.preventDefault();
+  e.stopPropagation();
+  open(a.href);
+}
 
 /** A code span that names a file: a path with a `/`, or `name.ext`; `:line` allowed. The phone opens it on tap. */
 export const isPath = (c: string) => /^[\w.~@+-]*\/?([\w.@+-]+\/)*[\w@+-][\w.@+-]*(:\d+){0,2}$/.test(c) && (c.includes("/") || /\.[a-z][a-z0-9]{0,4}(:\d+){0,2}$/i.test(c)) && !c.endsWith("/");

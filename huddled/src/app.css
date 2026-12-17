@@ -104,6 +104,8 @@ header button.on { color: var(--lime); }
 .md :is(ul, ol) { padding-left: 18px; }
 .md pre { background: #1c1c1c; padding: 6px 8px; border-radius: 6px; overflow-x: auto; }
 .md code { font: 11.5px "JetBrains Mono", ui-monospace, monospace; background: #2c2c2c; color: #f0f0f0; padding: 1px 5px; border-radius: 4px; }
+.md a.link { color: inherit; text-decoration: underline; text-decoration-color: var(--lime); text-underline-offset: 2px; overflow-wrap: anywhere; cursor: pointer; }
+.md a.link:hover { color: var(--lime); }
 .md pre { border: 1px solid #333; }
 /* thin scrollbar: the default one is taller than a line and hides a one-line command */
 .md pre { scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
