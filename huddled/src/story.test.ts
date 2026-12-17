@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chapter, kinds, merge, stages, subFor } from "./story.ts";
+import { chapter, handBack, kinds, merge, stages, subFor } from "./story.ts";
 import { age, first, gist, look, nextNeed, unread } from "./inbox.ts";
 import type { Act, Session, Turn } from "./types.ts";
 
@@ -104,4 +104,11 @@ test("each Agent call gets its own line, linked to the subagent it started", () 
   assert.equal(subFor(evs[0].acts[0], subs)?.id, "a"); // same text, the one started before the call is not it
   assert.equal(subFor(act("Agent", "Write ACES pass…", { at: 11 }), subs)?.id, "b"); // the call's arg is cut
   assert.equal(subFor(act("Agent", "Something else", { at: 11 }), subs), undefined); // an empty desc matches nothing
+});
+
+test("a subagent's hand-back is told apart from a user message", () => {
+  const p = 'Another Claude session sent a message:\n<agent-message from="a6069">\n[Subagent hand-back] The text below is the final report. The report follows:\n  **Done.**\n    - nested\n</agent-message>\n\nThat "other Claude session"…';
+  assert.deepEqual(handBack(p), { id: "a6069", report: "**Done.**\n  - nested" });
+  assert.equal(handBack("<agent-message from=\"x\">\nhello from a teammate</agent-message>"), null); // not a hand-back
+  assert.equal(handBack("fix the tests"), null);
 });

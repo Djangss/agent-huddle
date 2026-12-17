@@ -113,6 +113,15 @@ export function subFor(a: Act, subs: Sub[]): Sub | undefined {
     .sort((x, y) => x.started_at - y.started_at)[0];
 }
 
+/** A background subagent's report, which Claude Code hands back as a message in the user's place: whose it is (its agent id) and the report, un-indented. */
+export function handBack(prompt: string): { id: string; report: string } | null {
+  const m = /<agent-message from="([^"]+)">\n?([\s\S]*?)(?:<\/agent-message>|$)/.exec(prompt);
+  if (!m || !m[2].includes("[Subagent hand-back]")) return null;
+  const at = m[2].indexOf("The report follows:");
+  const body = at < 0 ? m[2].split("\n").slice(1).join("\n") : m[2].slice(at + "The report follows:".length);
+  return { id: m[1], report: body.replace(/^ {2}/gm, "").trim() };
+}
+
 /** Where the work is: only what happened or is happening, plus the merge of a PR that exists. Empty when there is nothing of it. */
 export function stages(s: Pick<Session, "issue" | "pr" | "pr_watch" | "pending" | "state">, turns: Turn[]): Step[] {
   const out: Step[] = [];

@@ -2,33 +2,38 @@
   import type { Snippet } from "svelte";
   import { md, plain } from "./md";
   import Mascot from "./Mascot.svelte";
-  import { chapter, kinds, say, subFor, when, type Stage } from "./story";
+  import { chapter, handBack, kinds, say, subFor, when, type Stage } from "./story";
   import type { Session, Sub, Turn } from "./types";
   // One message of the user and what the agent did with it. `reply`: how the last chapter renders its reply (with the checklist). `subs`: the session's subagents, shown on the line of the call that started them.
   let { t, id, live, pending, open, toggle, file, reply, subs = [] }: { t: Turn; id: string; live: boolean; pending: Session["pending"]; open: boolean; toggle: () => void; file: (name: string) => void; reply?: Snippet; subs?: Sub[] } = $props();
   const evs = $derived(open ? chapter(t, live, pending) : []);
   const bare = (x: string) => x.replace(/<\/?huddle-todo>/g, "");
   const first = $derived(plain(bare(t.reply ?? "")).split("\n").find((l) => l.trim()) ?? "");
+  // A subagent's report handed back in the user's place: headed by who sent it, the report folded under it.
+  const back = $derived(handBack(t.prompt));
+  const from = $derived(back && subs.find((g) => g.id === back.id));
   const mark = (ok: boolean | null) => (ok === null ? (live ? "running" : "did not finish") : ok ? "" : "failed");
 </script>
 
 <section class="ch" class:open data-turn={id}>
   <button class="head" aria-expanded={open} onclick={toggle}>
-    <b>{t.prompt || "(no text)"}</b>
+    {#if back}<span class="back"><Mascot id={back.id} state="done" size={20} /><b>{from?.desc || "A subagent"}</b><span class="said-back">reported back</span></span>
+    {:else}<b>{t.prompt || "(no text)"}</b>{/if}
     {#if !open && first}<span class="sum">{first}</span>{/if}
     <small>{when(t, new Date(), live)}</small>
   </button>
   {#if open}
     <div class="in">
+      {#if back}<details class="report"><summary>Its report</summary><div class="md">{@html md(back.report)}</div></details>{/if}
       {#if evs.length || t.cut}
         <ul class="tl">
           {#if t.cut}<li class="ev"><div class="line"><i>Earlier</i><span>{t.cut} older steps are not kept</span></div></li>{/if}
           {#each evs as e}
             {@const g = e.kind === "asked" ? subFor(e.acts[0], subs) : undefined}
-            <li class="ev {e.tone}" class:sub={g} class:run={g && !g.ended_at} class:fin={!!g?.ended_at} data-stage={e.stage}>
+            <li class="ev {e.tone}" data-sub={g?.id} class:sub={g} class:run={g && !g.ended_at} class:fin={!!g?.ended_at} data-stage={e.stage}>
               {#if g}
                 <details>
-                  <summary class="line"><i>Delegated</i><span class="who"><Mascot id={g.id} state={g.ended_at ? "done" : "working"} size={20} /><b class="kind">{g.kind}</b><span class="desc">{g.desc || g.kind}</span></span><em class="st">{g.ended_at ? "done" : g.tool || "starting"}</em></summary>
+                  <summary class="line"><i>Delegated</i><span class="who"><Mascot id={g.id} state={g.ended_at ? "done" : "working"} size={32} /><b class="kind">{g.kind}</b><span class="desc">{g.desc || g.kind}</span></span><em class="st">{g.ended_at ? "report" : g.tool || "starting"}</em></summary>
                   <div class="md rep">{#if g.result}{@html md(g.result)}{:else}{g.ended_at ? "Done, no result." : "Still running."}{/if}</div>
                 </details>
               {:else if e.acts.length}
@@ -97,6 +102,13 @@
   .ev.sub.run .st { color: var(--lime); }
   .ev.sub.fin .st { color: var(--done); }
   .rep { margin: 2px 8px 8px 102px; color: #bdbdbd; font-size: 13px; max-height: 40vh; overflow-y: auto; scrollbar-width: thin; user-select: text; overflow-wrap: anywhere; }
+  .back { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .back b, .open .head .back b { flex: 0 1 auto; max-width: none; }
+  .said-back { flex: none; color: #a0a0a0; }
+  .report { margin: 4px 0 10px; border-left: 3px solid var(--done); border-radius: 7px; background: #1c1c1c; padding: 4px 10px; }
+  .report summary { color: #a0a0a0; font-size: 13px; padding: 2px 0; }
+  .report .md { margin: 4px 0; color: #bdbdbd; font-size: 13px; max-height: 40vh; overflow-y: auto; scrollbar-width: thin; user-select: text; overflow-wrap: anywhere; }
+  .ev.sub .line { align-items: center; }
   .think { color: #a0a0a0; padding: 2px 0 4px 8px; }
   .said { font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
 </style>

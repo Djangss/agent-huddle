@@ -56,10 +56,22 @@
   // Subagents show on the line of the call that started them. A box at the bottom keeps the others: not found in the turns,
   // or still running in a chapter that is folded or in History.
   const home = $derived(new Map(turns.flatMap((t, i) => t.acts.filter((a) => a.tool === "Agent" || a.tool === "Task").map((a) => [subFor(a, s.subs)?.id, keys[i]] as const))));
-  const loose = $derived(s.subs.filter((g) => {
-    const k = home.get(g.id);
-    return !k || (!g.ended_at && !(opened[k] && (history || keys.indexOf(k) >= past)));
-  }));
+  const loose = $derived(s.subs.filter((g) => !home.has(g.id)));
+  const CREW = 6; // subagents in the crew row; older ones are still on their lines
+  const words: Record<string, string> = { working: "Working…", done: "Done.", idle: "Waiting for you.", error: "Something went wrong." };
+  /** A crew member's line in the story, opened (its chapter too), else its box at the bottom. */
+  async function meet(id: string) {
+    const k = home.get(id);
+    if (k) {
+      opened[k] = true;
+      if (keys.indexOf(k) < past) history = true;
+      await tick();
+    }
+    const el = mid.querySelector<HTMLElement>(`[data-sub="${CSS.escape(id)}"]`);
+    const box = el?.querySelector("details") ?? (el instanceof HTMLDetailsElement ? el : null);
+    if (box) box.open = true;
+    hit(el, "start"); // its report opens below it: centred, a long one would push the line out of sight
+  }
   $effect.pre(() => {
     const ks = keys;
     untrack(() => {
@@ -78,9 +90,9 @@
     left = mid.scrollTop;
   });
 
-  const hit = (el: Element | null | undefined) => {
+  const hit = (el: Element | null | undefined, block: ScrollLogicalPosition = "center") => {
     if (!el) return;
-    el.scrollIntoView({ block: "center" });
+    el.scrollIntoView({ block });
     el.classList.remove("hit");
     void (el as HTMLElement).offsetWidth; // restarts the highlight
     el.classList.add("hit");
@@ -121,7 +133,6 @@
 
 <div class="detail desk-detail" data-drop={s.id} data-session={s.id} data-menu={s.id} data-need={need?.icon}>
   <div class="top">
-    <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} size={44} />
     <div class="who">
       <h2>{nick(s.id)} <span>{s.task ?? s.dir}</span></h2>
       <div class="sub"><span class="dir" title={s.cwd}>{s.dir}</span><Refs issue={s.issue} pr={s.pr} view={s.pr_watch.view} {fail} />{#if flash}<b class="flash">{flash}</b>{/if}</div>
@@ -137,6 +148,26 @@
       {/each}
     </nav>
   {/if}
+  <!-- The agent and its crew stay in sight above the story: what it says now, and each subagent, live or done. -->
+  <div class="scene">
+    <div class="column">
+      <div class="stage">
+        <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} size={96} />
+        <p class="bubble" class:ask={!!need}>{(turns.length && s.subtitle) || words[s.state] || s.state}</p><!-- a new session's spark is already said below -->
+      </div>
+      {#if s.subs.length}
+        <div class="crew">
+          {#each s.subs.slice(-CREW) as g (g.id)}
+            <button class="mate" class:run={!g.ended_at} title={g.ended_at ? "Show its report" : "Show where it started"} onclick={() => meet(g.id)}>
+              <Mascot id={g.id} state={g.ended_at ? "done" : "working"} size={44} />
+              <span class="tx"><b>{g.desc || g.kind}</b><span class="st">{g.ended_at ? "done" : g.tool || "starting"}</span></span>
+            </button>
+          {/each}
+          {#if s.subs.length > CREW}<span class="more">+{s.subs.length - CREW} earlier</span>{/if}
+        </div>
+      {/if}
+    </div>
+  </div>
   <div class="mid" bind:this={mid}>
     <div class="column">
       {#if past}
@@ -159,8 +190,8 @@
         </details>
       {/if}
       {#each loose as g (g.id)}
-        <details class="box">
-          <summary>{g.kind} <span>{g.desc}</span> <em>{g.ended_at ? "done" : g.tool || "starting"}</em></summary>
+        <details class="box" data-sub={g.id}>
+          <summary><Mascot id={g.id} state={g.ended_at ? "done" : "working"} size={20} /> {g.kind} <span>{g.desc}</span> <em>{g.ended_at ? "done" : g.tool || "starting"}</em></summary>
           <div class="md">{#if g.result}{@html md(g.result)}{:else}{g.ended_at ? "Done, no result." : "Still running."}{/if}</div>
         </details>
       {/each}
@@ -217,6 +248,27 @@
   .bad > .mk { background: #ef5350; border-color: #ef5350; }
   .old > .mk { color: #d6d6d6; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .scene { flex: none; padding: 12px 14px 10px 24px; border-bottom: 1px solid #2e2e2e; scrollbar-gutter: stable; overflow: hidden; }
+  .scene .column { gap: 10px; }
+  .stage { display: flex; align-items: center; gap: 16px; }
+  .stage > :global(*:first-child) { flex: none; }
+  /* the speech bubble: its tail points left at the mascot */
+  .stage { position: relative; }
+  .stage::before { content: ""; position: absolute; left: 112px; top: 50%; width: 12px; height: 12px; background: var(--card); border-radius: 2px; transform: translate(-50%, -50%) rotate(45deg); }
+  .stage:has(.ask)::before { background: color-mix(in srgb, var(--need, var(--lime)) 12%, var(--card)); }
+  .bubble { position: relative; flex: 1; margin: 0; background: var(--card); border-radius: 14px; padding: 10px 14px; font-size: 14.5px; line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; user-select: text; }
+  .bubble.ask { background: color-mix(in srgb, var(--need, var(--lime)) 12%, var(--card)); }
+  .crew { display: flex; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: none; }
+  .mate { flex: 0 0 210px; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 6px; background: var(--card); border: 0; border-left: 3px solid var(--done); border-radius: 10px; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+  .mate.run { border-left-color: var(--lime); }
+  .mate:hover { background: #2c2c2c; }
+  .mate > :global(*:first-child) { flex: none; }
+  .tx { min-width: 0; display: flex; flex-direction: column; }
+  .tx b { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tx .st { font-size: 12px; color: var(--done); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mate.run .st { color: var(--lime); }
+  .more { flex: none; font-size: 12px; color: #a0a0a0; }
+  .box summary :global(svg), .box summary > :global(*:first-child) { vertical-align: middle; }
   .mid { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 14px 20px 24px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; position: relative; }
   .column { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   .column > :global(*) { flex: none; min-width: 0; }
