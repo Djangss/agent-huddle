@@ -13,7 +13,7 @@
   import Queued from "./Queued.svelte";
   import Refs from "./Refs.svelte";
   import Reply from "./Reply.svelte";
-  import { chapter, known, merge, stages, type Stage } from "./story";
+  import { chapter, known, merge, stages, subFor, type Stage } from "./story";
   import Summary from "./Summary.svelte";
   import Spark from "./Spark.svelte";
   import Todo from "./Todo.svelte";
@@ -53,6 +53,13 @@
   let opened = $state<Record<string, boolean>>({});
   let past = $state(0); // how many chapters are in History
   let history = $state(false);
+  // Subagents show on the line of the call that started them. A box at the bottom keeps the others: not found in the turns,
+  // or still running in a chapter that is folded or in History.
+  const home = $derived(new Map(turns.flatMap((t, i) => t.acts.filter((a) => a.tool === "Agent" || a.tool === "Task").map((a) => [subFor(a, s.subs)?.id, keys[i]] as const))));
+  const loose = $derived(s.subs.filter((g) => {
+    const k = home.get(g.id);
+    return !k || (!g.ended_at && !(opened[k] && (history || keys.indexOf(k) >= past)));
+  }));
   $effect.pre(() => {
     const ks = keys;
     untrack(() => {
@@ -138,7 +145,7 @@
       {#each turns as t, i (keys[i])}
         {@const last = i === turns.length - 1}
         {#if i >= past || history}
-          <Chapter {t} id={keys[i]} {file} live={live && last} pending={last ? s.pending : null} open={!!opened[keys[i]]} toggle={() => (opened[keys[i]] = !opened[keys[i]])} reply={last && t.reply ? said : undefined} />
+          <Chapter {t} id={keys[i]} {file} subs={s.subs} live={live && last} pending={last ? s.pending : null} open={!!opened[keys[i]]} toggle={() => (opened[keys[i]] = !opened[keys[i]])} reply={last && t.reply ? said : undefined} />
         {/if}
       {:else}<Spark text={s.subtitle} />{/each}
       {#if note}<p class="note" class:bad={s.state === "error"}>{note}</p>{/if}
@@ -151,7 +158,7 @@
           <ul>{#each s.todos as t}<li class={t.status}>{t.status === "completed" ? "✓" : t.status === "in_progress" ? "•" : "○"} {t.content}</li>{/each}</ul>
         </details>
       {/if}
-      {#each s.subs as g (g.id)}
+      {#each loose as g (g.id)}
         <details class="box">
           <summary>{g.kind} <span>{g.desc}</span> <em>{g.ended_at ? "done" : g.tool || "starting"}</em></summary>
           <div class="md">{#if g.result}{@html md(g.result)}{:else}{g.ended_at ? "Done, no result." : "Still running."}{/if}</div>

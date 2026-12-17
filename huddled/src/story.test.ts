@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chapter, kinds, merge, stages } from "./story.ts";
+import { chapter, kinds, merge, stages, subFor } from "./story.ts";
 import { age, first, gist, look, nextNeed, unread } from "./inbox.ts";
 import type { Act, Session, Turn } from "./types.ts";
 
@@ -94,4 +94,14 @@ test("the second line says what matters", () => {
 test("news of another PR is not a stage of this one", () => {
   const stage = (desc: string) => chapter(turn(act("PR", "", { desc })), false)[0].stage;
   assert.deepEqual(["CI passed", "PR merged", "PR #4: CI passed", "PR #4: merged"].map(stage), ["ci", "merge", null, null]);
+});
+
+test("each Agent call gets its own line, linked to the subagent it started", () => {
+  const evs = chapter(turn(act("Agent", "Benchmark tone curves", { at: 10 }), act("Agent", "Write ACES pass", { at: 11 })), false);
+  assert.deepEqual(evs.map((e) => [e.word, e.acts.length]), [["Delegated", 1], ["Delegated", 1]]);
+  const sub = (id: string, desc: string, started_at: number) => ({ id, kind: "Explore", desc, background: false, started_at, ended_at: null, tool: "", tools: 0, output: [], result: "" });
+  const subs = [sub("old", "Benchmark tone curves", 1), sub("a", "Benchmark tone curves", 12), sub("b", "Write ACES pass for the HDR path", 11), sub("x", "", 11)];
+  assert.equal(subFor(evs[0].acts[0], subs)?.id, "a"); // same text, the one started before the call is not it
+  assert.equal(subFor(act("Agent", "Write ACES pass…", { at: 11 }), subs)?.id, "b"); // the call's arg is cut
+  assert.equal(subFor(act("Agent", "Something else", { at: 11 }), subs), undefined); // an empty desc matches nothing
 });

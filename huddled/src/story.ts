@@ -1,4 +1,4 @@
-import type { Act, Session, Turn } from "./types";
+import type { Act, Session, Sub, Turn } from "./types";
 
 // The story of a session, told by fixed rules from its tool calls: nothing here guesses a reason.
 export type Kind = "looked" | "changed" | "ran" | "asked" | "checked" | "decided" | "delivered" | "github";
@@ -73,7 +73,8 @@ export function chapter(t: Turn, live: boolean, pending: Session["pending"] = nu
     for (const kind of kinds(a)) {
       const step = kind === "checked" || kind === "decided" || kind === "delivered" || kind === "github";
       const last = out.at(-1);
-      if (!step) {
+      if (kind === "asked") out.push({ kind, acts: [a] }); // one line per subagent: it links to that subagent
+      else if (!step) {
         const same = out.slice(from).find((e) => e.kind === kind);
         if (same) same.acts.push(a);
         else out.push({ kind, acts: [a] });
@@ -100,6 +101,16 @@ export function chapter(t: Turn, live: boolean, pending: Session["pending"] = nu
   });
   if (live && pending && !evs.some((e) => e.word === "Waiting")) evs.push({ kind: "decided", word: "Waiting", text: pending.kind === "choice" ? "A question for you" : pending.kind === "plan" ? "Plan ready, needs your approval" : `Permission for ${pending.tool}`, tone: "live", acts: [], stage: pending.kind === "plan" ? "plan" : null });
   return evs;
+}
+
+/** The subagent an Agent call started: same description (the call's arg is cut, the subagent's desc too), started at or just after the call, the closest first. */
+export function subFor(a: Act, subs: Sub[]): Sub | undefined {
+  const cut = (x: string) => x.replace(/…$/, "").split(/\s+/).join(" ");
+  const d = cut(a.arg);
+  if (!d) return undefined;
+  return subs
+    .filter((g) => { const e = cut(g.desc); return !!e && (e.startsWith(d) || d.startsWith(e)) && g.started_at >= a.at - 2 && g.started_at - a.at < 120; })
+    .sort((x, y) => x.started_at - y.started_at)[0];
 }
 
 /** Where the work is: only what happened or is happening, plus the merge of a PR that exists. Empty when there is nothing of it. */

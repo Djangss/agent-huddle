@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { md, plain } from "./md";
-  import { chapter, kinds, say, when, type Stage } from "./story";
-  import type { Session, Turn } from "./types";
-  // One message of the user and what the agent did with it. `reply`: how the last chapter renders its reply (with the checklist).
-  let { t, id, live, pending, open, toggle, file, reply }: { t: Turn; id: string; live: boolean; pending: Session["pending"]; open: boolean; toggle: () => void; file: (name: string) => void; reply?: Snippet } = $props();
+  import Mascot from "./Mascot.svelte";
+  import { chapter, kinds, say, subFor, when, type Stage } from "./story";
+  import type { Session, Sub, Turn } from "./types";
+  // One message of the user and what the agent did with it. `reply`: how the last chapter renders its reply (with the checklist). `subs`: the session's subagents, shown on the line of the call that started them.
+  let { t, id, live, pending, open, toggle, file, reply, subs = [] }: { t: Turn; id: string; live: boolean; pending: Session["pending"]; open: boolean; toggle: () => void; file: (name: string) => void; reply?: Snippet; subs?: Sub[] } = $props();
   const evs = $derived(open ? chapter(t, live, pending) : []);
   const bare = (x: string) => x.replace(/<\/?huddle-todo>/g, "");
   const first = $derived(plain(bare(t.reply ?? "")).split("\n").find((l) => l.trim()) ?? "");
@@ -23,8 +24,14 @@
         <ul class="tl">
           {#if t.cut}<li class="ev"><div class="line"><i>Earlier</i><span>{t.cut} older steps are not kept</span></div></li>{/if}
           {#each evs as e}
-            <li class="ev {e.tone}" data-stage={e.stage}>
-              {#if e.acts.length}
+            {@const g = e.kind === "asked" ? subFor(e.acts[0], subs) : undefined}
+            <li class="ev {e.tone}" class:sub={g} class:run={g && !g.ended_at} class:fin={!!g?.ended_at} data-stage={e.stage}>
+              {#if g}
+                <details>
+                  <summary class="line"><i>Delegated</i><span class="who"><Mascot id={g.id} state={g.ended_at ? "done" : "working"} size={20} /><b class="kind">{g.kind}</b><span class="desc">{g.desc || g.kind}</span></span><em class="st">{g.ended_at ? "done" : g.tool || "starting"}</em></summary>
+                  <div class="md rep">{#if g.result}{@html md(g.result)}{:else}{g.ended_at ? "Done, no result." : "Still running."}{/if}</div>
+                </details>
+              {:else if e.acts.length}
                 <details>
                   <summary class="line"><i>{e.word}</i><span>{e.text}</span><em>details</em></summary>
                   <ul class="acts">
@@ -77,6 +84,19 @@
   .acts .bad { color: #ff8a80; }
   .add { color: #7ee787; }
   .del { color: #ff8a80; }
+  /* a subagent on the line of the call that started it: lime edge while it runs, teal once done */
+  .ev.sub { background: #1c1c1c; margin: 3px 0; box-shadow: inset 3px 0 0 #555; }
+  .ev.sub.run { box-shadow: inset 3px 0 0 var(--lime); }
+  .ev.sub.fin { box-shadow: inset 3px 0 0 var(--done); }
+  .ev.sub.run::before { background: var(--lime); }
+  .ev.sub.fin::before { background: var(--done); }
+  .who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .who .kind { flex: none; font-weight: 400; font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; }
+  .who .desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
+  .ev.sub .st { text-decoration: none; white-space: nowrap; }
+  .ev.sub.run .st { color: var(--lime); }
+  .ev.sub.fin .st { color: var(--done); }
+  .rep { margin: 2px 8px 8px 102px; color: #bdbdbd; font-size: 13px; max-height: 40vh; overflow-y: auto; scrollbar-width: thin; user-select: text; overflow-wrap: anywhere; }
   .think { color: #a0a0a0; padding: 2px 0 4px 8px; }
   .said { font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
 </style>
