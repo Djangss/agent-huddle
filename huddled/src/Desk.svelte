@@ -3,7 +3,7 @@
   import Ask from "./Ask.svelte";
   import Changes from "./Changes.svelte";
   import Chapter from "./Chapter.svelte";
-  import { detailView, splitTodo } from "./detail";
+  import { detailView, sentence, splitTodo } from "./detail";
   import Footer from "./Footer.svelte";
   import Mascot from "./Mascot.svelte";
   import { md } from "./md";
@@ -58,11 +58,15 @@
   const home = $derived(new Map(turns.flatMap((t, i) => t.acts.filter((a) => a.tool === "Agent" || a.tool === "Task").map((a) => [subFor(a, s.subs)?.id, keys[i]] as const))));
   const loose = $derived(s.subs.filter((g) => !home.has(g.id)));
   const CREW = 6; // subagents in the crew row; older ones are still on their lines
-  // What the mascot says: the open request, else the first line of its last reply; nothing rather than a raw command.
-  const says = $derived(s.pending ? gist(s) : line(turns.findLast((t) => t.reply)?.reply ?? ""));
+  // What the mascot says: the open request, else the first sentence of its last reply; nothing rather than a raw command or cut text.
+  const says = $derived(sentence(s.pending ? gist(s) : line(turns.findLast((t) => t.reply)?.reply ?? "")));
   // The scene folds into one sticky line while you read down the story; both ends of the threshold differ so it cannot flicker.
   let folded = $state(false);
-  const scrolled = () => (folded = mid.scrollTop > (folded ? 8 : 80));
+  const words: Record<string, string> = { working: "Working", done: "Done", idle: "Idle", waiting: "Needs you", error: "Error", ended: "Ended" }; // short: never cut
+  // Only your own scrolling folds it: the jump to the reply on opening must not shrink the scene under your eyes.
+  let yours = false;
+  const touched = () => (yours = true);
+  const scrolled = () => yours && (folded = mid.scrollTop > (folded ? 8 : 80));
   const running = $derived(s.subs.filter((g) => !g.ended_at));
   /** A crew member's line in the story, opened (its chapter too), else its box at the bottom. */
   async function meet(id: string) {
@@ -157,11 +161,10 @@
   <div class="scene" class:folded>
     <div class="column">
       <div class="stage">
-        <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} size={folded ? 36 : 96} />
-        {#if says}
-          {#if s.pending}<button class="bubble ask" title="Answer it" onclick={() => hit(mid.querySelector(".request"), "start")}>{says} <span class="go">Answer ↓</span></button>
-          {:else}<p class="bubble">{says}</p>{/if}
-        {:else}<span class="spacer"></span>{/if}
+        <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} size={folded ? 44 : 96} />
+        {#if s.pending}<button class="bubble ask" title="Answer it" onclick={() => hit(mid.querySelector(".request"), "start")}>{#if !folded}{says} {/if}<span class="go">Answer ↓</span></button>
+        {:else if says && !folded}<p class="bubble">{says}</p>
+        {:else if folded}<span class="state">{words[s.state] ?? s.state}</span>{/if}
         {#if folded}{#each running as g (g.id)}<button class="dot" title="{g.desc || g.kind}: {g.tool || 'starting'}" onclick={() => meet(g.id)}><Mascot id={g.id} state="working" size={20} /></button>{/each}{/if}
       </div>
       {#if s.subs.length && !folded}
@@ -177,7 +180,8 @@
       {/if}
     </div>
   </div>
-  <div class="mid" bind:this={mid} onscroll={scrolled}>
+  <!-- svelte-ignore a11y_no_static_element_interactions (these only note that you, not the page, moved the story) -->
+  <div class="mid" bind:this={mid} onscroll={scrolled} onwheel={touched} ontouchstart={touched} onkeydown={touched} onpointerdown={touched}>
     <div class="column">
       {#if past}
         <button class="hist" aria-expanded={history} onclick={() => (history = !history)}>History <span>{past} earlier message{past === 1 ? "" : "s"}</span></button>
@@ -261,19 +265,16 @@
   .scene .column { gap: 10px; }
   .stage { display: flex; align-items: center; gap: 16px; }
   .stage > :global(*:first-child) { flex: none; }
-  /* the speech bubble: its tail points left at the mascot */
-  .stage { position: relative; }
-  .stage::before { content: ""; position: absolute; left: 112px; top: 50%; width: 12px; height: 12px; background: var(--card); border-radius: 2px; transform: translate(-50%, -50%) rotate(45deg); }
-  .stage:has(.ask)::before { background: color-mix(in srgb, var(--need, var(--lime)) 12%, var(--card)); }
   .scene.folded { padding-block: 6px; }
-  .folded .stage::before { left: 52px; }
-  .folded .bubble { -webkit-line-clamp: 1; line-clamp: 1; padding-block: 6px; font-size: 13.5px; }
-  .spacer { flex: 1; }
-  .stage:not(:has(.bubble))::before { content: none; }
+  .folded .stage { gap: 10px; }
+  .state { color: #a0a0a0; font-size: 13px; }
+  .folded .bubble { flex: none; padding-block: 6px; font-size: 13.5px; }
   .dot { flex: none; display: inline-flex; padding: 0; background: none; border: 0; cursor: pointer; }
   button.bubble { font: inherit; color: var(--text); text-align: left; border: 0; cursor: pointer; }
   .go { color: var(--need, var(--lime)); font-weight: 600; white-space: nowrap; }
-  .bubble { position: relative; flex: 1; margin: 0; background: var(--card); border-radius: 14px; padding: 10px 14px; font-size: 14.5px; line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; user-select: text; }
+  /* its tail points left at the mascot; the bubble's own corner, so no bubble means no tail */
+  .bubble::before { content: ""; position: absolute; left: 0; top: 50%; width: 12px; height: 12px; background: inherit; border-radius: 2px; transform: translate(-50%, -50%) rotate(45deg); }
+  .bubble { position: relative; flex: 1; margin: 0; background: var(--card); border-radius: 14px; padding: 10px 14px; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; user-select: text; }
   .bubble.ask { background: color-mix(in srgb, var(--need, var(--lime)) 12%, var(--card)); }
   .crew { display: flex; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: none; }
   .mate { flex: 0 0 210px; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 6px; background: var(--card); border: 0; border-left: 3px solid var(--done); border-radius: 10px; font: inherit; color: var(--text); text-align: left; cursor: pointer; }

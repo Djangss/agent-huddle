@@ -39,6 +39,12 @@ export const ciWord = (v: Pick<PrView, "ci" | "failed">): string => (v.ci ? `CI 
 export const reviewWord = (v: Pick<PrView, "threads" | "changes">): string =>
   [v.threads ? `${v.threads} review thread${v.threads > 1 ? "s" : ""}` : "", v.changes ? "changes requested" : ""].filter(Boolean).join(", ");
 
+/** The first sentence of a line, whole, or "" when it is longer than `max`: a bubble never shows cut text. */
+export function sentence(line: string, max = 180): string {
+  const one = (/^.*?[.!?…](?=\s|$)/.exec(line)?.[0] ?? line).trim();
+  return one.length > max ? "" : one;
+}
+
 /** The subagent shown in the bubble, or null (none picked, or it is gone): the bubble then falls back to the session. */
 export const pickSub = (s: Session, id: string | null): Sub | null => (id && s.subs.find((g) => g.id === id)) || null;
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ciWord, detailView, pickSub, recap, reviewWord, splitTodo } from "./detail.ts";
+import { ciWord, detailView, pickSub, recap, reviewWord, sentence, splitTodo } from "./detail.ts";
 import type { Session, Sub } from "./types.ts";
 
 const mk = (over: Partial<Session>): Session =>
@@ -67,4 +67,11 @@ test("review in words", () => {
   assert.equal(reviewWord({ threads: 0, changes: false }), "");
   assert.equal(reviewWord({ threads: 1, changes: false }), "1 review thread");
   assert.equal(reviewWord({ threads: 3, changes: true }), "3 review threads, changes requested");
+});
+
+test("a bubble says a whole first sentence, or nothing", () => {
+  assert.equal(sentence("Done. Tests pass."), "Done.");
+  assert.equal(sentence("Keep the block? Or drop it."), "Keep the block?");
+  assert.equal(sentence("v1.2 is out and works"), "v1.2 is out and works"); // a dot inside a word is no end
+  assert.equal(sentence("x".repeat(200)), ""); // too long: not cut, left out
 });
