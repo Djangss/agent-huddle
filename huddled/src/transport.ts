@@ -2,6 +2,7 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
 import { homeDir as tauriHomeDir } from "@tauri-apps/api/path";
+import { entry } from "./fresh.ts";
 
 export const web = typeof window !== "undefined" && !("__TAURI_INTERNALS__" in window);
 
@@ -51,6 +52,7 @@ function connect(attempt = 0, dropped = false) {
     ws.send(document.visibilityState); // huddled skips Web Push while a page is on screen
     status.forEach((f) => f(true));
     // Events carry full snapshots, so a missed one is fixed by fetching the list again.
+    if (dropped) fresh();
     if (dropped) webInvoke("get_sessions").then((p) => listeners.get("sessions")?.forEach((f) => f({ payload: p })), () => {});
   };
   ws.onmessage = (m) => {
@@ -66,6 +68,17 @@ function connect(attempt = 0, dropped = false) {
   };
 }
 
+/** huddled was reinstalled while this page stayed open: reload, or calls go out in the old shape (#173).
+ *  Not while a field has focus (a reply would be lost): the next reconnect or return to the foreground checks again. */
+function fresh() {
+  const loaded = entry(document.head.outerHTML);
+  // no-store: sw.js lets it through to the network instead of answering with the cached page.
+  fetch("/", { cache: "no-store", credentials: "include" }).then((r) => (r.ok ? r.text() : "")).then((html) => {
+    const now = entry(html);
+    if (loaded && now && now !== loaded && !document.activeElement?.matches("input, textarea, [contenteditable]")) location.reload();
+  }, () => {});
+}
+
 /** Back in the foreground or online again: retry now instead of waiting out a backoff grown while asleep. */
 function wake() {
   if (!socket || socket.readyState < WebSocket.CLOSING || document.visibilityState !== "visible") return;
@@ -74,6 +87,7 @@ function wake() {
 }
 if (web) {
   document.addEventListener("visibilitychange", wake);
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && fresh());
   window.addEventListener("online", wake);
 }
 // huddled mutes Web Push while a page is on screen; the 20 s repeat lets it notice a socket that died without closing.
