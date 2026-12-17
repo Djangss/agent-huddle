@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { tick, untrack, type Snippet } from "svelte";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
+  import { quiet } from "./pop";
   import Ask from "./Ask.svelte";
   import Changes from "./Changes.svelte";
   import Chapter from "./Chapter.svelte";
@@ -66,10 +67,38 @@
   // Only your own scrolling folds it: the jump to the reply on opening must not shrink the scene under your eyes.
   let yours = false;
   const touched = () => (yours = true);
-  const scrolled = () => yours && (folded = mid.scrollTop > (folded ? 8 : 80));
+  const scrolled = () => yours && fold(mid.scrollTop > (folded ? 8 : 80));
+  let scene: HTMLElement;
+  let hero: HTMLElement;
+  const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+  /** From where it was to where it is (FLIP): the mascot moves and scales, the scene slides to its new height, 200 ms. */
+  async function fold(v: boolean) {
+    if (v === folded) return;
+    if (quiet()) return void (folded = v);
+    const [h0, r0] = [scene.offsetHeight, hero.getBoundingClientRect()];
+    folded = v;
+    await tick();
+    const [h1, r1] = [scene.offsetHeight, hero.getBoundingClientRect()];
+    scene.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 200, easing: ease });
+    hero.animate([{ transform: `translate(${r0.left - r1.left}px, ${r0.top - r1.top}px) scale(${r0.width / r1.width})` }, { transform: "none" }], { duration: 200, easing: ease });
+  }
+  // Opening an agent: its mascot flies from its row in the list to the scene and grows, then the bubble and the chapters come in one after another.
+  onMount(() => {
+    if (quiet()) return;
+    const from = document.querySelector(`.irow[data-drop="${CSS.escape(s.id)}"] > .m`)?.getBoundingClientRect();
+    const to = hero.getBoundingClientRect();
+    if (from && from.width && from.bottom > 0 && from.top < innerHeight) {
+      hero.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` }, { transform: "none" }], { duration: 260, easing: ease });
+    } else hero.animate([{ transform: "scale(0.85)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 220, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" });
+    const rise = [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }];
+    scene.querySelector(".bubble")?.animate([{ opacity: 0, transform: "translateX(-6px)" }, { opacity: 1, transform: "none" }], { duration: 200, delay: 120, easing: ease, fill: "backwards" });
+    [...scene.querySelectorAll(".mate"), ...mid.querySelectorAll(".column > *")].slice(0, 8).forEach((el, n) => el.animate(rise, { duration: 220, delay: 160 + n * 30, easing: ease, fill: "backwards" }));
+  });
   const running = $derived(s.subs.filter((g) => !g.ended_at));
   /** A crew member's line in the story, opened (its chapter too), else its box at the bottom. */
-  async function meet(id: string) {
+  async function meet(id: string, from?: EventTarget | null) {
+    // the mini that was clicked gives a small hop
+    if (!quiet()) (from as Element | null)?.querySelector(".m")?.animate([{ transform: "none" }, { transform: "translateY(-5px)" }, { transform: "none" }], { duration: 260, easing: "ease-out" });
     const k = home.get(id);
     if (k) {
       opened[k] = true;
@@ -79,7 +108,11 @@
     const el = mid.querySelector<HTMLElement>(`[data-sub="${CSS.escape(id)}"]`);
     const box = el?.querySelector("details") ?? (el instanceof HTMLDetailsElement ? el : null);
     if (box) box.open = true;
-    hit(el, "start"); // its report opens below it: centred, a long one would push the line out of sight
+    if (!el) return;
+    el.scrollIntoView({ block: "start" }); // its report opens below it: centred, a long one would push the line out of sight
+    el.classList.remove("halo");
+    void el.offsetWidth; // restarts it
+    el.classList.add("halo");
   }
   $effect.pre(() => {
     const ks = keys;
@@ -158,19 +191,19 @@
     </nav>
   {/if}
   <!-- The agent and its crew stay in sight above the story: what it says now, and each subagent, live or done. -->
-  <div class="scene" class:folded>
+  <div class="scene" class:folded bind:this={scene}>
     <div class="column">
       <div class="stage">
-        <Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} size={folded ? 44 : 96} />
-        {#if s.pending}<button class="bubble ask" title="Answer it" onclick={() => hit(mid.querySelector(".request"), "start")}>{#if !folded}{says} {/if}<span class="go">Answer ↓</span></button>
-        {:else if says && !folded}<p class="bubble">{says}</p>
+        <span class="hero" bind:this={hero}><Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} size={folded ? 44 : 96} /></span>
+        {#if s.pending}<button class="bubble ask" title="Answer it" onclick={() => hit(mid.querySelector(".request"), "start")}>{#if !folded}{@render spoken(says)} {/if}<span class="go">Answer ↓</span></button>
+        {:else if says && !folded}<p class="bubble">{@render spoken(says)}</p>
         {:else if folded}<span class="state">{words[s.state] ?? s.state}</span>{/if}
-        {#if folded}{#each running as g (g.id)}<button class="dot" title="{g.desc || g.kind}: {g.tool || 'starting'}" onclick={() => meet(g.id)}><Mascot id={g.id} state="working" size={20} /></button>{/each}{/if}
+        {#if folded}{#each running as g (g.id)}<button class="dot" title="{g.desc || g.kind}: {g.tool || 'starting'}" onclick={(e) => meet(g.id, e.currentTarget)}><Mascot id={g.id} state="working" size={20} /></button>{/each}{/if}
       </div>
       {#if s.subs.length && !folded}
         <div class="crew">
           {#each s.subs.slice(-CREW) as g (g.id)}
-            <button class="mate" class:run={!g.ended_at} title={g.ended_at ? "Show its report" : "Show where it started"} onclick={() => meet(g.id)}>
+            <button class="mate" class:run={!g.ended_at} title={g.ended_at ? "Show its report" : "Show where it started"} onclick={(e) => meet(g.id, e.currentTarget)}>
               <Mascot id={g.id} state={g.ended_at ? "done" : "working"} size={44} />
               <span class="tx"><b>{g.desc || g.kind}</b><span class="st">{g.ended_at ? "done" : g.tool || "starting"}</span></span>
             </button>
@@ -221,6 +254,11 @@
     </div>
   </div>
 </div>
+
+{#snippet spoken(t: string)}
+  <!-- A new sentence rises word by word, like the spark: 40 ms apart, 300 ms at most. -->
+  {#key t}<span class="words">{#each t.split(" ") as w, n}<span style:--n={Math.min(n, 7)}>{w}</span>{/each}</span>{/key}
+{/snippet}
 
 {#snippet todo()}
   {#key s.todo.join("\n")}<Todo {s} can={v.reply && !s.pending} {fail} />{/key}
@@ -310,6 +348,13 @@
   .rep { flex: none; padding: 10px 24px 14px; }
   .rep .column { gap: 6px; }
   .rep :global(.queued) { max-height: 20vh; overflow-y: auto; }
+  .hero { display: inline-flex; flex: none; transform-origin: 0 0; }
+  .words > span { display: inline-block; margin-right: 0.27em; animation: rise 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: calc(var(--n) * 40ms); }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  /* a crew card's line: a halo that spreads and fades, the line's own colours stay */
+  .mid :global(.halo) { animation: halo 0.8s ease-out; }
+  @keyframes halo { from { outline: 2px solid color-mix(in srgb, var(--lime) 70%, transparent); outline-offset: 0; } to { outline: 2px solid transparent; outline-offset: 9px; } }
+  @media (prefers-reduced-motion: reduce) { .words > span, .mid :global(.halo) { animation: none; } }
   .mid :global(.hit) { animation: hit 1.4s; }
   @keyframes hit { 0%, 30% { background: #46501d; } }
   @media (prefers-reduced-motion: reduce) { .mid :global(.hit) { animation: none; background: #2b3016; } }
