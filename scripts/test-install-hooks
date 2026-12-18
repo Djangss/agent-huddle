@@ -68,4 +68,16 @@ jq -e --arg q "$q" '.statusLine == {"type":"command","command":$q,"padding":1}' 
 # hook commands quote a binary path with spaces
 echo '{}' > "$s"; $h install "$s" "/a b/huddle-hook"; $h install "$s" "/a b/huddle-hook"
 jq -e '.hooks.Stop[0].hooks[0].command == "\u0027/a b/huddle-hook\u0027 Stop" and (.hooks.Stop | length == 1)' "$s" >/dev/null || { echo "hook command not quoted"; exit 1; }
+# Codex hooks.json: tagged commands, Codex's events only, 3s caps, no status line, the user's own hooks kept
+c=$d/hooks.json
+echo '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"notify-send done"}]}]}}' > "$c"; cp "$c" "$d/corig.json"
+$h install "$c" /x/huddle-hook --codex; $h install "$c" /x/huddle-hook --codex
+jq -e '(.hooks | length == 12) and (.hooks.Stop | length == 2) and .hooks.Stop[1].hooks[0].command == "/x/huddle-hook Stop codex"
+  and .hooks.SessionEnd[0].hooks[0].timeout == 3 and .hooks.PermissionRequest[0].hooks[0].timeout == 86405
+  and .hooks.PreToolUse[0].hooks[0].timeout == 5 and (has("statusLine") | not) and (.hooks | has("StopFailure") | not)' "$c" >/dev/null || { echo "codex install"; exit 1; }
+$h uninstall "$c" --codex
+[ "$(jq -S . "$c")" = "$(jq -S . "$d/corig.json")" ] || { echo "codex round-trip differs"; exit 1; }
+# a hooks.json we created is removed again, not left as {}
+rm "$c"; $h install "$c" /x/huddle-hook --codex; $h uninstall "$c" --codex
+[ ! -e "$c" ] || { echo "empty codex hooks.json left behind"; exit 1; }
 echo "install-hooks: ok"

@@ -236,4 +236,6 @@ export interface Session {
   queued: string[];
   tmux_pane: string | null;
   term_program: string | null;
+  /** "codex" for a Codex CLI session; null means Claude Code */
+  agent: string | null;
 }

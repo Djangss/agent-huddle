@@ -34,7 +34,7 @@ Runs on Linux (Wayland or X11), best on KDE Plasma. Needs [Claude Code](https://
    make install
    systemctl --user daemon-reload && systemctl --user enable --now huddled
    ```
-   This copies the binaries to `~/.local/bin`, adds Agent Huddle's hooks to `~/.claude/settings.json` (your own hooks are kept) and starts the widget. See [what `make install` changes](docs/DEVELOPMENT.md#what-make-install-changes).
+   This copies the binaries to `~/.local/bin`, adds Agent Huddle's hooks to `~/.claude/settings.json` (your own hooks are kept) and starts the widget. See [what `make install` changes](docs/DEVELOPMENT.md#what-make-install-changes). If the `codex` CLI is installed, it also adds the hooks to `~/.codex/hooks.json`. Codex runs them only after you trust them once: choose **Trust all and continue** when Codex asks at startup.
 3. **Keep it on top.** Wayland apps cannot raise themselves above other windows, so add a rule:
    - KDE Plasma: System Settings > Window Management > Window Rules > Add New. Match Window title "Agent Huddle" (exact), then set Keep above = Force Yes, No titlebar and frame = Force Yes, Position = Remember.
    - Hyprland: `windowrulev2 = pin, float, title:^(Agent Huddle)$`

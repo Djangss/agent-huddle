@@ -1,4 +1,4 @@
-//! Claude Code hook shim. Fail-open: any problem means exit 0 with no output.
+//! Claude Code and Codex hook shim: `huddle-hook <Event> [codex]`. Fail-open: any problem means exit 0 with no output.
 use huddle_core::config;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -91,16 +91,26 @@ fn build() -> Option<(Vec<u8>, Option<Duration>, Value, Value)> {
     let var = |k| env::var(k).ok().map_or(Value::Null, Value::from);
     o.insert("event".into(), env::args().nth(1).map_or(Value::Null, Value::from));
     o.insert("request_id".into(), json!(format!("{}-{}", process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()))));
+    // Codex's shared app-server daemon runs hooks for every session: its pane, terminal and pid are not this session's.
+    let shared = codex() && std::fs::read(format!("/proc/{}/cmdline", std::os::unix::process::parent_id())).is_ok_and(|c| c.windows(17).any(|w| w == b"app-server-daemon"));
+    let var = |k| if shared { Value::Null } else { var(k) };
     o.insert("tmux_pane".into(), var("TMUX_PANE"));
     o.insert("term_program".into(), var("TERM_PROGRAM"));
-    o.insert("attended".into(), var("CLAUDE_CODE_SESSION_ATTENDED")); // "0" = `claude --bg`
-    o.insert("ppid".into(), json!(std::os::unix::process::parent_id()));
+    // Codex inherits this variable when started from a Claude Code shell: only Claude's own value counts.
+    o.insert("attended".into(), if codex() { Value::Null } else { var("CLAUDE_CODE_SESSION_ATTENDED") }); // "0" = `claude --bg`
+    o.insert("agent".into(), if codex() { "codex".into() } else { Value::Null });
+    o.insert("ppid".into(), if shared { Value::Null } else { json!(std::os::unix::process::parent_id()) });
     if !o.contains_key("cwd") {
         o.insert("cwd".into(), env::current_dir().ok().map_or(Value::Null, |p| p.to_string_lossy().into()));
     }
     let mut line = serde_json::to_vec(&v).ok()?;
     line.push(b'\n');
     Some((line, wait.map(|w| w.0), input, sugg))
+}
+
+/// The installer writes `huddle-hook <Event> codex` into Codex's hooks.json.
+fn codex() -> bool {
+    env::args().nth(2).as_deref() == Some("codex")
 }
 
 /// Decision JSON for a widget reply; anything unrecognised means "no decision" (terminal prompt).
@@ -182,7 +192,7 @@ fn main() {
         statusline();
     }
     // Background sessions (attended 0, e.g. the summariser's `claude -p`) must not be told.
-    let attended = env::var("CLAUDE_CODE_SESSION_ATTENDED").as_deref() != Ok("0");
+    let attended = codex() || env::var("CLAUDE_CODE_SESSION_ATTENDED").as_deref() != Ok("0");
     if ev.as_deref() == Some("SessionStart") && attended {
         println!("{}", json!({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": TODO_HINT}}));
     }

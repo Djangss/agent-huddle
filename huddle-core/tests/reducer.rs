@@ -943,3 +943,27 @@ fn a_new_session_greets_until_its_first_message() {
     apply(&mut v, &ev_s("n", "UserPromptSubmit", serde_json::json!({"prompt": "go"})), 3);
     assert_ne!(v[0].subtitle, hello);
 }
+
+/// Real Codex 0.179 session (scrubbed): allowed and denied PermissionRequest, then a turn stopped with Esc.
+fn codex_run(n: usize) -> Vec<Session> {
+    let mut v = vec![];
+    for (i, l) in include_str!("../../tests/fixtures/codex.ndjson").lines().take(n).enumerate() {
+        apply(&mut v, &serde_json::from_str(l).unwrap(), 1000 + i as u64);
+    }
+    v
+}
+
+#[test]
+fn codex_session_is_tagged_and_follows_hooks() {
+    let v = codex_run(2);
+    assert_eq!((v.len(), v[0].agent.as_deref(), v[0].state.clone()), (1, Some("codex"), State::Working));
+    assert_eq!((v[0].tmux_pane.as_deref(), v[0].ppid), (Some("%3"), Some(4242)));
+    let v = codex_run(4);
+    let p = v[0].pending.as_ref().unwrap();
+    assert_eq!((p.tool.as_str(), p.detail.as_str(), v[0].state.clone()), ("Bash", "touch allowed.txt", State::Waiting));
+    assert!(codex_run(5)[0].pending.is_none());
+    assert_eq!(codex_run(8)[0].state, State::Done);
+    assert_eq!(codex_run(10)[0].state, State::Working);
+    // Esc in the Codex TUI fires Interrupt, not Stop
+    assert_eq!(codex_run(11)[0].state, State::Done);
+}

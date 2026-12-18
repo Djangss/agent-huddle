@@ -6,6 +6,7 @@
   let recent = $state<string[]>([]);
   let dir = $state("");
   let model = $state("");
+  let agent = $state<"claude" | "codex">("claude");
   let prompt = $state("");
   let found = $state<string[]>([]);
   let busy = $state(false);
@@ -29,7 +30,7 @@
   async function go() {
     busy = true;
     try {
-      await invoke("new_session", { dir, model, prompt });
+      await invoke("new_session", { dir, model, prompt, agent });
       done();
     } catch (e) {
       fail(e);
@@ -65,9 +66,13 @@
     {/each}
     {/if}
   </div>
-  <input placeholder="Model (optional, e.g. haiku)" bind:value={model} />
+  <div class="agent" role="radiogroup" aria-label="Agent">
+    <button role="radio" aria-checked={agent === "claude"} class:sel={agent === "claude"} onclick={() => (agent = "claude")}>Claude Code</button>
+    <button role="radio" aria-checked={agent === "codex"} class:sel={agent === "codex"} onclick={() => (agent = "codex")}>Codex</button>
+  </div>
+  <input placeholder={agent === "codex" ? "Model (optional, e.g. o3)" : "Model (optional, e.g. haiku)"} bind:value={model} />
   <textarea rows="2" placeholder="First prompt (optional)" bind:value={prompt}></textarea>
-  <button class="go" disabled={busy || !dir.startsWith("/") && !dir.startsWith("~")} onclick={go}>Start Claude Code</button>
+  <button class="go" disabled={busy || !dir.startsWith("/") && !dir.startsWith("~")} onclick={go}>Start {agent === "codex" ? "Codex" : "Claude Code"}</button>
 </div>
 
 <style>
@@ -79,6 +84,9 @@
   .opts button { text-align: left; background: none; border: 0; color: var(--muted); font: inherit; padding: 4px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .opts button:hover { color: var(--text); background: var(--card); }
   .opts button.sel { color: var(--lime); }
+  .agent { display: flex; gap: 4px; }
+  .agent button { flex: 1; background: var(--card); color: var(--muted); border: 1px solid #3a3a3a; border-radius: 8px; padding: 5px 8px; font: inherit; cursor: pointer; }
+  .agent button.sel { color: var(--lime); border-color: var(--lime); }
   .row, .crumb { display: flex; gap: 6px; align-items: center; }
   .row input { flex: 1; min-width: 0; }
   .ic { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 4px; display: flex; }

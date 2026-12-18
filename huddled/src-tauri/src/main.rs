@@ -1120,9 +1120,9 @@ fn home_dir() -> String {
 }
 
 #[tauri::command]
-fn new_session(app: AppHandle, sh: tauri::State<Shared>, dir: String, model: String, prompt: String, resume: Option<String>) -> Result<String, String> {
+fn new_session(app: AppHandle, sh: tauri::State<Shared>, dir: String, model: String, prompt: String, resume: Option<String>, agent: Option<String>) -> Result<String, String> {
     let dir = start_dir(&dir, resume.as_deref());
-    let name = launch::launch(&dir, model.trim(), prompt.trim(), resume.as_deref())?;
+    let name = launch::launch(agent.as_deref().unwrap_or("claude"), &dir, model.trim(), prompt.trim(), resume.as_deref())?;
     if let Ok(pane) = act::tmux(&["display-message", "-p", "-t", &format!("={name}:"), "#{pane_id}"]) {
         let mut s = sh.lock().unwrap();
         add_placeholder(&mut s, &name, &launch::expand(&dir), &pane, now());
@@ -1142,18 +1142,18 @@ fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waitin
     if let Some(n) = x.voice.as_deref().filter(|n| !n.starts_with('-')) {
         act::run(Command::new("whisrs").args(["agent", n, "--stop"]))?;
     } else if let Some(p) = &x.tmux_pane {
-        // Stop claude only. A widget-launched pane runs claude itself (no shell), so its session dies with it: send the
+        // Stop the agent only. A widget-launched pane runs the agent itself (no shell), so its session dies with it: send the
         // terminal watching that session to another one instead of letting tmux detach it (which closes the terminal).
         let _ = act::tmux(&["set-option", "-t", p, "detach-on-destroy", "off"]);
-        let pid = x.ppid.and_then(|q| act::claude_pid(q, act::parent_of, act::proc_comm));
+        let pid = x.ppid.and_then(|q| act::agent_pid(q, act::parent_of, act::proc_comm));
         let wp = act::tmux(&["display-message", "-p", "-t", p, "#{session_windows} #{window_panes}"]).unwrap_or_default();
         match act::close_how(pid, &wp) {
             act::CloseHow::Pid(pid) => { act::run(Command::new("kill").args(["-TERM", &pid.to_string()]))?; }
             act::CloseHow::KillPane => { act::tmux(&["kill-pane", "-t", p])?; }
-            act::CloseHow::Refuse => return Err("can't find claude process (killing the last pane would end the tmux session)".into()),
+            act::CloseHow::Refuse => return Err("can't find the agent process (killing the last pane would end the tmux session)".into()),
         }
     } else {
-        let pid = x.ppid.and_then(|p| act::claude_pid(p, act::parent_of, act::proc_comm)).ok_or("can't find claude process")?;
+        let pid = x.ppid.and_then(|p| act::agent_pid(p, act::parent_of, act::proc_comm)).ok_or("can't find the agent process")?;
         act::run(Command::new("kill").args(["-TERM", &pid.to_string()]))?;
     }
     drop_waiting(&w, &id).map(release);

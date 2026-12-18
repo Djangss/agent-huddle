@@ -27,7 +27,7 @@
   {#if !web}<button onclick={() => run(invoke("jump", { id: s.id }))}><Icon name="arrow-top-right-on-square" size={14} /> {s.voice ? "Attach in tmux" : "Jump to terminal"}</button>{/if}
   {#if !s.voice}
     {#if !web}<button onclick={() => run(invoke("open_shell", { id: s.id, cmd: null, go: false }))}><Icon name="command-line" size={14} /> Open terminal here</button>{/if}
-    <button onclick={() => run(invoke("new_session", { dir: s.cwd, model: "", prompt: "" }))}><Icon name="document-duplicate" size={14} /> Duplicate (new session here)</button>
+    <button onclick={() => run(invoke("new_session", { dir: s.cwd, model: "", prompt: "", agent: s.agent }))}><Icon name="document-duplicate" size={14} /> Duplicate (new session here)</button>
     <button onclick={() => copy(s.cwd)}><Icon name="folder-open" size={14} /> Copy folder path</button>
     <button onclick={() => copy(`claude --resume ${s.id}`)}><Icon name="clipboard-document-list" size={14} /> Copy resume command</button>
   {/if}

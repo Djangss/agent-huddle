@@ -2,6 +2,9 @@
 """Merge/remove Agent Huddle hook entries in a Claude Code settings.json.
 
 usage: install-hooks install|uninstall SETTINGS_JSON [HOOK_BIN] [--no-statusline]
+       install-hooks install|uninstall CODEX_HOOKS_JSON [HOOK_BIN] --codex
+--codex writes Codex's hooks.json (same "hooks" layout), runs `HOOK_BIN <Event> codex` and never touches a status line.
+Codex runs a new or changed hook only after the user trusts it with /hooks: keep the command and timeouts stable.
 Only entries whose command contains "huddle-hook" are ever added or removed.
 The status line is wrapped (`HOOK_BIN statusline` chains the previous command, remembered in
 $XDG_STATE_HOME/agent-huddle/statusline.prev.json) and restored exactly on uninstall.
@@ -17,6 +20,11 @@ EVENTS = ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostT
 # The hook blocks up to permission_timeout_secs (default and max 86400s, huddle-core MAX_WAIT_SECS) on PermissionRequest and on PreToolUse for
 # AskUserQuestion (every other PreToolUse returns at once); Claude Code must wait longer.
 TIMEOUT = {"PermissionRequest": 86405, "PreToolUse": 86405}
+# Codex: no AskUserQuestion, so only PermissionRequest blocks. Pre/PostModelRequest fire on every model call: not hooked.
+# SessionEnd and Interrupt allow at most 3s in Codex.
+CODEX_EVENTS = ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse",
+                "PreCompact", "PostCompact", "SubagentStart", "SubagentStop", "Stop", "Interrupt"]
+CODEX_TIMEOUT = {"PermissionRequest": 86405, "SessionEnd": 3, "Interrupt": 3}
 MARK = "huddle-hook"
 
 def ours(h):
@@ -70,14 +78,15 @@ def statusline(mode, cfg, binary, wrap):
         json.dump(saved, f, ensure_ascii=False)
     cfg["statusLine"] = {**(sl or {"type": "command"}), "command": wrapper(binary, orig)}
 
-def main(mode, path, binary, wrap=True):
+def main(mode, path, binary, wrap=True, codex=False):
     path = os.path.realpath(path)  # settings.json is often a symlink into a dotfiles repo; keep the link
     cfg = json.load(open(path)) if os.path.exists(path) else {}
     hooks = cfg.setdefault("hooks", {})
-    for ev in EVENTS:
+    events, timeout, tag = (CODEX_EVENTS, CODEX_TIMEOUT, " codex") if codex else (EVENTS, TIMEOUT, "")
+    for ev in events:
         groups = hooks.get(ev, [])
         if mode == "install":
-            entry = {"type": "command", "command": f"{shlex.quote(binary)} {ev}", "timeout": TIMEOUT.get(ev, 5)}
+            entry = {"type": "command", "command": f"{shlex.quote(binary)} {ev}{tag}", "timeout": timeout.get(ev, 5)}
             mine = [h for g in groups for h in g.get("hooks", []) if ours(h)]
             if mine:
                 mine[0].update(entry)  # upgrade: refresh command/timeout of an older install
@@ -93,7 +102,12 @@ def main(mode, path, binary, wrap=True):
             hooks.pop(ev, None)
     if not hooks:
         del cfg["hooks"]
-    statusline(mode, cfg, binary, wrap)
+    if not codex:
+        statusline(mode, cfg, binary, wrap)
+    if codex and not cfg:  # hooks.json held only our entries: leave no empty file behind
+        if os.path.exists(path):
+            os.remove(path)
+        return
     tmp = path + ".huddle-tmp"
     with open(tmp, "w") as f:
         json.dump(cfg, f, indent=2, ensure_ascii=False)
@@ -103,5 +117,5 @@ def main(mode, path, binary, wrap=True):
 if __name__ == "__main__":
     if len(sys.argv) < 3 or sys.argv[1] not in ("install", "uninstall"):
         sys.exit(__doc__)
-    args = [a for a in sys.argv[3:] if a != "--no-statusline"]
-    main(sys.argv[1], sys.argv[2], args[0] if args else os.path.expanduser("~/.local/bin/huddle-hook"), "--no-statusline" not in sys.argv)
+    args = [a for a in sys.argv[3:] if a not in ("--no-statusline", "--codex")]
+    main(sys.argv[1], sys.argv[2], args[0] if args else os.path.expanduser("~/.local/bin/huddle-hook"), "--no-statusline" not in sys.argv, "--codex" in sys.argv)

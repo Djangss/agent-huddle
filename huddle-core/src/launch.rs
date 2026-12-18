@@ -1,4 +1,4 @@
-//! New session: pick a directory, start `claude` in its own tmux session. Process spawning stays in huddled except `launch`.
+//! New session: pick a directory, start `claude` (or `codex`) in its own tmux session. Process spawning stays in huddled except `launch`.
 use crate::act::{self, ancestors, current_client, parent_of, raise, tmux};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -27,8 +27,27 @@ pub fn unique(name: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 /// tmux argv: every part separate, so the prompt may hold anything. `--` keeps a prompt that starts with `-` from reading as a flag.
-pub fn argv(name: &str, dir: &str, model: &str, prompt: &str, resume: Option<&str>) -> Vec<String> {
-    let mut a: Vec<String> = ["new-session", "-d", "-s", name, "-c", dir, "claude"].map(Into::into).to_vec();
+/// `agent` is `claude` or `codex`; Codex resumes with `codex resume --no-daemon [--model M] -- <id> [prompt]`.
+/// `--no-daemon`: Codex otherwise runs hooks in its shared background server, whose pane and pid are not this session's.
+pub fn argv(agent: &str, name: &str, dir: &str, model: &str, prompt: &str, resume: Option<&str>) -> Vec<String> {
+    let mut a: Vec<String> = ["new-session", "-d", "-s", name, "-c", dir, agent].map(Into::into).to_vec();
+    if agent == "codex" {
+        if resume.is_some() {
+            a.push("resume".into());
+        }
+        a.push("--no-daemon".into());
+        if !model.is_empty() {
+            a.extend(["--model".into(), model.into()]);
+        }
+        if resume.is_some() || !prompt.is_empty() {
+            a.push("--".into());
+        }
+        a.extend(resume.into_iter().map(Into::into));
+        if !prompt.is_empty() {
+            a.push(prompt.into());
+        }
+        return a;
+    }
     if let Some(id) = resume {
         a.extend(["--resume".into(), id.into()]);
     }
@@ -152,7 +171,10 @@ pub fn trust_keys(screen: &str, choice: &str) -> Option<&'static [&'static str]>
 }
 
 /// Validate, start the tmux session (`resume`: `claude --resume <id>`), bring it to the user. Returns the session name.
-pub fn launch(dir: &str, model: &str, prompt: &str, resume: Option<&str>) -> Result<String, String> {
+pub fn launch(agent: &str, dir: &str, model: &str, prompt: &str, resume: Option<&str>) -> Result<String, String> {
+    if !matches!(agent, "claude" | "codex") {
+        return Err("bad agent".into());
+    }
     let dir = expand(dir);
     let dir = dir.as_str();
     if !Path::new(dir).is_absolute() || !Path::new(dir).is_dir() {
@@ -166,7 +188,7 @@ pub fn launch(dir: &str, model: &str, prompt: &str, resume: Option<&str>) -> Res
     }
     let name = unique(&sanitize(dir), |n| tmux(&["has-session", "-t", &format!("={n}")]).is_ok());
     let path = format!("{}:{}/.local/bin", env::var("PATH").unwrap_or_default(), env::var("HOME").unwrap_or_default());
-    let a = argv(&name, dir, model, prompt, resume);
+    let a = argv(agent, &name, dir, model, prompt, resume);
     act::run(Command::new("tmux").args(&a).env("PATH", path))?;
     let clients = act::desk_clients().unwrap_or_default();
     match current_client(&clients) {
@@ -205,10 +227,15 @@ mod tests {
 
     #[test]
     fn argv_separate_parts() {
-        assert_eq!(argv("a", "/d", "", "", None), ["new-session", "-d", "-s", "a", "-c", "/d", "claude"]);
-        let a = argv("a", "/d", "haiku", "-x; rm -rf $HOME", None);
+        assert_eq!(argv("claude", "a", "/d", "", "", None), ["new-session", "-d", "-s", "a", "-c", "/d", "claude"]);
+        let a = argv("claude", "a", "/d", "haiku", "-x; rm -rf $HOME", None);
         assert_eq!(a[7..], ["--model", "haiku", "--", "-x; rm -rf $HOME"]);
-        assert_eq!(argv("a", "/d", "", "", Some("0a1b2c3d-1111")), ["new-session", "-d", "-s", "a", "-c", "/d", "claude", "--resume", "0a1b2c3d-1111"]);
+        assert_eq!(argv("claude", "a", "/d", "", "", Some("0a1b2c3d-1111")), ["new-session", "-d", "-s", "a", "-c", "/d", "claude", "--resume", "0a1b2c3d-1111"]);
+        let codex = |m, p, r| argv("codex", "a", "/d", m, p, r)[6..].to_vec();
+        assert_eq!(codex("", "", None), ["codex", "--no-daemon"]);
+        assert_eq!(codex("o3", "-x", None), ["codex", "--no-daemon", "--model", "o3", "--", "-x"]);
+        assert_eq!(codex("", "", Some("0a1b2c3d-1111")), ["codex", "resume", "--no-daemon", "--", "0a1b2c3d-1111"]);
+        assert_eq!(codex("o3", "go", Some("0a1b2c3d-1111")), ["codex", "resume", "--no-daemon", "--model", "o3", "--", "0a1b2c3d-1111", "go"]);
     }
 
     #[test]
@@ -217,7 +244,8 @@ mod tests {
         for bad in ["", "short", "-resume-me-now", "abc def ghi", "a;rm -rf /x", "../../etc/passwd", "ünïcödé-id-1"] {
             assert!(!valid_session_id(bad), "{bad}");
         }
-        assert!(launch("/", "", "", Some("-bad")).is_err());
+        assert!(launch("claude", "/", "", "", Some("-bad")).is_err());
+        assert!(launch("sh", "/", "", "", None).is_err());
     }
 
     #[test]
@@ -284,6 +312,6 @@ mod tests {
     fn launch_real() {
         let d = env::temp_dir().join("huddle-real-launch");
         fs::create_dir_all(&d).unwrap();
-        println!("{}", launch(d.to_str().unwrap(), "haiku", "reply ok", None).unwrap());
+        println!("{}", launch("claude", d.to_str().unwrap(), "haiku", "reply ok", None).unwrap());
     }
 }

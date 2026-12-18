@@ -1,5 +1,7 @@
 BIN ?= $(HOME)/.local/bin
 SETTINGS ?= $(HOME)/.claude/settings.json
+# Codex hooks, installed only when the codex command exists
+CODEX_HOOKS ?= $(or $(CODEX_HOME),$(HOME)/.codex)/hooks.json
 # STATUSLINE=no leaves your status line alone (model/context then come from the transcript; no usage bar)
 STATUSLINE ?= yes
 KWIN_DIR ?= $(HOME)/.local/share/kwin/scripts
@@ -23,6 +25,7 @@ install: build
 	install -Dm644 desktop/sounds/thock.oga -t "$${XDG_DATA_HOME:-$(HOME)/.local/share}/agent-huddle/sounds" # default attention and done sound
 	install -Dm644 huddled/src-tauri/icons/icon.svg $(HOME)/.local/share/icons/hicolor/scalable/apps/huddled.svg
 	scripts/install-hooks install $(SETTINGS) $(BIN)/huddle-hook $(if $(filter no,$(STATUSLINE)),--no-statusline)
+	@if command -v codex >/dev/null; then scripts/install-hooks install $(CODEX_HOOKS) $(BIN)/huddle-hook --codex && echo "Codex hooks installed: choose Trust all and continue when codex asks"; fi
 	# Game mode (KDE only): minimizes the widget while a fullscreen window is active. Skipped without KDE tools: the widget runs without it.
 	@if command -v kwriteconfig6 >/dev/null && command -v qdbus6 >/dev/null; then \
 		mkdir -p $(KWIN_DIR) && rm -rf $(KWIN_DIR)/agent-huddle-gamemode && cp -r kwin/agent-huddle-gamemode $(KWIN_DIR)/ && \
@@ -36,6 +39,7 @@ install: build
 uninstall:
 	rm -f "$${XDG_DATA_HOME:-$(HOME)/.local/share}/agent-huddle/sounds/thock.oga" $(HOME)/.local/share/applications/huddled.desktop $(HOME)/.local/share/icons/hicolor/scalable/apps/huddled.svg
 	scripts/install-hooks uninstall $(SETTINGS)
+	@if [ -f $(CODEX_HOOKS) ]; then scripts/install-hooks uninstall $(CODEX_HOOKS) --codex; fi
 	@if command -v kwriteconfig6 >/dev/null && command -v qdbus6 >/dev/null; then \
 		kwriteconfig6 --file kwinrc --group Plugins --key agent-huddle-gamemodeEnabled false; \
 		rm -rf $(KWIN_DIR)/agent-huddle-gamemode; \

@@ -301,6 +301,9 @@ pub struct Session {
     pub tmux_pane: Option<String>,
     pub term_program: Option<String>,
     pub ppid: Option<u64>,
+    /// Agent tool behind the session, from the hook (`huddle-hook <Event> codex`); None means Claude Code.
+    #[serde(default)]
+    pub agent: Option<String>,
     pub updated_at: u64,
     pub ended_at: Option<u64>,
 }
@@ -392,6 +395,7 @@ fn tool_subtitle(name: &str, input: &Value) -> String {
         "WebFetch" | "WebSearch" => "Browsing the web".into(),
         "Task" | "Agent" => "Running a subagent".into(),
         "TodoWrite" => "Planning".into(),
+        "apply_patch" => "Editing files".into(), // Codex
         n => format!("Using {n}"),
     }
 }
@@ -503,7 +507,7 @@ fn has_any(cmd: &str, list: &[&str]) -> bool {
 
 fn tool_kind(tool: &str) -> &str {
     match tool {
-        "Edit" | "Write" | "MultiEdit" | "NotebookEdit" => "Edit",
+        "Edit" | "Write" | "MultiEdit" | "NotebookEdit" | "apply_patch" => "Edit",
         "WebFetch" | "WebSearch" => "Web",
         t if t.starts_with("mcp__") => "MCP",
         t => t,
@@ -730,7 +734,7 @@ impl Session {
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, todo: vec![], pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], queued: vec![], asked: false, queue_sent: None, stopped: false, running: None, steps: vec![],
-            compacting: false, ctx_pct: None, model: None, effort: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, pr_watch: pr::Watch::default(), pr_more: vec![], reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None,
+            compacting: false, ctx_pct: None, model: None, effort: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, pr_watch: pr::Watch::default(), pr_more: vec![], reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None, agent: None,
             updated_at: now, ended_at: None,
         }
     }
@@ -856,6 +860,9 @@ impl Session {
         if self.worktree {
             c.push(chip("folder-open", self.dir.clone(), ""));
         }
+        if self.agent.as_deref() == Some("codex") {
+            c.push(chip("command-line", "Codex", ""));
+        }
         if let Some(m) = &self.model {
             c.push(chip("sparkles", m.clone(), ""));
         }
@@ -945,6 +952,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     x.tmux_pane = s(ev, "tmux_pane").map(Into::into).or(x.tmux_pane.take());
     x.term_program = s(ev, "term_program").map(Into::into).or(x.term_program.take());
     x.ppid = ev.get("ppid").and_then(Value::as_u64).or(x.ppid);
+    x.agent = s(ev, "agent").map(Into::into).or(x.agent.take());
     x.mode = s(ev, "permission_mode").map_or(std::mem::take(&mut x.mode), Into::into);
     let sub = ev.get("agent_id").is_some(); // subagent events must not flip the parent's state
     // Subagents keyed by agent_id, so duplicate events cannot drift the count. Any event carrying an id means it runs.
@@ -1130,7 +1138,8 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 _ => {}
             }
         }
-        "Stop" => {
+        // Codex fires Interrupt (no reply) when the user stops a turn.
+        "Stop" | "Interrupt" => {
             x.state = State::Done;
             x.prs_mut().for_each(|w| w.next = Some(0));
             let msg = s(ev, "last_assistant_message");

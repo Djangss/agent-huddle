@@ -21,9 +21,10 @@ pub fn ancestors(start: u64, parent: impl Fn(u64) -> Option<u64>) -> Vec<u64> {
     v
 }
 
-/// The claude process: nearest ancestor of the hook's parent (a shell, usually) whose comm is `claude`.
-pub fn claude_pid(ppid: u64, parent: impl Fn(u64) -> Option<u64>, comm: impl Fn(u64) -> Option<String>) -> Option<u64> {
-    ancestors(ppid, parent).into_iter().find(|&p| comm(p).is_some_and(|c| c.trim() == "claude"))
+/// The agent process: nearest ancestor of the hook's parent (a shell, or Codex itself) whose comm is `claude` or `codex`.
+/// Nearest wins, so a Codex started from a Claude Code shell resolves to Codex.
+pub fn agent_pid(ppid: u64, parent: impl Fn(u64) -> Option<u64>, comm: impl Fn(u64) -> Option<String>) -> Option<u64> {
+    ancestors(ppid, parent).into_iter().find(|&p| comm(p).is_some_and(|c| matches!(c.trim(), "claude" | "codex")))
 }
 
 pub fn proc_comm(pid: u64) -> Option<String> {
@@ -716,8 +717,10 @@ mod tests {
         let tree = |p| match p { 5 => Some(4), 4 => Some(3), 3 => Some(2), _ => None };
         assert_eq!(ancestors(5, tree), vec![5, 4, 3, 2]);
         let comm = |p| Some(if p == 4 { "claude\n" } else { "sh" }.to_string());
-        assert_eq!(claude_pid(5, tree, comm), Some(4));
-        assert_eq!(claude_pid(5, tree, |_| None), None);
+        assert_eq!(agent_pid(5, tree, comm), Some(4));
+        assert_eq!(agent_pid(5, tree, |_| None), None);
+        let codex_in_claude = |p| Some(match p { 5 => "codex", 3 => "claude", _ => "sh" }.to_string());
+        assert_eq!(agent_pid(5, tree, codex_in_claude), Some(5));
         assert_eq!(ancestors(1, |_| Some(1)), vec![1]); // cycle guard
     }
 
