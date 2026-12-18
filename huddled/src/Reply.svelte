@@ -2,10 +2,12 @@
   import { invoke, web } from "./transport";
   import Icon from "./Icon.svelte";
   import type { Session } from "./types";
-  import { ui } from "./ui.svelte";
+  import { ui, setDraft } from "./ui.svelte";
   import { untrack } from "svelte";
   let { s, fail, focus = false, hint = "Reply…", multi = false }: { s: Session; fail: (e: unknown) => void; focus?: boolean; hint?: string; multi?: boolean } = $props();
-  let typed = $state("");
+  // The draft lives in `ui` (and localStorage): switching sessions unmounts this field, a reload clears the page.
+  let typed = $derived(ui.drafts[s.id] ?? "");
+  $effect(() => setDraft(s.id, typed));
   let focused = $state(false);
   // Its mascot leans in while you write; leaving the field, emptying it or closing it lets go.
   const writing = $derived(focused && !!typed);
