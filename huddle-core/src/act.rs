@@ -422,16 +422,11 @@ pub fn send_text_busy(pane: &str, text: &str) -> Result<(), String> {
 
 /// Type `text` as the next prompt into tmux `pane` and press Enter. Argv only, never a shell.
 pub fn send_text(pane: &str, text: &str) -> Result<(), String> {
-    type_only(pane, text)?;
-    tmux(&["send-keys", "-t", pane, "Enter"]).map(drop)
-}
-
-/// Type `text` into tmux `pane` without pressing Enter: the user reads it there and sends it.
-pub fn type_only(pane: &str, text: &str) -> Result<(), String> {
     if !pane.strip_prefix('%').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
         return Err("bad tmux pane".into());
     }
-    type_text(pane, &clean_reply(text)?)
+    type_text(pane, &clean_reply(text)?)?;
+    tmux(&["send-keys", "-t", pane, "Enter"]).map(drop)
 }
 
 /// Biggest pasted image we keep: a 4K screenshot PNG is ~10 MB.

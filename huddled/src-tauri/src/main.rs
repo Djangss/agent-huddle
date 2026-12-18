@@ -520,20 +520,6 @@ fn jump(s: tauri::State<Shared>, id: String) -> Result<(), String> {
     jump_to(&s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?)
 }
 
-/// A slash command that opens a menu (#185): bring up the session's terminal and type it there, not sent. Desktop only.
-#[tauri::command]
-async fn type_in_terminal(app: AppHandle, id: String, text: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let x = find(&app, &id)?;
-        let pane = x.tmux_pane.as_deref().filter(|_| x.voice.is_none()).ok_or("not a tmux session")?;
-        if !x.can_reply() {
-            return Err("session is busy or waiting on a dialog: answer it or wait".into());
-        }
-        jump_to(&x)?;
-        act::type_only(pane, &text)
-    }).await.map_err(|e| e.to_string())?
-}
-
 /// Session whose voice turn or dictation is being recorded (one mic). Cleared by the next prompt that session
 /// receives, so a silence auto-stop never leaves the button pulsing; no polling.
 struct Rec(Mutex<Option<String>>);
@@ -1479,7 +1465,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, slash_commands, type_in_terminal, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
+        .invoke_handler(tauri::generate_handler![get_sessions, slash_commands, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
