@@ -558,6 +558,13 @@ fn find(app: &AppHandle, id: &str) -> Result<Session, String> {
     app.state::<Shared>().lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or_else(|| "unknown session".into())
 }
 
+/// Slash commands for a session's project, for the reply field's suggestions.
+#[tauri::command]
+fn slash_commands(app: AppHandle, id: String) -> Result<Vec<huddle_core::commands::Command>, String> {
+    let x = find(&app, &id)?;
+    Ok(huddle_core::commands::list(std::path::Path::new(&env::var("HOME").unwrap_or_default()), std::path::Path::new(&x.cwd)))
+}
+
 #[tauri::command]
 fn get_dictate(app: AppHandle) -> bool {
     conf(&app).dictate(&env::var("PATH").unwrap_or_default()).is_some()
@@ -1445,7 +1452,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
+        .invoke_handler(tauri::generate_handler![get_sessions, slash_commands, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

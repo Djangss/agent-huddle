@@ -1,5 +1,6 @@
 //! Pure session-state reducer: hook event JSON in, session list out. No I/O.
 pub mod act;
+pub mod commands;
 pub mod config;
 pub mod demo;
 pub mod git;
