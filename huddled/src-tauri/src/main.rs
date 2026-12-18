@@ -1213,6 +1213,8 @@ fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waitin
     let x = s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?;
     if let Some(n) = x.voice.as_deref().filter(|n| !n.starts_with('-')) {
         act::run(Command::new("whisrs").args(["agent", n, "--stop"]))?;
+    } else if act::close_codex_launcher(&x, act::tmux)? {
+        // No SessionEnd hook yet. Fall through to the same card cleanup as a normal close.
     } else if let Some(p) = &x.tmux_pane {
         // Stop the agent only. A widget-launched pane runs the agent itself (no shell), so its session dies with it: send the
         // terminal watching that session to another one instead of letting tmux detach it (which closes the terminal).

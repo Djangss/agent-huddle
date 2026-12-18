@@ -53,6 +53,31 @@ pub fn close_how(pid: Option<u64>, windows_panes: &str) -> CloseHow {
     if n.len() == 2 && n[0] + n[1] > 2 { CloseHow::KillPane } else { CloseHow::Refuse }
 }
 
+/// Codex sends no hook before the first prompt. Its dedicated launcher pane has
+/// no hook PID yet and may be the only pane. Never use this exception for a shell.
+pub fn close_codex_launcher(x: &Session, mut run: impl FnMut(&[&str]) -> Result<String, String>) -> Result<bool, String> {
+    let Some(name) = x.id.strip_prefix(crate::PLACEHOLDER).filter(|_| x.agent.as_deref() == Some("codex")) else {
+        return Ok(false);
+    };
+    let pane = x.tmux_pane.as_deref().ok_or("missing Codex pane")?;
+    if !pane.strip_prefix('%').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+        return Err("bad tmux pane".into());
+    }
+    let info = run(&["display-message", "-p", "-t", pane, "#{pane_id}\t#{session_name}\t#{pane_start_command}"])?;
+    let mut fields = info.splitn(3, '\t');
+    let (id, session, command) = (fields.next(), fields.next(), fields.next().unwrap_or_default());
+    let mut args = command.split_whitespace();
+    let codex = args.next() == Some("codex") && matches!(
+        (args.next(), args.next()), (Some("--no-daemon"), _) | (Some("resume"), Some("--no-daemon"))
+    );
+    if id != Some(pane) || session != Some(name) || !codex {
+        return Err("can't verify the original Codex pane".into());
+    }
+    let _ = run(&["set-option", "-t", pane, "detach-on-destroy", "off"]);
+    run(&["kill-pane", "-t", pane])?;
+    Ok(true)
+}
+
 /// KWin script: activate the first window owned by one of `pids` (given nearest first). Pids are numeric: no injection.
 pub fn kwin_script(pids: &[u64]) -> String {
     let list: Vec<String> = pids.iter().map(u64::to_string).collect();
