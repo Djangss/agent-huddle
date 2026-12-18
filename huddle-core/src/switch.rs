@@ -125,13 +125,14 @@ fn wait(pane: &str, cmd: &str) -> Result<String, String> {
 }
 
 /// Codex efforts the picker shows on its first page; max and ultra sit behind "More reasoning…".
-pub const CODEX_EFFORTS: [&str; 4] = ["low", "medium", "high", "xhigh"];
-const CODEX_EFFORT_ROWS: [&str; 4] = ["Low", "Medium", "High", "Extra high"];
+pub const CODEX_EFFORTS: [&str; 7] = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
+const CODEX_EFFORT_ROWS: [&str; 7] = ["Low", "Medium", "High", "Extra high", "Max", "Ultra", "Persistent"];
 
 /// A model Codex lists in its `/model` picker.
 #[derive(serde::Serialize, Clone, Debug, PartialEq)]
 pub struct CodexModel {
     pub slug: String,
+    pub efforts: Vec<String>,
     pub name: String,
 }
 
@@ -139,7 +140,16 @@ pub struct CodexModel {
 pub fn codex_models() -> Vec<CodexModel> {
     let home = std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".codex"));
     let v: Value = std::fs::read(home.join("models_cache.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    v["models"].as_array().into_iter().flatten().filter(|m| m["visibility"] == "list").filter_map(|m| Some(CodexModel { slug: m["slug"].as_str()?.into(), name: m["display_name"].as_str()?.into() })).collect()
+    visible_models(&v)
+}
+
+fn visible_models(v: &Value) -> Vec<CodexModel> {
+    v["models"].as_array().into_iter().flatten().filter(|m| m["visibility"] == "list").filter_map(|m| {
+        let levels = m["supported_reasoning_levels"].as_array();
+        let efforts = CODEX_EFFORTS.iter().filter(|&&e| levels.is_some_and(|l| l.iter().any(|r| r["effort"] == e)))
+            .map(|&e| e.to_string()).collect();
+        Some(CodexModel { slug: m["slug"].as_str()?.into(), name: m["display_name"].as_str()?.into(), efforts })
+    }).collect()
 }
 
 /// Rows of the open Codex picker titled `title`: (selected, label, current). Lines above the title never count.
@@ -162,13 +172,17 @@ fn codex_pick(pane: &str, title: &str, want: &dyn Fn(&str, bool) -> bool, key: &
     let (t, mut downs) = (Instant::now(), 0);
     while t.elapsed() < TIMEOUT {
         std::thread::sleep(Duration::from_millis(150));
-        let Some(rows) = codex_rows(&tmux(&["capture-pane", "-p", "-t", pane])?, title) else { continue };
+        let screen = tmux(&["capture-pane", "-p", "-t", pane])?;
+        let Some(rows) = codex_rows(&screen, title) else { continue };
+        if key == "s" && !screen.contains("s session") {
+            return Err("Codex does not offer a session-only switch here".into());
+        }
         let (sel, target) = (rows.iter().position(|r| r.0), rows.iter().position(|r| want(&r.1, r.2)));
         let step = match (sel, target) {
             (Some(s), Some(g)) if s == g => return tmux(&["send-keys", "-t", pane, key]).map(drop),
             (Some(s), Some(g)) if g < s => "Up",
             _ if downs < 30 => "Down", // not on screen yet: the list scrolls
-            _ => return Err("Codex does not list that choice".into()),
+            _ => return Err(format!("Codex does not list that choice in {title}")),
         };
         downs += (step == "Down") as u32;
         tmux(&["send-keys", "-t", pane, step])?;
@@ -179,30 +193,53 @@ fn codex_pick(pane: &str, title: &str, want: &dyn Fn(&str, bool) -> bool, key: &
 /// Switch a Codex session to model `name` (as its picker shows it) and `effort`, for this session only
 /// (the picker's "s", so config.toml keeps its default). Returns (model slug, effort) as Codex confirms them.
 pub fn codex_switch(pane: &str, name: &str, effort: &str) -> Result<(String, String), String> {
+    static PICKER: Mutex<()> = Mutex::new(());
+    let _guard = PICKER.try_lock().map_err(|_| "another Codex switch is in progress")?;
     let row = CODEX_EFFORTS.iter().position(|e| *e == effort).map(|i| CODEX_EFFORT_ROWS[i]).ok_or("unknown effort")?;
     let run = || {
         send_text(pane, "/model")?;
         codex_pick(pane, "Select Model and Effort", &|l, _| l == name, "Enter")?;
-        codex_pick(pane, "Select Reasoning Level", &|l, _| l == row, "s")?;
+        let title = if matches!(effort, "max" | "ultra") {
+            codex_pick(pane, "Select Reasoning Level", &|l, _| l.starts_with("More reasoning"), "Enter")?;
+            "Advanced Reasoning"
+        } else {
+            "Select Reasoning Level"
+        };
+        codex_pick(pane, title, &|l, _| l == row, "s")?;
         let t = Instant::now();
         while t.elapsed() < TIMEOUT {
             std::thread::sleep(Duration::from_millis(150));
             let screen = tmux(&["capture-pane", "-p", "-t", pane])?;
             if let Some(done) = screen.lines().rev().find_map(|l| l.trim().strip_prefix("• Model changed to ")?.strip_suffix(" for this session only")) {
                 let (m, e) = done.rsplit_once(' ').ok_or("unexpected answer")?;
-                return Ok((m.to_string(), e.to_string()));
+                if e == effort && m.eq_ignore_ascii_case(&name.replace(' ', "-")) {
+                    return Ok((m.to_string(), e.to_string()));
+                }
             }
         }
         Err("no answer from the session: check its terminal".into())
     };
     run().inspect_err(|_| {
-        let _ = tmux(&["send-keys", "-t", pane, "Escape", "Escape"]); // close a picker left open
+        let screen = tmux(&["capture-pane", "-p", "-t", pane]).unwrap_or_default();
+        if ["Select Model and Effort", "Select Reasoning Level", "Advanced Reasoning"].iter().any(|title| codex_rows(&screen, title).is_some()) {
+            let _ = tmux(&["send-keys", "-t", pane, "Escape", "Escape", "Escape"]); // close a picker left open
+        }
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_cache_filters_hidden_models_and_unsupported_levels() {
+        let models = visible_models(&serde_json::json!({"models":[
+            {"visibility":"list","slug":"one","display_name":"One","supported_reasoning_levels":[{"effort":"high"},{"effort":"unknown"}]},
+            {"visibility":"hide","slug":"two","display_name":"Two"}
+        ]}));
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].efforts, ["high"]);
+    }
 
     #[test]
     fn codex_rows_only_below_the_title() {
@@ -259,8 +296,9 @@ mod tests {
     fn real_codex_switch() {
         let pane = std::env::var("HUDDLE_REAL_PANE").unwrap();
         let models = codex_models();
-        for (m, e) in [(models.last().unwrap(), "xhigh"), (&models[0], "low"), (&models[2], "high")] {
-            println!("{} {e}: {:?}", m.name, codex_switch(&pane, &m.name, e).unwrap());
+        for (m, e) in [(&models[1], "xhigh"), (&models[0], "low"), (&models[2], "high"), (&models[0], "max")] {
+            let result = codex_switch(&pane, &m.name, e).unwrap();
+            assert_eq!(result, (m.slug.clone(), e.into()));
         }
     }
 

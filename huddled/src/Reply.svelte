@@ -25,6 +25,12 @@
   // route (#185): send types it; args needs one of choices after it; terminal opens a menu, so picking it shows an error banner pointing to the terminal.
   type Cmd = { name: string; description: string; route: "send" | "args" | "terminal"; choices?: string[] };
   let cmds = $state<Cmd[] | null>(null);
+  $effect(() => {
+    void s.id;
+    void s.agent;
+    void s.model;
+    cmds = null;
+  });
   let active = $state(0);
   let closed = $state(false);
   const slash = $derived(/^\/\S*$/.test(typed));
@@ -34,7 +40,10 @@
     return m && cmds?.find((c) => c.name === m[1] && c.choices) ? m : null;
   });
   $effect(() => {
-    if ((slash || sub) && !cmds) invoke<Cmd[]>("slash_commands", { id: s.id }).then((c) => (cmds = c), () => (cmds = []));
+    if ((!slash && !sub) || cmds) return;
+    let live = true;
+    invoke<Cmd[]>("slash_commands", { id: s.id }).catch(() => []).then((c) => { if (live) cmds = c; });
+    return () => { live = false; };
   });
   $effect(() => {
     void typed;

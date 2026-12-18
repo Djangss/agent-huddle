@@ -30,7 +30,7 @@
   const title = $derived(`${nick(s)} · ${where}`);
   const v = $derived(detailView(s));
   // The last exchange's reply is in the main area only on the reply bubble.
-  const history = $derived((v.bubble === "reply" ? s.exchanges.slice(0, -1) : s.exchanges).toReversed());
+  const history = $derived((v.bubble === "reply" && !s.exchanges.at(-1)?.interrupted ? s.exchanges.slice(0, -1) : s.exchanges).toReversed());
   // Subagent mini shown in the bubble; it lapses when the session changes state or another session is shown.
   let picked = $state<{ id: string; sid: string; st: State } | null>(null);
   let allSubs = $state(false);
@@ -153,7 +153,8 @@
       {#if historyOpen}
         {#each history as x}
           {@render msg("You", x.prompt, false)}
-          {#if x.reply}{@render msg("Claude", x.reply, true)}{/if}
+          {#if x.interrupted}<div class="label">Interrupted</div>{/if}
+          {#if x.reply}{@render msg(s.agent === "codex" ? "Codex" : "Claude", x.reply, true)}{/if}
         {/each}
         {#if s.todos.length}
           <div class="label">Tasks ({s.done}/{s.total})</div>

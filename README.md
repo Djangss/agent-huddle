@@ -2,13 +2,13 @@
 
 <h1 align="center">Agent Huddle</h1>
 
-<p align="center"><b>A small always-on-top widget that watches every Claude Code session you run.</b></p>
+<p align="center"><b>A small always-on-top widget that watches your Claude Code and Codex CLI sessions.</b></p>
 
 https://github.com/user-attachments/assets/4554f50c-bace-4068-b695-b344a007b504
 
 Each agent gets a card and a little mascot. When one needs you (a permission, a question, a plan to approve), you answer from the widget, without leaving your editor or your game.
 
-Runs on Linux (Wayland or X11), best on KDE Plasma. Needs [Claude Code](https://docs.anthropic.com/en/docs/claude-code). Not affiliated with Anthropic.
+Runs on Linux (Wayland or X11), best on KDE Plasma. Supports [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and Codex CLI. Not affiliated with Anthropic or OpenAI.
 
 ## Features
 
@@ -40,7 +40,7 @@ Runs on Linux (Wayland or X11), best on KDE Plasma. Needs [Claude Code](https://
    - Hyprland: `windowrulev2 = pin, float, title:^(Agent Huddle)$`
    - GNOME (Wayland): start it with `GDK_BACKEND=x11`.
 
-New Claude Code sessions appear in the widget on their own. To remove everything: `make uninstall`.
+New Claude Code and Codex CLI sessions appear in the widget on their own. To remove everything: `make uninstall`.
 
 ## Use it
 
@@ -52,6 +52,13 @@ New Claude Code sessions appear in the widget on their own. To remove everything
 - **Open preview links** by clicking an HTTP or HTTPS address in an agent reply, including Markdown links and local development URLs with a port.
 - **Launching Codex** keeps the same mascot through folder approval and the first prompt. When Codex asks for folder access, you can answer in Huddle or in the terminal.
 - **Pet a mascot** by clicking it.
+
+### Codex CLI
+
+Choose **Codex** in **New session** for a dedicated tmux pane. An external session using the shared Codex daemon can report activity, but Huddle cannot target its terminal for replies or model changes. For an external tmux pane, start `codex --no-daemon`.
+
+- In an idle session's details, click the model to change model or effort for this session. Reply suggestions use the local Codex model cache. The context gauge appears when the rollout reports a token count and window size.
+- **Recent** resumes with the original CLI. **Summarize** shows a local excerpt of the latest Codex exchange and outstanding checklist items. It does not send the Codex transcript to Claude.
 
 ### Keyboard
 

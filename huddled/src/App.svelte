@@ -448,7 +448,7 @@
           {@render projectHead(g, g.n, false)}
           {#each g.rest as s (mascotId(s))}{@render irow(s)}{/each}
         {/each}
-        {#if !projects.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
+        {#if !projects.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No active sessions"}</div>{/if}
         {#if shownVoices.length}
           {@render voiceHead()}
           {#each deskVoices as s (mascotId(s))}{@render irow(s)}{/each}
@@ -476,7 +476,7 @@
           {/each}
         {/if}
       {/each}
-      {#if !groups.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
+      {#if !groups.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No active sessions"}</div>{/if}
       {#if voices.length}
         {@render voiceHead()}
         {#if !voiceOff}

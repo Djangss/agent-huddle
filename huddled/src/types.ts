@@ -47,6 +47,7 @@ export interface Sub {
   result: string;
 }
 export interface Exchange {
+  interrupted?: boolean;
   prompt: string;
   reply: string | null;
   /** unix seconds */
@@ -189,6 +190,7 @@ export interface Session {
   dir: string;
   /** full path; resumed in it */
   cwd: string;
+  start_cwd?: string;
   /** main git repo root (worktrees too), null outside git: the list groups by it */
   repo: string | null;
   /** set on Recent entries: when the session ended (unix s) */

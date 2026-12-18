@@ -945,6 +945,56 @@ fn a_new_session_greets_until_its_first_message() {
 }
 
 /// Real Codex 0.179 session (scrubbed): allowed and denied PermissionRequest, then a turn stopped with Esc.
+#[test]
+fn codex_recap_keeps_the_handoff_and_does_not_repeat_an_old_reply() {
+    let done = huddle_core::summarize::codex_recap(&codex_run(8)[0]).unwrap();
+    assert!(done.contains("allowed.txt") && done.contains("For you") && !done.contains("<huddle-todo>"));
+    let interrupted = huddle_core::summarize::codex_recap(&codex_run(11)[0]).unwrap();
+    assert!(interrupted.contains("sleep 60") && !interrupted.contains("allowed.txt"));
+}
+
+#[test]
+fn codex_context_uses_last_turn_even_with_a_truncated_tail() {
+    let tail = r#"truncated
+{"type":"event_msg","payload":{"type":"token_count","info":{"model_context_window":4000,"last_token_usage":{"total_tokens":1000},"total_token_usage":{"total_tokens":9000}}}}
+{"type":"event_msg","payload":{"type":"token_count","info":null}}"#;
+    use huddle_core::usage::codex_context;
+    assert_eq!(codex_context(tail), Some((25, 4000)));
+    assert_eq!(codex_context(&tail.replace("4000", "0")), None);
+    assert_eq!(codex_context(&tail.replace("last_token_usage", "other")), None);
+    assert_eq!(codex_context(&format!("{tail}\n{{\"type\":\"compacted\"}}")), None);
+}
+
+#[test]
+fn codex_interrupt_keeps_only_this_turn_and_preserves_launch_directory() {
+    let mut v = codex_run(10);
+    let id = v[0].id.clone();
+    let tail = r#"{"type":"turn_context","payload":{"turn_id":"old"}}
+{"type":"event_msg","payload":{"type":"agent_message","message":"old answer"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"new"}}
+{"type":"event_msg","payload":{"type":"agent_message","message":"partial"}}"#;
+    let output = r#"{"type":"turn_context","payload":{"turn_id":"new"}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"visible"}]}}"#;
+    assert_eq!(huddle_core::story::codex_partial(output, "new").as_deref(), Some("visible"));
+    let partial = huddle_core::story::codex_partial(tail, "new");
+    assert_eq!(partial.as_deref(), Some("partial"));
+    assert_eq!(huddle_core::story::codex_partial(tail, "other"), None);
+    apply(&mut v, &serde_json::json!({"session_id":id,"event":"Interrupt","agent":"codex","cwd":"/moved","last_assistant_message":partial}), 1100);
+    let recap = huddle_core::summarize::codex_recap(&v[0]).unwrap();
+    assert!(recap.contains("partial") && recap.contains("Interrupted"));
+    apply(&mut v, &serde_json::json!({"session_id":id,"event":"UserPromptSubmit","prompt":"next"}), 1101);
+    let s = &v[0];
+    assert_eq!(s.exchanges[1].reply.as_deref(), Some("partial"));
+    assert!(s.exchanges[2].reply.is_none());
+    let mut resumed = codex_run(1).remove(0);
+    resumed.tmux_pane = Some("%42".into());
+    resumed.restore_codex(s);
+    assert_eq!(resumed.exchanges, s.exchanges);
+    assert_eq!(resumed.tmux_pane.as_deref(), Some("%42"));
+    let args = huddle_core::launch::argv(s.agent.as_deref().unwrap(), "a", s.start_cwd.as_deref().unwrap(), "", "", Some(&id));
+    assert_eq!(&args[5..], ["/home/u/proj", "codex", "resume", "--no-daemon", "--", &id]);
+}
+
 fn codex_run(n: usize) -> Vec<Session> {
     let mut v = vec![];
     for (i, l) in include_str!("../../tests/fixtures/codex.ndjson").lines().take(n).enumerate() {

@@ -89,6 +89,8 @@ fn info() -> String {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Exchange {
     pub prompt: String,
+    #[serde(default)]
+    pub interrupted: bool,
     pub reply: Option<String>,
     pub at: u64,
 }
@@ -184,6 +186,8 @@ pub struct Session {
     /// A Codex launch gets a mascot before its first hook supplies the session id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mascot_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_cwd: Option<String>,
     pub cwd: String,
     pub dir: String,
     pub task: Option<String>,
@@ -737,9 +741,23 @@ impl Session {
         self.task.as_ref().map_or_else(|| self.dir.clone(), |t| format!("{} · {t}", self.dir))
     }
 
+    /// Keep the new pane and process from SessionStart. Never revive pending actions.
+    pub fn restore_codex(&mut self, old: &Session) {
+        if self.agent.as_deref() != Some("codex") || self.agent != old.agent || self.id != old.id || !self.exchanges.is_empty() {
+            return;
+        }
+        self.exchanges.clone_from(&old.exchanges);
+        self.todo.clone_from(&old.todo);
+        self.start_cwd = old.start_cwd.clone().or(self.start_cwd.take());
+        self.model = self.model.take().or_else(|| old.model.clone());
+        if self.model == old.model {
+            self.effort.clone_from(&old.effort);
+        }
+    }
+
     pub fn new(id: &str, now: u64) -> Self {
         Session {
-            id: id.into(), mascot_id: None, cwd: String::new(), dir: String::new(), task: None, renamed: false,
+            id: id.into(), mascot_id: None, start_cwd: None, cwd: String::new(), dir: String::new(), task: None, renamed: false,
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, todo: vec![], pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], queued: vec![], asked: false, queue_sent: None, stopped: false, running: None, steps: vec![],
@@ -979,6 +997,9 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         (x.voice, x.bg_id) = (Some(v.into()), s(ev, "bg_id").map(Into::into));
     }
     if let Some(c) = s(ev, "cwd") {
+        if s(ev, "agent") == Some("codex") && x.start_cwd.is_none() {
+            x.start_cwd = Some(c.into());
+        }
         x.cwd = c.into();
         x.dir = base(c.trim_end_matches('/')).into();
     }
@@ -1096,7 +1117,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                     x.task = task_name(p);
                 }
                 x.state = State::Working;
-                x.exchanges.push(Exchange { prompt: cap(p), reply: None, at: now });
+                x.exchanges.push(Exchange { prompt: cap(p), interrupted: false, reply: None, at: now });
                 x.steps.clear();
                 x.exchanges.drain(..x.exchanges.len().saturating_sub(EXCHANGES));
                 x.stopped = false;
@@ -1176,6 +1197,9 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         "Stop" | "Interrupt" => {
             x.state = State::Done;
             x.prs_mut().for_each(|w| w.next = Some(0));
+            if let Some(e) = x.exchanges.last_mut() {
+                e.interrupted = name == "Interrupt";
+            }
             let msg = s(ev, "last_assistant_message");
             x.question = msg.and_then(question);
             x.asked = msg.is_some_and(asks_near_end);

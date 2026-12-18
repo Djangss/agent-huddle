@@ -116,6 +116,20 @@ fn scan(skills: &Path, cmds: &Path, prefix: &str, out: &mut Vec<Command>) {
     }
 }
 
+/// Only offer actions handled by Huddle or Codex itself. Claude plugins belong to Claude sessions.
+pub fn codex_list(models: Vec<crate::switch::CodexModel>, current: Option<&str>) -> Vec<Command> {
+    let efforts = models.iter().find(|m| Some(m.slug.as_str()) == current).map(|m| m.efforts.clone()).unwrap_or_default();
+    let slugs: Vec<_> = models.into_iter().map(|m| m.slug).collect();
+    let mut out = vec![Command { name: "/compact".into(), description: "Summarize the conversation to free context".into(), route: Send, choices: vec![] }];
+    if !efforts.is_empty() {
+        out.push(Command { name: "/effort".into(), description: "Set this session's reasoning effort".into(), route: Args, choices: efforts });
+    }
+    if !slugs.is_empty() {
+        out.push(Command { name: "/model".into(), description: "Switch this session's Codex model".into(), route: Args, choices: slugs });
+    }
+    out
+}
+
 /// Every command a session in `cwd` can run, sorted, one entry per name. `home` is the user's home (its `.claude` holds the user-level ones).
 pub fn list(home: &Path, cwd: &Path) -> Vec<Command> {
     let choices = |n: &str| match n {
@@ -148,6 +162,15 @@ mod tests {
         let t = "---\nname: \"demo\"\ndescription: Does a thing: well\nother: x\n---\nbody\ndescription: no";
         assert_eq!(frontmatter(t), (Some("demo".into()), "Does a thing: well".into()));
         assert_eq!(frontmatter("no frontmatter"), (None, String::new()));
+    }
+
+    #[test]
+    fn codex_choices_use_the_picker() {
+        let v = codex_list(vec![crate::switch::CodexModel { slug: "test-model".into(), name: "Test".into(), efforts: vec!["high".into()] }], Some("test-model"));
+        assert_eq!(v.iter().find(|c| c.name == "/effort").unwrap().choices, ["high"]);
+        assert_eq!(v.iter().find(|c| c.name == "/model").unwrap().choices, ["test-model"]);
+        assert!(!v.iter().any(|c| c.name == "/cost" || c.choices.contains(&"max".into())));
+        assert!(codex_list(vec![], None).iter().all(|c| c.route != Args));
     }
 
     #[test]

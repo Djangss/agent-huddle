@@ -86,6 +86,42 @@ fn tested(cmd: &str, out: &str) -> Option<bool> {
     (said || !cmd.replace("||", "").contains('|')).then_some(true)
 }
 
+/// Only use visible messages from the interrupted turn. A cut tail without a matching
+/// boundary cannot safely distinguish a previous answer from partial output.
+pub fn codex_partial(tail: &str, turn: &str) -> Option<String> {
+    let mut messages = Vec::new();
+    let mut output = Vec::new();
+    let mut active = false;
+    for v in tail.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
+        let p = &v["payload"];
+        match (v["type"].as_str().unwrap_or(""), p["type"].as_str()) {
+            ("event_msg", Some("task_started")) | ("turn_context", _) => {
+                if p["turn_id"] != turn {
+                    messages.clear();
+                    output.clear();
+                }
+                active = p["turn_id"] == turn;
+            }
+            ("response_item", Some("message")) if active && p["role"] == "assistant" => {
+                for part in p["content"].as_array().into_iter().flatten().filter(|v| v["type"] == "output_text") {
+                    if let Some(text) = part["text"].as_str() {
+                        output.push(text.to_owned());
+                    }
+                }
+            }
+            ("event_msg", Some("agent_message")) if active => {
+                if let Some(text) = p["message"].as_str() {
+                    messages.push(text.to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    // The rollout may contain both representations of the same text.
+    let messages = if messages.is_empty() { output } else { messages };
+    (!messages.is_empty()).then(|| messages.join("\n\n"))
+}
+
 /// Fold one hook event into the turns of its session. True when it is time to save them: a turn began or ended, or ten more
 /// steps went by (a restart in the middle of a long turn loses fewer than ten).
 pub fn fold(turns: &mut Vec<Turn>, ev: &Value, now: u64) -> bool {
@@ -108,7 +144,7 @@ pub fn fold(turns: &mut Vec<Turn>, ev: &Value, now: u64) -> bool {
             turns.drain(..turns.len().saturating_sub(TURNS));
             return true;
         }
-        "Stop" | "StopFailure" => {
+        "Stop" | "StopFailure" | "Interrupt" => {
             let Some(t) = turns.last_mut() else { return false };
             t.end = Some(now);
             t.reply = s(ev, "last_assistant_message").map(cap).or(t.reply.take());
@@ -154,13 +190,13 @@ pub fn fold(turns: &mut Vec<Turn>, ev: &Value, now: u64) -> bool {
 
 /// What is known of a session that was running before its story was kept.
 pub fn seed(exchanges: &[Exchange], steps: &[Step]) -> Vec<Turn> {
-    let mut v: Vec<Turn> = exchanges.iter().map(|e| Turn { prompt: e.prompt.clone(), reply: e.reply.clone(), at: e.at, end: None, acts: vec![], cut: 0 }).collect();
+    let mut v: Vec<Turn> = exchanges.iter().map(|e| Turn { prompt: e.prompt.clone(), reply: e.reply.clone(), at: e.at, end: e.interrupted.then_some(e.at), acts: vec![], cut: 0 }).collect();
     for i in 1..v.len() {
         v[i - 1].end = Some(v[i].at); // at the latest
     }
     if let Some(t) = v.last_mut() {
         t.acts = steps.iter().map(|x| Act { id: x.id.clone(), tool: x.tool.clone(), arg: clip(&x.arg), desc: x.desc.clone(), ok: x.ok, test: x.tool == "Bash" && has_any(&x.arg, &TESTS), at: x.at, ..Act::default() }).collect();
-        t.end = t.reply.as_ref().and(steps.iter().filter_map(|x| x.end).max()).or(t.reply.as_ref().map(|_| t.at));
+        t.end = t.end.or_else(|| t.reply.as_ref().and(steps.iter().filter_map(|x| x.end).max())).or(t.reply.as_ref().map(|_| t.at));
     }
     v
 }
@@ -254,6 +290,17 @@ pub fn views(sessions: &[crate::Session]) -> BTreeMap<(String, String), (bool, c
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn interrupt_ends_codex_turn_without_a_reply() {
+        let mut turns = vec![];
+        for (i, line) in include_str!("../../tests/fixtures/codex.ndjson").lines().enumerate() {
+            fold(&mut turns, &serde_json::from_str(line).unwrap(), i as u64);
+        }
+        assert_eq!(turns.len(), 2);
+        assert_eq!(turns[1].end, Some(10));
+        assert!(turns[1].reply.is_none());
+    }
+
     use super::*;
     use serde_json::json;
 
