@@ -307,11 +307,11 @@ fn set_flag(name: String, on: bool) {
     }
 }
 
-/// Open a chip's link (PR, elicitation URL) in the default browser. https only.
+/// Open web links from messages and chips in the default browser.
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
-    if !url.starts_with("https://") {
-        return Err("only https links".into());
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("only HTTP and HTTPS links".into());
     }
     xdg_open(&url)
 }

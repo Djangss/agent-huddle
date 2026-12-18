@@ -61,9 +61,9 @@ test("one-line blocks get Run, longer ones only Copy; shellCmd drops the prompt 
   assert.equal(shellCmd("echo $HOME"), "echo $HOME");
 });
 
-test("links: bare https, markdown label, trailing punctuation stays text, http stays text", () => {
+test("links: HTTP(S) links and markdown labels leave punctuation outside", () => {
   assert.deepEqual(links("Review https://github.com/o/r/pull/7."), [{ text: "Review " }, { text: "https://github.com/o/r/pull/7", url: "https://github.com/o/r/pull/7" }, { text: "." }]);
-  assert.deepEqual(links("Open [PR #7](https://x.dev/p?a=1) then http://y.dev"), [{ text: "Open " }, { text: "PR #7", url: "https://x.dev/p?a=1" }, { text: " then http://y.dev" }]);
+  assert.deepEqual(links("Open [PR #7](https://x.dev/p?a=1) then http://y.dev"), [{ text: "Open " }, { text: "PR #7", url: "https://x.dev/p?a=1" }, { text: " then " }, { text: "http://y.dev", url: "http://y.dev" }]);
   assert.deepEqual(links("no link"), [{ text: "no link" }]);
 });
 
@@ -80,13 +80,18 @@ test("readable: UTF-8 text only", () => {
   assert.equal(readable(new Uint8Array([0xff, 0xd8, 0xff])), null); // not UTF-8
 });
 
-test("https links in agent text become links; nothing else does", () => {
+test("HTTP(S) links in agent text become links; nothing else does", () => {
   const a = (u: string, l = u) => `<a class="link" href="${u}" title="${u}" target="_blank" rel="noopener noreferrer">${l}</a>`;
+  const preview = "http://192.0.2.1:8765/";
+  assert.equal(md("**[Maquette](" + preview + ")**"), `<p><b>${a(preview, "Maquette")}</b></p>`);
+  assert.equal(md(preview + "\nSuite"), `<p>${a(preview)}<br>Suite</p>`);
+  assert.equal(md("`" + preview + "`"), `<p><code>${preview}</code></p>`);
+  assert.deepEqual(links("[Preview](" + preview + ")"), [{ text: "Preview", url: preview }]);
   assert.equal(md("See https://github.com/o/r/pull/4."), `<p>See ${a("https://github.com/o/r/pull/4")}.</p>`);
   assert.equal(md("[the PR](https://x.dev/a_b*c*) now"), `<p>${a("https://x.dev/a_b*c*", "the PR")} now</p>`);
   assert.equal(md("q https://x.dev/?a=1&b=2, ok"), `<p>q ${a("https://x.dev/?a=1&amp;b=2")}, ok</p>`);
   assert.equal(md("(https://x.dev/p)"), `<p>(${a("https://x.dev/p")})</p>`);
   assert.equal(md('"https://x.dev/<script>"'), `<p>&quot;${a("https://x.dev/")}&lt;script&gt;&quot;</p>`);
-  assert.equal(md("`https://x.dev` http://x.dev javascript:alert(1)"), "<p><code>https://x.dev</code> http://x.dev javascript:alert(1)</p>");
+  assert.equal(md("`https://x.dev` file:///tmp/a javascript:alert(1)"), "<p><code>https://x.dev</code> file:///tmp/a javascript:alert(1)</p>");
   assert.equal(md("**https://x.dev/a**"), `<p><b>${a("https://x.dev/a")}</b></p>`);
 });

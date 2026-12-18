@@ -21,6 +21,7 @@
   import UsageBar from "./UsageBar.svelte";
   import Digest from "./Digest.svelte";
   import Detail from "./Detail.svelte";
+  import ProjectLaunch from "./ProjectLaunch.svelte";
   import NewSession from "./NewSession.svelte";
   import { hitArea } from "./hit";
   import Recent from "./Recent.svelte";
@@ -150,6 +151,12 @@
   const shownVoices = $derived(shownSessions.filter((x) => x.voice));
   let voiceOff = $state(false);
   let picking = $state(false);
+  let projectDir = $state("");
+  function configure(dir = "") {
+    home();
+    projectDir = dir;
+    picking = true;
+  }
   let recent = $state(false);
   let settings = $state(false);
   let telling = $state(false); // the "Tell all agents" panel
@@ -216,6 +223,7 @@
     else if (s.pending?.kind !== "risky" || twice("a", s.id, "Press a again to allow")) answer(s.id, "allow");
   }
   function key(e: KeyboardEvent) {
+    if (document.querySelector(".launch-menu[data-open]")) return;
     if ((e.target as HTMLElement).closest?.(".xterm")) return; // every key belongs to the shell, Esc included
     if (ui.read) return void (e.key === "Escape" && (ui.read = null)); // no shortcut answers a card hidden behind the reader
     if (keysOn) return void (e.key === "Escape" && (keysOn = false));
@@ -374,7 +382,7 @@
       <div class="brand"><span class="dot"></span> <span class="lbl">Agent Huddle</span></div>
       <button title="Agents" class:on={agents} onclick={home}><Icon name="rectangle-stack" size={16} /> <span class="lbl">Agents</span> <span class="count">{sessions.length}</span></button>
       <button title="Needs you" class:on={!!triage} class:need={needN > 0} disabled={!needN} onclick={openTriage}><Icon name="bell" size={16} /> <span class="lbl">Needs you</span> <span class="count">{needN}</span></button>
-      <button title="New session" class:on={picking} onclick={() => (home(), (picking = true))}><Icon name="plus" size={16} /> <span class="lbl">New session</span></button>
+      <button title="New session" class:on={picking} onclick={() => configure()}><Icon name="plus" size={16} /> <span class="lbl">New session</span></button>
       <button title="Recent" class:on={recent} onclick={() => (home(), (recent = true))}><Icon name="clock" size={16} /> <span class="lbl">Recent</span></button>
       <button title="Summarize all" class:on={!!digestIds} onclick={() => (home(), openDigest())}><Icon name="queue-list" size={16} /> <span class="lbl">Summarize all</span></button>
       <button title="Tell all agents" class:on={telling} onclick={() => (home(), (telling = true))}><Icon name="user-group" size={16} /> <span class="lbl">Tell all agents</span></button>
@@ -404,7 +412,7 @@
       {fail}
       {muted}
       {needsOnly}
-      onNew={() => ((sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false), (picking = !picking))}
+      onNew={() => ((projectDir = ""), (sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false), (picking = !picking))}
       onRecent={() => ((sel = null), (digestIds = null), (picking = false), (settings = false), (telling = false), (recent = !recent))}
       onTell={() => ((sel = null), (digestIds = null), (picking = false), (recent = false), (settings = false), (telling = !telling))}
       onTerm={ui.term.on ? () => (ui.term.open = true) : undefined}
@@ -430,7 +438,7 @@
   {:else if !collapsed && digestIds}
     <Digest ids={digestIds} {fail} />
   {:else if !collapsed && picking}
-    <NewSession {fail} done={() => (picking = false)} />
+    {#key projectDir}<NewSession {fail} {desk} initialDir={projectDir} done={() => (picking = false)} />{/key}
   {:else if !collapsed && triage && !cur}
     <div class="clear"><Icon name="check-circle" size={40} />All clear</div>
   {:else if !collapsed && desk}
@@ -501,7 +509,7 @@
       <span class="spacer"></span><Icon name={shut(g.key) ? "chevron-down" : "chevron-up"} size={14} />
     </button>
     {#if ends.length || left?.hidden || left?.merged.length}<button class="sec-act ends" aria-label="Loose ends" title="Work left behind: uncommitted, not pushed, without a PR, or merged and not cleaned up" aria-expanded={looseOpen === g.key} onclick={() => ((looseOpen = looseOpen === g.key ? null : g.key), looseOpen && readLoose(g.key, true).catch(fail))}><Icon name="link-slash" size={14} /> <span>{#if ends.length}{ends.length}<span class="words">{ends.length === 1 ? " loose end" : " loose ends"}</span>{/if}{ends.length && left?.merged.length ? " · " : ""}{left?.merged.length ? `${left.merged.length} merged` : ""}</span></button>{/if}
-    <button class="sec-act" title="New session in {g.name}" aria-label="New session in {g.name}" onclick={() => invoke("new_session", { dir: g.key, model: "", prompt: "" }).catch(fail)}><Icon name="plus" size={14} /></button>
+    <ProjectLaunch dir={g.key} name={g.name} {configure} {fail} />
     {#if !web || ui.term.on}<button class="sec-act" title="Terminal here" aria-label="Terminal here" onclick={() => termHere(terminals.find((x) => (x.repo ?? x.cwd) === g.key)!.id)}><Icon name="command-line" size={14} /></button>{/if}
   </div>
 {#if left && (ends.length || left.hidden || left.merged.length) && looseOpen === g.key && !(split && (!desk || slimList))}<Loose view={left} hide={(item) => invoke("hide_loose", { repo: g.key, item }).then(() => readLoose(g.key)).catch(fail)} clean={(items) => invoke("clean_merged", { repo: g.key, items }).catch(fail).then(() => readLoose(g.key, true)).catch(fail)} />{/if}
