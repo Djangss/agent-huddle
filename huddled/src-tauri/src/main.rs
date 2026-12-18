@@ -450,7 +450,7 @@ fn reply_to(app: &AppHandle, id: &str, choice: &str) {
 }
 
 /// A launcher placeholder's trust dialog: type the answer into its pane, only if the dialog is on screen.
-/// Denied: claude exits, so the card goes.
+/// Denied: the agent exits, so the card goes.
 fn trust_reply(app: &AppHandle, shared: &Shared, id: &str, choice: &str) {
     let pane = shared.lock().unwrap().iter().find(|x| x.id == id).and_then(|x| x.tmux_pane.clone());
     let keys = pane.as_deref().and_then(|p| launch::trust_keys(&act::tmux(&["capture-pane", "-p", "-t", p]).ok()?, choice).map(|k| (p, k)));

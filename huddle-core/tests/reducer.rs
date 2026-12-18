@@ -969,9 +969,8 @@ fn codex_session_is_tagged_and_follows_hooks() {
 }
 
 #[test]
-fn codex_placeholder_asks_nothing() {
+fn codex_placeholder_asks_trust_too() {
     let mut v = vec![];
     add_placeholder(&mut v, "proj", "/tmp/proj", "%7", Some("codex"), 100);
-    assert!(v[0].pending.is_none() && v[0].agent.as_deref() == Some("codex"));
-    assert!(v[0].alert.as_ref().unwrap().detail.contains("Codex"));
+    assert_eq!((v[0].agent.as_deref(), v[0].pending.as_ref().map(|p| p.tool.as_str())), (Some("codex"), Some("Trust folder")));
 }

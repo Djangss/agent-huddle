@@ -155,9 +155,19 @@ pub fn valid_session_id(id: &str) -> bool {
     (8..=64).contains(&id.len()) && !id.starts_with('-') && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
-/// tmux keys answering Claude Code's folder trust dialog shown on `screen` (`capture-pane` text), or None when it is not on screen.
+/// tmux keys answering Claude Code's or Codex's folder trust dialog shown on `screen` (`capture-pane` text), or None when it is not on screen.
 /// "allow" moves the cursor to "Yes, I trust this folder" unless it is already there, then confirms; "deny" is the dialog's esc (exit).
+/// Codex (checked on 0.179.0): "› 1. Trust and continue" / "2. Back to Agent Command Center"; its esc goes back, so deny quits with ^C.
 pub fn trust_keys(screen: &str, choice: &str) -> Option<&'static [&'static str]> {
+    if screen.contains("Trust this folder?") && screen.contains("Trust and continue") {
+        let on_yes = screen.lines().any(|l| l.trim_start().starts_with('›') && l.contains("Trust and continue"));
+        return match choice {
+            "allow" if on_yes => Some(&["Enter"]),
+            "allow" => Some(&["Up", "Enter"]),
+            "deny" => Some(&["C-c"]),
+            _ => None,
+        };
+    }
     if !screen.contains("trust this folder") {
         return None;
     }
@@ -213,6 +223,11 @@ mod tests {
         assert_eq!(trust_keys(screen, "deny"), Some(&["Escape"][..]));
         assert_eq!(trust_keys(screen, "terminal"), None);
         assert_eq!(trust_keys("> ready\n", "allow"), None); // already trusted: claude's own prompt gets no keys
+        let codex = "  Folder access\n  /tmp/x\n  Trust this folder? Codex can read, edit, and run files here.\n› 1. Trust and continue\n  2. Back to Agent Command Center\n  enter continue · esc back · ^c quit";
+        assert_eq!(trust_keys(codex, "allow"), Some(&["Enter"][..]));
+        assert_eq!(trust_keys(&codex.replace("› 1.", "  1.").replace("  2.", "› 2."), "allow"), Some(&["Up", "Enter"][..]));
+        assert_eq!(trust_keys(codex, "deny"), Some(&["C-c"][..]));
+        assert_eq!(trust_keys("› Ask Codex to do anything\n", "allow"), None);
     }
 
     #[test]
