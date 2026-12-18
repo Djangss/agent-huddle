@@ -247,8 +247,8 @@
       if (k === "?") keysOn = true;
       else if (k === "t") ui.term.on ? (ui.term.open = !ui.term.open) : fail("The web terminal is off: set terminal = true under [remote] in config.toml");
       else if (k === "s") openAgent(nextNeed(sessions, sel));
-      else if (q && /^[1-9]$/.test(k)) ui.ask = { seq: ui.ask.seq + 1, n: +k };
-      else if (q && k === "Enter" && (!el.closest("button, summary, a") || el.closest(".irow"))) ui.ask = { seq: ui.ask.seq + 1, n: 0 };
+      else if (q && /^[1-9]$/.test(k)) ui.ask = { seq: ui.ask.seq + 1, n: +k, id: cur!.id };
+      else if (q && k === "Enter" && (!el.closest("button, summary, a") || el.closest(".irow"))) ui.ask = { seq: ui.ask.seq + 1, n: 0, id: cur!.id };
       else if (k === "A" && cur?.pending?.rule) answer(cur.id, "always");
       else if (k === "r" && cur?.tmux_pane && !cur.voice) ui.reply = cur.id; // the daemon queues it behind a request
       else if (k === "Enter" && el.closest("button, summary, a")) return;
@@ -263,8 +263,8 @@
       if (k === "s" || k === " ") triage = skip(triage);
       else if (k === "t" && !web) (invoke("jump", { id: s.id }).catch(fail), (triage = null));
       else if (k === "A" && s.pending?.rule) answer(s.id, "always");
-      else if (q && /^[1-9]$/.test(k)) ui.ask = { seq: ui.ask.seq + 1, n: +k };
-      else if (q && k === "Enter") ui.ask = { seq: ui.ask.seq + 1, n: 0 };
+      else if (q && /^[1-9]$/.test(k)) ui.ask = { seq: ui.ask.seq + 1, n: +k, id: s.id };
+      else if (q && k === "Enter") ui.ask = { seq: ui.ask.seq + 1, n: 0, id: s.id };
       else if (k === "r" && !s.pending && s.tmux_pane) ui.reply = s.id;
       else if ((k === "a" || k === "d") && s.pending && !q) decide(k, s);
       else return;
@@ -284,6 +284,7 @@
     const k = e.key;
     if (k === "ArrowDown" || k === "j") move(1);
     else if (k === "ArrowUp" || k === "k") move(-1);
+    else if (k === "Enter" && s?.pending?.questions) ui.ask = { seq: ui.ask.seq + 1, n: 0, id: s.id }; // sends its picked answer
     else if (k === "Enter" && hi && !sel) sel = hi;
     else if (/^[1-9]$/.test(k) && ids[+k - 1]) sel = hi = ids[+k - 1];
     else if (k === "f") openTriage();
