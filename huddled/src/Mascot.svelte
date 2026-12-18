@@ -85,10 +85,11 @@
   const writing = $derived(ui.typing === id);
   let aside = $state(0); // idle fidget: a look to the left (-1) or the right (1)
   // Waiting agents stare at you; ended ones park their eyes; the rest keep blobatar's idle glance.
-  // While another session needs you (the oldest one, as the global shortcut picks), everyone else looks at its card.
+  // While another session needs you (the oldest one, as the global shortcut picks), everyone else looks at its card,
+  // except a follow mascot (the detail hero): it keeps watching you.
   $effect(() => {
     if (!live) return;
-    const card = ui.attn && ui.attn !== id && st !== "ended" ? document.querySelector(`[data-sid="${CSS.escape(ui.attn)}"]`) : null;
+    const card = ui.attn && ui.attn !== id && st !== "ended" && !follow ? document.querySelector(`[data-sid="${CSS.escape(ui.attn)}"]`) : null;
     if (!card && writing && document.activeElement) return void eyes.lookAt(document.activeElement);
     const other = ui.glance && ui.glance !== id && st !== "waiting" && st !== "ended" ? document.querySelector(`[data-drop="${CSS.escape(ui.glance)}"]`) : null;
     if (!card && other) return void eyes.lookAt(other);
