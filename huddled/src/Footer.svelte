@@ -23,7 +23,7 @@
     {#if mode}<span class:bypass={s.mode === "bypassPermissions"}>{mode}</span>{/if}
     {#if (web || s.agent === "codex") && !refs && s.tmux_pane && !s.voice}
       <span><button class="uses" aria-haspopup="dialog" title="Change model or effort" onclick={() => (sheet = true)}>{uses || "Model"}</button></span>
-    {:else if uses}<span>{uses}</span>{/if}
+    {/if}
   </span>
 </div>
 {#if sheet}<ModelSheet {s} done={() => (sheet = false)} />{/if}

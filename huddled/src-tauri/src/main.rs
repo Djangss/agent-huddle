@@ -1213,6 +1213,8 @@ fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waitin
     let x = s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?;
     if let Some(n) = x.voice.as_deref().filter(|n| !n.starts_with('-')) {
         act::run(Command::new("whisrs").args(["agent", n, "--stop"]))?;
+    } else if act::close_codex_launcher(&x, act::tmux)? {
+        // No SessionEnd hook yet. Fall through to the same card cleanup as a normal close.
     } else if let Some(p) = &x.tmux_pane {
         // Stop the agent only. A widget-launched pane runs the agent itself (no shell), so its session dies with it: send the
         // terminal watching that session to another one instead of letting tmux detach it (which closes the terminal).
@@ -1353,8 +1355,8 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                     }
                 }
                 if let Some(g) = git {
-                    let branch = g.clone().map(|g| g.0);
-                    if set_git(&mut s, sid, branch.clone(), g.as_ref().is_some_and(|g| g.1), g.map(|g| g.2)) {
+                    let (branch, worktree_root, repo) = g.map(|(b, wt, r)| (Some(b), wt, Some(r))).unwrap_or_default();
+                    if set_git(&mut s, sid, branch.clone(), worktree_root, repo) {
                         // Once per branch change, off the event thread: gh may take seconds.
                         if let (Some(b), Some(cwd)) = (branch, s.iter().find(|x| x.id == sid).map(|x| x.cwd.clone())) {
                             let (app, shared, sid) = (app.clone(), shared.clone(), sid.to_string());

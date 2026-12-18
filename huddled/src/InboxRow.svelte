@@ -4,7 +4,7 @@
   import { glance } from "./glance";
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
-  import AgentTag from "./AgentTag.svelte";
+  import AgentName from "./AgentName.svelte";
   import Icon from "./Icon.svelte";
   import type { Session } from "./types";
   // One agent in the list of the desktop web page: who, on what, and what matters now. Requests are answered in the detail.
@@ -19,20 +19,22 @@
   const status = $derived(s.state === "error" ? "Error" : pr?.state === "open" && pr.ci ? ciWord({ ...pr, failed: [] }) : s.pr ? `PR ${s.pr.state ?? `#${s.pr.number}`}` : "");
 </script>
 
-<button class="irow" class:selected class:bye class:fresh aria-current={selected || undefined} data-sid={need ? s.id : undefined} data-drop={s.id} data-menu={s.id} data-state={s.state} data-need={need?.icon} onclick={open}>
+<div class="irow" class:selected class:bye class:fresh data-sid={need ? s.id : undefined} data-drop={s.id} data-menu={s.id} data-state={s.state} data-need={need?.icon}>
+  <button class="open" aria-current={selected || undefined} aria-label={`Open ${nick(s)} · ${task}`} onclick={open}></button>
   <Mascot id={s.id} state={s.state} need={need?.icon} size={44} {s} {flash} {bye} title={`${nick(s)} · ${task}`} />
-  <span class="t cut"><b>{nick(s)}</b> {#if s.drafts?.reply?.trim()}<span class="draft" title="Unsent draft"><Icon name="pencil-square" size={12} /></span>{/if} <AgentTag {s} /> {task}</span>
+  <span class="t cut"><AgentName {s}><b>{nick(s)}</b></AgentName> {#if s.drafts?.reply?.trim()}<span class="draft" title="Unsent draft"><Icon name="pencil-square" size={12} /></span>{/if} {task}</span>
   <span class="age">{#if fresh}<i class="new" role="img" aria-label="New reply" title="New reply"></i>{:else if s.state === "working"}<i class="busy" role="img" aria-label="Working" title="Working"></i>{/if}{age(s.updated_at, now)}</span>
   <span class="l cut">{#if !flash && live.length}<span class="minis">{#each live.slice(0, 4) as g (g.id)}<Mascot id={g.id} state="working" size={16} />{/each}</span>{/if}{#if !flash && line}<b class="goal">{line.goal}</b> {line.rest}{:else}{flash ?? gist(s)}{/if}</span>
   {#if kind}<span class="kind">{kind}</span>{:else if status}<span class="st {s.state === 'error' ? 'failed' : (pr?.state === 'open' && pr.ci) || ''}">{status}</span>{/if}
-</button>
+</div>
 
 <style>
-  .irow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; width: 100%; padding: 8px; background: none; border: 0; border-radius: 10px; font: inherit; line-height: 1.45; color: var(--text); text-align: left; cursor: pointer; }
+  .irow { position: relative; box-sizing: border-box; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; width: 100%; padding: 8px; background: none; border: 0; border-radius: 10px; font: inherit; line-height: 1.45; color: var(--text); text-align: left; cursor: pointer; }
   .irow:hover { background: #222; }
   .irow.selected { background: #303030; }
   .irow.bye { opacity: 0; transition: opacity 400ms; pointer-events: none; }
-  .irow:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; }
+  .open { position: absolute; inset: 0; width: 100%; background: none; border: 0; border-radius: inherit; cursor: pointer; }
+  .open:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; }
   .irow > :global(.m) { grid-row: span 2; }
   .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .t { color: #c4c4c4; }
@@ -41,6 +43,7 @@
   .l { color: #a0a0a0; font-size: 13px; }
   .goal { color: var(--text); font-weight: 600; }
   .minis { display: inline-flex; gap: 2px; margin-right: 6px; vertical-align: -3px; }
+  .minis { pointer-events: none; display: inline-flex; gap: 2px; margin-right: 6px; vertical-align: -3px; }
   .fresh .l { color: #d8d8d8; }
   .age { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: #a0a0a0; font-size: 12px; }
   .age i { width: 8px; height: 8px; border-radius: 50%; }
