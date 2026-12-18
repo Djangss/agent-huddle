@@ -21,23 +21,26 @@ const EVENTS: [&str; 6] = ["sessions", "toast", "triage", "usage", "config", "th
 struct Web {
     app: AppHandle,
     tx: broadcast::Sender<String>,
+    /// Served on `local_bind`: no secret, the `Host` must be a loopback name.
+    local: bool,
 }
 
 pub fn start(app: AppHandle) {
     let r = conf(&app).remote;
-    if !r.enabled {
-        return;
-    }
-    let addr = match remote::check_bind(&r.bind, r.force_bind) {
-        Ok(a) => a,
-        Err(e) => return eprintln!("huddled: {e}"),
-    };
-    if r.secret.is_empty() {
+    let mut remote_addr = r.enabled.then(|| remote::check_bind(&r.bind, r.force_bind).map_err(|e| eprintln!("huddled: {e}")).ok()).flatten();
+    let local_addr = r.local_bind.as_deref().and_then(|b| remote::check_local(b).map_err(|e| eprintln!("huddled: {e}")).ok());
+    if remote_addr.is_some() && r.secret.is_empty() {
         let done = remote::new_secret().map_err(|e| e.to_string()).and_then(|s| set_cfg(&app, &[("remote", "secret", format!("\"{s}\""))]));
-        if let Err(e) = done {
-            return eprintln!("huddled: remote: no secret: {e}");
+        match done {
+            Ok(()) => eprintln!("huddled: remote: secret generated in {}", config::path()),
+            Err(e) => {
+                eprintln!("huddled: remote: no secret: {e}");
+                remote_addr = None;
+            }
         }
-        eprintln!("huddled: remote: secret generated in {}", config::path());
+    }
+    if remote_addr.is_none() && local_addr.is_none() {
+        return;
     }
     let (tx, _) = broadcast::channel(64);
     for name in EVENTS {
@@ -46,7 +49,14 @@ pub fn start(app: AppHandle) {
             let _ = tx.send(format!(r#"{{"event":"{name}","payload":{}}}"#, e.payload()));
         });
     }
-    let web = Web { app, tx };
+    for (addr, local) in [(remote_addr, false), (local_addr, true)] {
+        if let Some(addr) = addr {
+            run(addr, Web { app: app.clone(), tx: tx.clone(), local });
+        }
+    }
+}
+
+fn run(addr: std::net::SocketAddr, web: Web) {
     let router = Router::new()
         .route("/api/events", get(events))
         .route("/api/file", get(file))
@@ -85,9 +95,13 @@ pub fn start(app: AppHandle) {
 async fn auth(State(w): State<Web>, req: Request, next: Next) -> Response {
     let refused = {
         let h = |n: &str| req.headers().get(n).and_then(|v| v.to_str().ok()).map(str::to_string);
-        if !remote::authorize(&conf(&w.app).remote, h) {
+        // The local listener has no proxy: a forwarded host there is not trusted.
+        let host = if w.local { h("host") } else { h("x-forwarded-host").or_else(|| h("host")) };
+        if w.local && !remote::local_host(host.as_deref()) {
+            Some((StatusCode::FORBIDDEN, "host refused: open huddled at localhost"))
+        } else if !w.local && !remote::authorize(&conf(&w.app).remote, h) {
             Some((StatusCode::UNAUTHORIZED, "unauthorized"))
-        } else if !remote::same_origin(h("origin").as_deref(), h("x-forwarded-host").or_else(|| h("host")).as_deref()) {
+        } else if !remote::same_origin(h("origin").as_deref(), host.as_deref()) {
             Some((StatusCode::FORBIDDEN, "cross-origin request refused"))
         } else {
             None

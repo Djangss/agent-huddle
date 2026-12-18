@@ -21,6 +21,7 @@ Table `[remote]` in `config.toml`:
 | `allowed_users` | `[]` | If set, the user header must match one (case-insensitive). |
 | `user_header` | `"x-auth-request-email"` | Header your proxy fills with the signed-in user. |
 | `terminal` | `false` | Serve a terminal on the PC to the web page. A full shell: see below. |
+| `local_bind` | none | A second listener for a browser on the same PC, such as `"127.0.0.1:7879"`. See [On this PC](#on-this-pc-without-a-proxy). |
 
 ```toml
 [remote]
@@ -31,6 +32,21 @@ allowed_users = ["me@example.com"]
 ```
 
 Restart huddled after changing it.
+
+## On this PC, without a proxy
+
+To open the web view (the desktop layout with the sidebar) in a browser on the PC that runs huddled, set `local_bind`:
+
+```toml
+[remote]
+local_bind = "127.0.0.1:7879"
+```
+
+Then open `http://localhost:7879`. `localhost` is a secure context, so the browser can install it as an app over plain HTTP. It works with or without `enabled`.
+
+This listener asks for no secret and no user header. It takes a loopback address only (`127.0.0.1`, `[::1]`). Each request must name this PC in its `Host` header (`localhost`, `127.0.0.1` or `[::1]`), which stops a web page whose DNS points at 127.0.0.1. The origin check below applies too.
+
+Any program on the PC can reach it, under any user account. Use it on a personal machine only. On a shared machine or a server, use `bind` behind a proxy.
 
 ## The locks
 

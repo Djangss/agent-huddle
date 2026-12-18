@@ -21,6 +21,8 @@ pub struct Remote {
     pub user_header: String,
     /// Serve a shell on the PC to the web page (`GET /api/term`). Off unless set: it is a full login.
     pub terminal: bool,
+    /// A second listener for a browser on this PC: loopback only, no secret, the `Host` must be a loopback name.
+    pub local_bind: Option<String>,
 }
 
 impl Default for Remote {
@@ -35,6 +37,7 @@ impl Default for Remote {
             allowed_users: vec![],
             user_header: "x-auth-request-email".into(),
             terminal: false,
+            local_bind: None,
         }
     }
 }
@@ -84,6 +87,25 @@ pub fn check_bind(bind: &str, force: bool) -> Result<SocketAddr, String> {
         return Err("remote.bind 0.0.0.0/[::] exposes huddled to every network; set force_bind = true if you mean it".into());
     }
     Ok(a)
+}
+
+/// `local_bind` takes a loopback address only: without the secret, anything else would open huddled to the network.
+pub fn check_local(bind: &str) -> Result<SocketAddr, String> {
+    let a: SocketAddr = bind.parse().map_err(|e| format!("remote.local_bind `{bind}`: {e}"))?;
+    if !a.ip().is_loopback() {
+        return Err(format!("remote.local_bind `{bind}` is not a loopback address (127.0.0.1 or [::1])"));
+    }
+    Ok(a)
+}
+
+/// On the local listener the `Host` must name this PC: a site whose DNS points at 127.0.0.1 (DNS rebinding) sends its own name.
+pub fn local_host(host: Option<&str>) -> bool {
+    let Some(h) = host else { return false };
+    let name = match h.strip_prefix('[') {
+        Some(v6) => v6.split_once(']').map_or("", |(a, _)| a),
+        None => h.split(':').next().unwrap_or(""),
+    };
+    ["localhost", "127.0.0.1", "::1"].iter().any(|n| n.eq_ignore_ascii_case(name))
 }
 
 /// `header(name)` gets a lowercase header name. An empty secret rejects everything.
@@ -168,6 +190,26 @@ mod tests {
         assert!(check_bind("0.0.0.0:7878", true).is_ok());
         assert_eq!(check_bind("100.115.126.77:7878", false).unwrap().port(), 7878);
         assert!(check_bind("nope", false).is_err());
+    }
+
+    #[test]
+    fn local_bind_loopback_only() {
+        assert_eq!(check_local("127.0.0.1:7879").unwrap().port(), 7879);
+        assert!(check_local("[::1]:7879").is_ok());
+        assert!(check_local("0.0.0.0:7879").is_err());
+        assert!(check_local("192.168.1.10:7879").is_err());
+        assert!(check_local("nope").is_err());
+    }
+
+    #[test]
+    fn local_host_names() {
+        for h in ["localhost:7879", "LOCALHOST", "127.0.0.1:7879", "[::1]:7879"] {
+            assert!(local_host(Some(h)), "{h}");
+        }
+        for h in ["evil.example:7879", "localhost.evil.example", "127.0.0.2:7879", "[::2]:7879", ""] {
+            assert!(!local_host(Some(h)), "{h}");
+        }
+        assert!(!local_host(None));
     }
 
     #[test]

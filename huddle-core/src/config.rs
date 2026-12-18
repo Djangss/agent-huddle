@@ -360,6 +360,7 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
                 ("remote", "allowed_users") => str_array(v).map(|x| c.remote.allowed_users = x).is_some(),
                 ("remote", "user_header") => str_val(v).map(|x| c.remote.user_header = x.to_lowercase()).is_some(),
                 ("remote", "terminal") => v.parse().map(|x| c.remote.terminal = x).is_ok(),
+                ("remote", "local_bind") => str_val(v).map(|x| c.remote.local_bind = Some(x)).is_some(),
                 ("theme", "bg") => color(v).map(|x| c.theme.bg = x).is_some(),
                 ("theme", "card") => color(v).map(|x| c.theme.card = x).is_some(),
                 ("theme", "accent") => color(v).map(|x| c.theme.accent = x).is_some(),
@@ -543,7 +544,7 @@ mod tests {
 
     #[test]
     fn remote_table() {
-        let (c, w) = parse("[remote]\nenabled = true\nbind = \"100.1.2.3:9000\"\nsecret = \"abc\"\nroot = \"~/Project\"\nallowed_users = [\"me@x.io\"]\nuser_header = \"X-Email\"\nterminal = true\n");
+        let (c, w) = parse("[remote]\nenabled = true\nbind = \"100.1.2.3:9000\"\nsecret = \"abc\"\nroot = \"~/Project\"\nallowed_users = [\"me@x.io\"]\nuser_header = \"X-Email\"\nterminal = true\nlocal_bind = \"127.0.0.1:7879\"\n");
         assert!(w.is_empty(), "{w:?}");
         assert!(c.remote.enabled);
         assert_eq!(c.remote.bind, "100.1.2.3:9000");
@@ -551,6 +552,7 @@ mod tests {
         assert_eq!(c.remote.allowed_users, vec!["me@x.io"]);
         assert_eq!(c.remote.user_header, "x-email");
         assert!(c.remote.terminal);
+        assert_eq!(c.remote.local_bind.as_deref(), Some("127.0.0.1:7879"));
         assert_eq!(parse("").0.remote, Remote::default());
         assert!(!Remote::default().terminal);
     }
