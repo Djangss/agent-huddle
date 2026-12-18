@@ -16,8 +16,8 @@
 </script>
 
 <button class="irow" class:selected class:bye class:fresh aria-current={selected || undefined} data-sid={need ? s.id : undefined} data-drop={s.id} data-menu={s.id} data-state={s.state} data-need={need?.icon} onclick={open}>
-  <Mascot id={s.id} state={s.state} need={need?.icon} size={44} {s} {flash} {bye} title={`${nick(s.id)} · ${task}`} />
-  <span class="t cut"><b>{nick(s.id)}</b> <AgentTag {s} /> {task}</span>
+  <Mascot id={s.id} state={s.state} need={need?.icon} size={44} {s} {flash} {bye} title={`${nick(s)} · ${task}`} />
+  <span class="t cut"><b>{nick(s)}</b> <AgentTag {s} /> {task}</span>
   <span class="age">{#if fresh}<i class="new" role="img" aria-label="New reply" title="New reply"></i>{:else if s.state === "working"}<i class="busy" role="img" aria-label="Working" title="Working"></i>{/if}{age(s.updated_at, now)}</span>
   <span class="l cut">{#if !flash && live.length}<span class="minis">{#each live.slice(0, 4) as g (g.id)}<Mascot id={g.id} state="working" size={16} />{/each}</span>{/if}{flash ?? gist(s)}</span>
   {#if kind}<span class="kind">{kind}</span>{:else if status}<span class="st {s.state === 'error' ? 'failed' : (pr?.state === 'open' && pr.ci) || ''}">{status}</span>{/if}

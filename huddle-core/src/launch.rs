@@ -155,11 +155,15 @@ pub fn valid_session_id(id: &str) -> bool {
     (8..=64).contains(&id.len()) && !id.starts_with('-') && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
+pub fn codex_trust_dialog(screen: &str) -> bool {
+    screen.contains("Trust this folder?") && screen.contains("Trust and continue")
+}
+
 /// tmux keys answering Claude Code's or Codex's folder trust dialog shown on `screen` (`capture-pane` text), or None when it is not on screen.
 /// "allow" moves the cursor to "Yes, I trust this folder" unless it is already there, then confirms; "deny" is the dialog's esc (exit).
 /// Codex (checked on 0.179.0): "› 1. Trust and continue" / "2. Back to Agent Command Center"; its esc goes back, so deny quits with ^C.
 pub fn trust_keys(screen: &str, choice: &str) -> Option<&'static [&'static str]> {
-    if screen.contains("Trust this folder?") && screen.contains("Trust and continue") {
+    if codex_trust_dialog(screen) {
         let on_yes = screen.lines().any(|l| l.trim_start().starts_with('›') && l.contains("Trust and continue"));
         return match choice {
             "allow" if on_yes => Some(&["Enter"]),

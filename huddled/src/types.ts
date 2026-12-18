@@ -184,6 +184,7 @@ export interface Turn {
   cut: number;
 }
 export interface Session {
+  mascot_id?: string;
   id: string;
   dir: string;
   /** full path; resumed in it */

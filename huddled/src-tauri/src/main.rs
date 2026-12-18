@@ -449,6 +449,31 @@ fn reply_to(app: &AppHandle, id: &str, choice: &str) {
     persist_and_emit(app, &s);
 }
 
+/// Codex may emit nothing until the first prompt. Watch startup and any visible
+/// trust dialog, including answers made directly in the terminal.
+fn watch_codex_trust(app: AppHandle, id: String, pane: String) {
+    thread::spawn(move || {
+        let shared = app.state::<Shared>();
+        let mut seen = false;
+        for attempt in 0.. {
+            if attempt > 0 {
+                thread::sleep(Duration::from_millis(if seen { 500 } else { 250 }));
+            }
+            let Ok(screen) = act::tmux(&["capture-pane", "-p", "-t", &pane]) else { break };
+            let visible = launch::codex_trust_dialog(&screen);
+            let mut s = shared.lock().unwrap();
+            let Some(card) = s.iter_mut().find(|x| x.id == id && x.tmux_pane.as_ref() == Some(&pane)) else { break };
+            // A widget answer may have cleared the request while capture-pane was running.
+            if seen && card.pending.is_none() { break }
+            if huddle_core::sync_codex_trust(card, visible) {
+                persist_and_emit(&app, &s);
+            }
+            if !visible && (seen || attempt >= 39) { break }
+            seen = visible;
+        }
+    });
+}
+
 /// A launcher placeholder's trust dialog: type the answer into its pane, only if the dialog is on screen.
 /// Denied: the agent exits, so the card goes.
 fn trust_reply(app: &AppHandle, shared: &Shared, id: &str, choice: &str) {
@@ -1139,6 +1164,10 @@ fn new_session(app: AppHandle, sh: tauri::State<Shared>, dir: String, model: Str
         let mut s = sh.lock().unwrap();
         add_placeholder(&mut s, &name, &launch::expand(&dir), &pane, agent.as_deref(), now());
         persist_and_emit(&app, &s);
+        drop(s);
+        if agent.as_deref() == Some("codex") {
+            watch_codex_trust(app.clone(), format!("{PLACEHOLDER}{name}"), pane);
+        }
     }
     let f = launched_file();
     if let Some(d) = f.parent() {
@@ -1543,6 +1572,11 @@ fn main() {
             let (h2, s2) = (h.clone(), shared.clone());
             let voices = Arc::new(Mutex::new(Voices::new(agents_path())));
             thread::spawn(move || serve(h2, s2, waiting, voices, listener));
+            for card in shared.lock().unwrap().iter().filter(|x| x.id.starts_with(PLACEHOLDER) && x.agent.as_deref() == Some("codex")) {
+                if let Some(pane) = &card.tmux_pane {
+                    watch_codex_trust(h.clone(), card.id.clone(), pane.clone());
+                }
+            }
             web::start(h.clone());
             check_prs(&h);
             thread::spawn(move || loop {

@@ -48,6 +48,7 @@ New Claude Code sessions appear in the widget on their own. To remove everything
 - **Lime means it needs you.** Answer on the card, or press **Meta+Alt+A** / **Meta+Alt+D** (KDE) to allow or deny the oldest request from anywhere.
 - **Several waiting?** Click the lime **N need you** pill, press **f**, or **Meta+Alt+T** (KDE) for triage: one request at a time, oldest first.
 - **⋯ menu:** New session, Recent, Summarize all, Tell all agents (one message, or a standing instruction added to every prompt), Settings, size.
+- **Launching Codex** keeps the same mascot through folder approval and the first prompt. When Codex asks for folder access, you can answer in Huddle or in the terminal.
 - **Pet a mascot** by clicking it.
 
 ### Keyboard

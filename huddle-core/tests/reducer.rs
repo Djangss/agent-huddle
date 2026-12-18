@@ -969,13 +969,42 @@ fn codex_session_is_tagged_and_follows_hooks() {
 }
 
 #[test]
-fn codex_placeholder_asks_trust_too() {
+fn codex_trust_tracks_the_terminal_without_changing_mascot() {
     let mut v = vec![];
     add_placeholder(&mut v, "proj", "/tmp/proj", "%7", Some("codex"), 100);
+    let mascot = v[0].mascot_id.clone();
+    assert!(v[0].need().is_none() && v[0].state == State::Idle);
+    assert!(!sync_codex_trust(&mut v[0], false));
+    assert!(sync_codex_trust(&mut v[0], true));
+    assert!(!sync_codex_trust(&mut v[0], true));
     assert_eq!((v[0].agent.as_deref(), v[0].pending.as_ref().map(|p| p.tool.as_str())), (Some("codex"), Some("Trust folder")));
     // answered: no "trust this folder?" left while Codex waits for its first prompt
-    clear_pending(&mut v, "new:proj");
+    assert!(sync_codex_trust(&mut v[0], false));
+    assert_eq!(v[0].mascot_id, mascot);
+    apply(&mut v, &serde_json::json!({"event":"SessionStart","agent":"codex","session_id":"real","tmux_pane":"%7"}), 101);
+    assert!(!sync_codex_trust(&mut v[0], true));
+    assert_eq!(v.len(), 1);
+    assert_eq!(v[0].mascot_id, mascot);
     assert!(v[0].alert.is_none() && v[0].state == State::Idle && v[0].chips.iter().all(|c| c.family != "need"));
+}
+
+#[test]
+fn codex_first_prompt_keeps_the_launch_mascot_and_uses_the_real_id() {
+    let mut v = vec![];
+    add_placeholder(&mut v, "proj", "/tmp/proj", "%7", Some("codex"), 100);
+    add_placeholder(&mut v, "proj-2", "/tmp/proj", "%8", Some("codex"), 100);
+    let mascot = v[0].mascot_id.clone().unwrap();
+    assert!(sync_codex_trust(&mut v[0], true));
+    clear_pending(&mut v, "new:proj");
+    for event in ["UserPromptSubmit", "PreToolUse"] {
+        apply(&mut v, &serde_json::json!({"event":event,"session_id":"real","tmux_pane":"%7","agent":"codex","prompt":"hello"}), 101);
+    }
+    add_placeholder(&mut v, "proj", "/tmp/proj", "%7", Some("codex"), 102);
+    assert_eq!(v.len(), 2);
+    assert_eq!(v[0].id, "real");
+    assert_eq!(v[0].mascot_id.as_ref(), Some(&mascot));
+    assert!(v[0].pending.is_none() && v[0].alert.is_none());
+    assert_eq!(v[1].id, "new:proj-2");
 }
 
 #[test]

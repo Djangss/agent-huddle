@@ -11,7 +11,7 @@
   import { copyCode, openLink, openPath } from "./md";
   import { byProject, type Group } from "./groups";
   import Mascot from "./Mascot.svelte";
-  import { nick } from "./names";
+  import { mascotId, nick } from "./names";
   import Menu from "./Menu.svelte";
   import Row from "./Row.svelte";
   import InboxRow from "./InboxRow.svelte";
@@ -46,12 +46,18 @@
     return v;
   });
   function setSessions(next: Session[]) {
-    if (shown && !collapsed && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-      sessions.forEach((s, i) => {
-        if (next.some((x) => x.id === s.id)) return;
-        ghosts = [...ghosts, { i, s }];
-        setTimeout(() => (ghosts = ghosts.filter((g) => g.s.id !== s.id)), 400);
-      });
+    const animate = shown && !collapsed && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    sessions.forEach((s, i) => {
+      const current = next.find((x) => x.id === s.id || mascotId(x) === mascotId(s));
+      if (current) {
+        if (sel === s.id) sel = current.id;
+        if (hi === s.id) hi = current.id;
+        return;
+      }
+      if (!animate) return;
+      ghosts = [...ghosts, { i, s }];
+      setTimeout(() => (ghosts = ghosts.filter((g) => g.s.id !== s.id)), 400);
+    });
     if (settled(sessions, next)) ui.rest++;
     sessions = next;
   }
@@ -393,7 +399,7 @@
     {#if needN && !desk}<button class="need-count" class:pill={needN > 1} title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}>{needN} need{needN === 1 ? "s" : ""} you</button>{/if}
     <span class="spacer" data-tauri-drag-region></span>
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
-    {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (x.id)}<Mascot id={x.id} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x.id)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
+    {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (mascotId(x))}<Mascot id={x.id} s={x} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
     {#if !desk}<Menu
       {fail}
       {muted}
@@ -432,12 +438,12 @@
       <div class="list inbox" class:split={split && slimList}>
         {#each projects as g (g.key)}
           {@render projectHead(g, g.n, false)}
-          {#each g.rest as s (s.id)}{@render irow(s)}{/each}
+          {#each g.rest as s (mascotId(s))}{@render irow(s)}{/each}
         {/each}
         {#if !projects.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No Claude Code sessions"}</div>{/if}
         {#if shownVoices.length}
           {@render voiceHead()}
-          {#each deskVoices as s (s.id)}{@render irow(s)}{/each}
+          {#each deskVoices as s (mascotId(s))}{@render irow(s)}{/each}
         {/if}
       </div>
       {#if cur?.voice}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />
@@ -453,11 +459,11 @@
     <div class="list" class:split={split && (!desk || slimList)}>
       {#each groups as g (g.key)}
         {@render projectHead(g, g.need.length + g.rest.length, g.need.length > 0)}
-        {#each g.need as s (s.id)}
+        {#each g.need as s (mascotId(s))}
           <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
         {/each}
         {#if !shut(g.key)}
-          {#each g.rest as s (s.id)}
+          {#each g.rest as s (mascotId(s))}
             <Row {s} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
           {/each}
         {/if}
@@ -466,7 +472,7 @@
       {#if voices.length}
         {@render voiceHead()}
         {#if !voiceOff}
-          {#each shownVoices as s (s.id)}
+          {#each shownVoices as s (mascotId(s))}
             {#if isNeed(s)}
               <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
             {:else}
@@ -523,7 +529,7 @@
 {#snippet strip(q: string[])}
   <div class="triage" data-sid={q[0]}>
     <b>{handled + 1} / {handled + q.length}</b>
-    <span class="next">{#each q.slice(1, 6) as id (id)}<Mascot {id} state={sessions.find((x) => x.id === id)?.state ?? "waiting"} size={22} title={nick(id)} />{/each}</span>
+    <span class="next">{#each q.slice(1, 6) as id (id)}{@const s = sessions.find((x) => x.id === id)}<Mascot {id} {s} state={s?.state ?? "waiting"} size={22} title={nick(s ?? id)} />{/each}</span>
     <span class="keys">a allow · d deny · 1-9 pick · Enter send · s skip · t terminal · Esc leave</span>
   </div>
 {/snippet}

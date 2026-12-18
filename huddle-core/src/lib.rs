@@ -181,6 +181,9 @@ fn status(icon: &str, label: impl Into<String>, tone: &str) -> Chip {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Session {
     pub id: String,
+    /// A Codex launch gets a mascot before its first hook supplies the session id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mascot_id: Option<String>,
     pub cwd: String,
     pub dir: String,
     pub task: Option<String>,
@@ -736,7 +739,7 @@ impl Session {
 
     pub fn new(id: &str, now: u64) -> Self {
         Session {
-            id: id.into(), cwd: String::new(), dir: String::new(), task: None, renamed: false,
+            id: id.into(), mascot_id: None, cwd: String::new(), dir: String::new(), task: None, renamed: false,
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, todo: vec![], pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], queued: vec![], asked: false, queue_sent: None, stopped: false, running: None, steps: vec![],
@@ -915,15 +918,35 @@ pub const PLACEHOLDER_SECS: u64 = 600;
 pub fn add_placeholder(sessions: &mut Vec<Session>, name: &str, dir: &str, pane: &str, agent: Option<&str>, now: u64) {
     let id = format!("{PLACEHOLDER}{name}");
     sessions.retain(|x| x.id != id);
+    // A fast startup hook can arrive while the launcher is still raising the terminal.
+    if sessions.iter().any(|x| x.tmux_pane.as_deref() == Some(pane) && x.ended_at.is_none()) {
+        return;
+    }
     let mut x = Session::new(&id, now);
+    if agent == Some("codex") {
+        x.mascot_id = Some(format!("{id}:{pane}"));
+    }
     (x.cwd, x.dir, x.tmux_pane, x.state) = (dir.into(), base(dir.trim_end_matches('/')).into(), Some(pane.into()), State::Waiting);
-    x.alert = Some(Alert { kind: "perm".into(), detail: "Waiting in terminal — trust this folder?".into(), url: None });
-    // Answerable from the widget and the PWA: no hook runs before trust, so the daemon types the answer into the pane.
-    // Not kept across a daemon restart (pending never is): the alert above remains.
-    x.pending = Some(Pending { tool: "Trust folder".into(), detail: dir.into(), questions: None, kind: "perm".into(), plan: None, rule: None, desc: None });
     x.agent = agent.filter(|a| *a == "codex").map(Into::into);
-    x.derive(now);
+    set_folder_trust(&mut x, agent != Some("codex"));
     sessions.push(x);
+}
+
+fn set_folder_trust(x: &mut Session, visible: bool) {
+    x.state = if visible { State::Waiting } else { State::Idle };
+    x.alert = visible.then(|| Alert { kind: "perm".into(), detail: "Waiting in terminal — trust this folder?".into(), url: None });
+    x.pending = visible.then(|| Pending { tool: "Trust folder".into(), detail: x.cwd.clone(), questions: None, kind: "perm".into(), plan: None, rule: None, desc: None });
+    x.derive(x.updated_at);
+}
+
+/// Only the launcher card can be updated by a terminal snapshot, never a real hook request.
+pub fn sync_codex_trust(x: &mut Session, visible: bool) -> bool {
+    if !x.id.starts_with(PLACEHOLDER) || x.agent.as_deref() != Some("codex")
+        || (x.pending.is_some() == visible && x.alert.is_some() == visible) {
+        return false;
+    }
+    set_folder_trust(x, visible);
+    true
 }
 
 /// Fold one hook event into the session list. Unknown sessions are created on first sight.
@@ -937,12 +960,18 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         sessions.retain(|x| x.id != id);
         return;
     }
-    if let Some(p) = s(ev, "tmux_pane") {
-        sessions.retain(|x| !(x.id.starts_with(PLACEHOLDER) && x.tmux_pane.as_deref() == Some(p)));
-    }
+    let launch = s(ev, "tmux_pane").and_then(|pane| {
+        sessions.iter().position(|x| x.id.starts_with(PLACEHOLDER) && x.tmux_pane.as_deref() == Some(pane))
+    }).map(|i| (i, sessions.remove(i)));
     let i = sessions.iter().position(|x| x.id == id).unwrap_or_else(|| {
-        sessions.push(Session::new(id, now));
-        sessions.len() - 1
+        let mut real = Session::new(id, now);
+        let mut index = sessions.len();
+        if let Some((i, card)) = launch.filter(|_| s(ev, "agent") == Some("codex")) {
+            real.mascot_id = card.mascot_id.or(Some(card.id));
+            index = i;
+        }
+        sessions.insert(index, real);
+        index
     });
     let x = &mut sessions[i];
     x.updated_at = now;

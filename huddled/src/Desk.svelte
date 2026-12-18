@@ -177,7 +177,7 @@
 <div class="detail desk-detail" data-drop={s.id} data-session={s.id} data-menu={s.id} data-need={need?.icon}>
   <div class="top">
     <div class="who">
-      <h2>{nick(s.id)} <AgentTag {s} /> <span>{s.task ?? s.dir}</span></h2>
+      <h2>{nick(s)} <AgentTag {s} /> <span>{s.task ?? s.dir}</span></h2>
       <div class="sub"><span class="dir" title={s.cwd}>{s.dir}</span><Refs issue={s.issue} pr={s.pr} view={s.pr_watch.view} {fail} />{#if flash}<b class="flash">{flash}</b>{/if}</div>
     </div>
     <Footer {s} {fail} refs={false} />
@@ -250,7 +250,7 @@
   <div class="rep">
     <div class="column">
       <Queued {s} {fail} />
-      {#if v.reply}<Reply {s} {fail} multi focus={ui.reply === s.id} hint={s.pending ? "Request open above: sent when this turn ends" : s.state === "working" ? "Working: sent when this turn ends" : `Reply to ${nick(s.id)}…`} />
+      {#if v.reply}<Reply {s} {fail} multi focus={ui.reply === s.id} hint={s.pending ? "Request open above: sent when this turn ends" : s.state === "working" ? "Working: sent when this turn ends" : `Reply to ${nick(s)}…`} />
       {:else}<p class="note">Not in tmux: answer this agent in its terminal.</p>{/if}
     </div>
   </div>
