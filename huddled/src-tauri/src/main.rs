@@ -520,6 +520,20 @@ fn jump(s: tauri::State<Shared>, id: String) -> Result<(), String> {
     jump_to(&s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?)
 }
 
+/// A slash command that opens a menu (#185): bring up the session's terminal and type it there, not sent. Desktop only.
+#[tauri::command]
+async fn type_in_terminal(app: AppHandle, id: String, text: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let x = find(&app, &id)?;
+        let pane = x.tmux_pane.as_deref().filter(|_| x.voice.is_none()).ok_or("not a tmux session")?;
+        if !x.can_reply() {
+            return Err("session is busy or waiting on a dialog: answer it or wait".into());
+        }
+        jump_to(&x)?;
+        act::type_only(pane, &text)
+    }).await.map_err(|e| e.to_string())?
+}
+
 /// Session whose voice turn or dictation is being recorded (one mic). Cleared by the next prompt that session
 /// receives, so a silence auto-stop never leaves the button pulsing; no polling.
 struct Rec(Mutex<Option<String>>);
@@ -617,6 +631,13 @@ async fn open_shell(app: AppHandle, id: Option<String>, cmd: Option<String>, go:
 #[tauri::command]
 async fn say(app: AppHandle, id: String, text: String) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        if let Some(e) = huddle_core::commands::opens_menu(&text) {
+            return Err(e);
+        }
+        // Never queued: switch.rs answers its dialog only while it watches the pane.
+        if let Some((model, effort)) = huddle_core::commands::switch_args(&text) {
+            return set_model(&app, &id, model, effort).map(|_| false);
+        }
         let x = find(&app, &id)?;
         if x.can_queue() && enqueue(&app, &id, &text)? {
             return Ok(true);
@@ -935,6 +956,12 @@ fn broadcast_targets(s: tauri::State<Shared>) -> serde_json::Value {
 #[tauri::command]
 async fn say_all(app: AppHandle, text: String) -> Result<serde_json::Value, String> {
     act::clean_reply(&text)?; // a bad message fails once, not once per session
+    if let Some(e) = huddle_core::commands::opens_menu(&text) {
+        return Err(e);
+    }
+    if huddle_core::commands::switch_args(&text).is_some() {
+        return Err("switch models one session at a time".into());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         gate(&app)?;
         let (to, busy) = reach(&app.state::<Shared>().lock().unwrap());
@@ -1452,7 +1479,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, slash_commands, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
+        .invoke_handler(tauri::generate_handler![get_sessions, slash_commands, type_in_terminal, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
