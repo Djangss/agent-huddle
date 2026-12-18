@@ -4,6 +4,7 @@
   import Footer from "./Footer.svelte";
   import Icon from "./Icon.svelte";
   import { plain } from "./md";
+  import { glance } from "./glance";
   import Mic from "./Mic.svelte";
   import Mascot from "./Mascot.svelte";
   import Ask from "./Ask.svelte";
@@ -23,6 +24,7 @@
   const title = $derived(`${nick(s)} · ${where}`);
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
   const tags = $derived(s.chips.filter((c) => c.family !== "info").slice(0, 3));
+  const line = $derived(need || flash ? null : glance(s));
   const live = $derived(s.subs.filter((g) => !g.ended_at));
   let hover = $state(false);
   const pct = $derived(s.total ? (s.done / s.total) * 100 : 0);
@@ -57,7 +59,7 @@
         {#if live.length > 3}<span class="more">+{live.length - 3}</span>{/if}
       </div>
     {/if}
-    {#if flash || !s.todo.length}<div class="sub" class:lime={!!need || (!!flash && flash !== "Denied")}>{flash ?? plain(s.subtitle)}</div>{/if}
+    {#if flash || !s.todo.length}<div class="sub" class:line={!!line} class:lime={!!need || (!!flash && flash !== "Denied")}>{#if line}<b>{line.goal}</b> {line.rest}{:else}{flash ?? plain(s.subtitle)}{/if}</div>{/if}
     <Perm {s} {answer} />
     <Ask {s} {answer} />
     {#if s.todo.length}{#key s.todo.join("\n")}<Todo {s} can={!s.pending && !!s.tmux_pane} {fail} />{/key}{/if}
@@ -91,6 +93,8 @@
   .name { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 150ms ease-out; }
   .sub.lime { color: var(--need, var(--lime)); }
+  .sub.line { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+  .sub.line b { color: var(--text); font-weight: 600; }
   .n { color: var(--lime); }
   .card.selected { background: #2e2e2e; }
   .subrows { margin-top: 4px; font-size: 11.5px; color: var(--muted); }
