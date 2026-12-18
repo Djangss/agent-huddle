@@ -36,6 +36,7 @@
   $effect(() => {
     if (ui.ask.seq === seen) return;
     seen = ui.ask.seq;
+    if (ui.ask.id !== s.id) return;
     if (!ui.ask.n) return void (ready && send());
     const q = keyed;
     const o = q?.options[ui.ask.n - 1];
@@ -45,7 +46,7 @@
 
 {#if s.pending?.questions}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="ask" class:cards onclick={(e) => e.stopPropagation()}>
+  <div class="ask" class:cards onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === "Enter" && ready && (e.target as HTMLElement).tagName === "INPUT" && (e.preventDefault(), send(e))}>
     {#each qs as q}
       <div class="tag">{q.header}</div>
       <div class="q">{q.question}</div>

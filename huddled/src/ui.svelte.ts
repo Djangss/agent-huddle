@@ -6,14 +6,14 @@ export type Reading = { id: string; title: string; text?: string };
 
 // Shared UI state: size preset (App sets it, Card and Chips read it; the root `data-size` drives the CSS density),
 // `dictate` (a dictation tool exists: terminal mics shown) and `rec` (id of the session being recorded).
-// `ask` is a triage key for the open question card: n is the option 1-9, 0 sends (seq changes on each press).
+// `ask` is a key for the question card of session `id`: n is the option 1-9, 0 sends (seq changes on each press).
 // `drop`: files dropped on a session's card, for its Reply field to insert.
 // `drafts`: text typed in a session's Reply field but not sent, kept when the field closes (switching sessions); synced with huddled by `setDraft` / `syncDrafts`.
 // `checks`: ticked For-you items per session and list, shared by its card and its detail view.
 // `term`: the web terminal (remote.terminal); `on` when the PC allows it.
 // `attn` is the oldest needs-you session (the others look at its card); `rest` ticks when nothing needs you any more (everyone yawns).
 export const ui = $state({ size: "compact", dictate: false, rec: null as string | null, attn: null as string | null, rest: 0, reply: null as string | null,
-  hover: null as string | null, ask: { seq: 0, n: 0 }, last: "", sent: null as { id: string; queued: boolean } | null,
+  hover: null as string | null, ask: { seq: 0, n: 0, id: "" }, last: "", sent: null as { id: string; queued: boolean } | null,
   drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]>,
   drafts: {} as Record<string, string>, // "<session id>:reply" or ":answer" -> text
   draft: null as string | null, // the session whose Reply field holds text: the page must not leave it by itself
