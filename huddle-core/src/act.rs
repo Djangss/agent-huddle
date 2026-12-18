@@ -388,16 +388,17 @@ pub fn clean_reply(text: &str) -> Result<String, String> {
     Ok(t.into())
 }
 
-/// Several lines go in as one bracketed paste (`-p`), line breaks kept (`-r`); one line is typed.
+/// Text goes in as one bracketed paste (`-p`), line breaks kept (`-r`); a one-line slash command is typed, so its menu runs.
+/// Typed text is not safe for the rest: Codex takes fast keys as a paste and, for a few hundred characters or more,
+/// the Enter behind them as a line break (checked on codex-cli 0.179.0: 2000 characters needed 1 s).
 fn type_text(pane: &str, text: &str) -> Result<(), String> {
-    if !text.contains('\n') {
+    if text.starts_with('/') && !text.contains('\n') {
         tmux(&["send-keys", "-t", pane, "-l", "--", text])?;
     } else {
         let buf = format!("huddle{}", pane.trim_start_matches('%'));
         tmux(&["set-buffer", "-b", &buf, "--", text])?;
         tmux(&["paste-buffer", "-p", "-r", "-d", "-b", &buf, "-t", pane])?;
     }
-    // Codex also takes fast typed keys as a paste, so an Enter right behind them would be a newline.
     std::thread::sleep(std::time::Duration::from_millis(150)); // an Enter right behind a paste can be taken as part of it
     Ok(())
 }
