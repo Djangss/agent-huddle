@@ -11,6 +11,7 @@
   import ReplySlot from "./ReplySlot.svelte";
   import { hoverCard, ui } from "./ui.svelte";
   import { nick } from "./names";
+  import AgentTag from "./AgentTag.svelte";
   import type { Session } from "./types";
   let { s, open, fail, flash, selected = false, bye = false }: { s: Session; open: () => void; fail: (e: unknown) => void; flash?: string; selected?: boolean; bye?: boolean } = $props();
   const where = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
@@ -38,7 +39,7 @@
   <Mascot id={s.id} state={s.state} size={44} {s} {flash} {bye} {title} />
   <div class="body">
     <div class="line" class:long={tag && tag.label.length > 16}>
-      <span class="name"><b class="nick">{nick(s.id)}</b> <span class="where">{where}</span></span>
+      <span class="name"><b class="nick">{nick(s.id)}</b> <AgentTag {s} /> <span class="where">{where}</span></span>
       <StatePill {s} />
       {#if tag}<Chips chips={[tag]} {fail} />{/if}
       <Mic {s} {fail} />

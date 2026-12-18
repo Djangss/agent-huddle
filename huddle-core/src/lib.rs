@@ -860,9 +860,6 @@ impl Session {
         if self.worktree {
             c.push(chip("folder-open", self.dir.clone(), ""));
         }
-        if self.agent.as_deref() == Some("codex") {
-            c.push(chip("command-line", "Codex", ""));
-        }
         if let Some(m) = &self.model {
             c.push(chip("sparkles", m.clone(), ""));
         }
