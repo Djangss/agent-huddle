@@ -9,8 +9,8 @@ test("working: goal from the prompt's first line, step, failures, time", () => {
   assert.deepEqual(glance(s({ fails: 2 }), 1000 + 4 * 60 + 5), { goal: "Fix the flaky restart test.", rest: "Running tests now, 2 failed runs, 4 min in." });
 });
 
-test("the issue title beats the prompt", () => {
-  assert.equal(glance(s({ issue: { number: 7, url: null, title: "Card sentence", state: "open" } }), 1000)?.goal, "Card sentence.");
+test("a linked issue does not replace the prompt", () => {
+  assert.equal(glance(s({ issue: { number: 104, url: null, title: "Launch film", state: "open" } }), 1000)?.goal, "Fix the flaky restart test.");
 });
 
 test("done: what came out", () => {
