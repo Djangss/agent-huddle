@@ -38,7 +38,7 @@
             <li class="ev {e.tone}" data-sub={g?.id} class:sub={g} class:run={g && !g.ended_at} class:fin={!!g?.ended_at} data-stage={e.stage}>
               {#if g}
                 <details>
-                  <summary class="line"><i>Delegated</i><span class="who"><Mascot id={g.id} state={g.ended_at ? "done" : "working"} size={32} /><b class="kind">{g.kind}</b><span class="desc">{g.desc || g.kind}</span></span><em class="st">{g.ended_at ? "✓ report" : g.tool || "starting"}</em></summary>
+                  <summary class="line"><i>Delegated</i><span class="who"><Mascot id={g.id} state={g.ended_at ? "done" : "working"} size={32} /><b class="kind">{g.kind}</b><b class="mdl" class:set={!!(g.model || g.effort)} title={g.model || g.effort ? "Set by the call" : "Inherited from the session"}>{g.model || "inherited"}{g.effort ? ` · ${g.effort}` : ""}</b><span class="desc">{g.desc || g.kind}</span></span><em class="st">{g.ended_at ? "✓ report" : g.tool || "starting"}</em></summary>
                   <div class="md rep">{#if g.result}{@html md(g.result)}{:else}{g.ended_at ? "Done, no result." : "Still running."}{/if}</div>
                 </details>
               {:else if e.acts.length}
@@ -101,6 +101,8 @@
   .ev.sub.run::before { background: var(--lime); }
   .ev.sub.fin::before { background: var(--done); }
   .who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .who .mdl { flex: none; font-weight: 400; font-size: 12px; border-radius: 4px; padding: 0 5px; color: var(--muted); border: 1px solid #3a3a3a; }
+  .who .mdl.set { color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--lime) 40%, #111); border-color: var(--lime); }
   .who .kind { flex: none; font-weight: 400; font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; }
   .who .desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
   .ev.sub .st { text-decoration: none; white-space: nowrap; }

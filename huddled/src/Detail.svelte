@@ -124,6 +124,7 @@
             <Mascot id={m.id} state={m.ended_at ? "done" : "working"} size={20} />
             {#if m.desc && m.desc !== m.kind}<span class="kind">{m.kind}</span>{/if}
             <span class="desc">{m.desc || m.kind}</span>
+            <span class="mdl" class:set={!!(m.model || m.effort)} title={m.model || m.effort ? "Set by the call" : "Inherited from the session"}>{m.model || "inherited"}{m.effort ? ` · ${m.effort}` : ""}</span>
             <span class="stat">{m.ended_at ? "done" : m.tool || "starting"}</span>
           </button>
         {/each}
@@ -231,6 +232,8 @@
   .sub .kind { white-space: nowrap; font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; width: auto; }
   .sub .desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .sub .stat { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+  .sub .mdl { flex: none; white-space: nowrap; font-size: 12px; border-radius: 4px; padding: 0 5px; color: var(--muted); border: 1px solid #3a3a3a; }
+  .sub .mdl.set { color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--lime) 40%, #111); border-color: var(--lime); }
   .more { align-self: flex-start; font: inherit; font-size: 11px; color: var(--muted); background: #2e2e2e; border: 0; border-radius: 999px; padding: 2px 7px; cursor: pointer; }
   .more:hover { color: var(--text); }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

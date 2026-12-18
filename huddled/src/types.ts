@@ -34,6 +34,10 @@ export interface Sub {
   kind: string;
   desc: string;
   background: boolean;
+  /** Model the Agent call asked for; "" = inherited */
+  model: string;
+  /** Reasoning effort the call asked for; "" = default */
+  effort: string;
   /** unix seconds */
   started_at: number;
   ended_at: number | null;

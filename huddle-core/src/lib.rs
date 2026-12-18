@@ -123,6 +123,12 @@ pub struct Sub {
     pub kind: String,
     pub desc: String,
     pub background: bool,
+    /// Model the parent's Agent call asked for ("" = inherited).
+    #[serde(default)]
+    pub model: String,
+    /// Reasoning effort the call asked for ("" = default).
+    #[serde(default)]
+    pub effort: String,
     pub started_at: u64,
     pub ended_at: Option<u64>,
     /// Current activity ("Reading main.rs"), tool calls so far, output tail (same shape as the session's).
@@ -224,7 +230,7 @@ pub struct Session {
     pub subs: Vec<Sub>,
     /// Parent `Agent` calls not yet matched to a SubagentStart: (type, description, background). FIFO.
     #[serde(default, skip)]
-    pub queue: Vec<(String, String, bool)>,
+    pub queue: Vec<(String, String, bool, String, String)>,
     /// The parent's Stop arrived while subagents still ran: state stays Working until the last one stops.
     #[serde(default)]
     pub stopped: bool,
@@ -945,8 +951,8 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     if let Some(a) = s(ev, "agent_id").filter(|_| s(ev, "agent_type") != Some("")) {
         let kind = s(ev, "agent_type").unwrap_or("");
         let i = x.subs.iter().position(|g| g.id == a).unwrap_or_else(|| {
-            let (_, desc, background) = x.queue.iter().position(|q| q.0 == kind).map(|k| x.queue.remove(k)).unwrap_or_default();
-            x.subs.push(Sub { id: a.into(), kind: kind.into(), desc, background, started_at: now, ended_at: None, tool: String::new(), tools: 0, output: vec![], result: String::new() });
+            let (_, desc, background, model, effort) = x.queue.iter().position(|q| q.0 == kind).map(|k| x.queue.remove(k)).unwrap_or_default();
+            x.subs.push(Sub { id: a.into(), kind: kind.into(), desc, background, model, effort, started_at: now, ended_at: None, tool: String::new(), tools: 0, output: vec![], result: String::new() });
             x.subs.len() - 1
         });
         let g = &mut x.subs[i];
@@ -976,7 +982,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     // Parent's Agent call: remember its description for the SubagentStart that follows.
     if !sub && name == "PreToolUse" && matches!(s(ev, "tool_name"), Some("Agent" | "Task")) {
         let input = ev.get("tool_input").unwrap_or(&Value::Null);
-        x.queue.push((s(input, "subagent_type").unwrap_or("general-purpose").into(), short(s(input, "description").unwrap_or(""), 80), input.get("run_in_background").and_then(Value::as_bool).unwrap_or(false)));
+        x.queue.push((s(input, "subagent_type").unwrap_or("general-purpose").into(), short(s(input, "description").unwrap_or(""), 80), input.get("run_in_background").and_then(Value::as_bool).unwrap_or(false), s(input, "model").map(model_name).unwrap_or_default(), s(input, "effort").unwrap_or("").into()));
         x.queue.drain(..x.queue.len().saturating_sub(16));
     }
     if !sub && matches!(name, "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "Stop" | "SessionStart") {
