@@ -88,15 +88,16 @@ pub fn kwin_script(pids: &[u64]) -> String {
 }
 
 /// Branch and whether `cwd` is a linked worktree (`.git` is a file), found by walking up to the nearest `.git`.
-pub fn git_head(cwd: &str) -> Option<(String, bool, String)> {
-    let dot = std::path::Path::new(cwd).ancestors().map(|d| d.join(".git")).find(|g| g.exists())?;
+pub fn git_head(cwd: &str) -> Option<(String, Option<String>, String)> {
+    let checkout = std::path::Path::new(cwd).ancestors().find(|d| d.join(".git").exists())?;
+    let dot = checkout.join(".git");
     let (dir, wt) = match fs::read_to_string(&dot) {
         Ok(f) => (std::path::PathBuf::from(f.strip_prefix("gitdir:")?.trim()), true), // linked worktree: `.git` is a file
         Err(_) => (dot.clone(), false),
     };
     // Main repo root: a worktree's gitdir is `<root>/.git/worktrees/<name>`, so the folder holding that `.git`.
     let root = dir.ancestors().find(|d| d.file_name().is_some_and(|n| n == ".git")).unwrap_or(&dot).parent()?;
-    Some((crate::head_branch(&fs::read_to_string(dir.join("HEAD")).ok()?), wt, root.to_string_lossy().into_owned()))
+    Some((crate::head_branch(&fs::read_to_string(dir.join("HEAD")).ok()?), wt.then(|| checkout.to_string_lossy().into_owned()), root.to_string_lossy().into_owned()))
 }
 
 /// Issue number of a branch named `N-slug`.
@@ -784,13 +785,13 @@ mod tests {
         fs::create_dir_all(d.join("repo/sub")).unwrap();
         fs::write(d.join("repo/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
         let repo = d.join("repo").to_string_lossy().into_owned();
-        assert_eq!(git_head(d.join("repo/sub").to_str().unwrap()), Some(("main".into(), false, repo.clone())));
-        fs::create_dir_all(d.join("wt")).unwrap();
+        assert_eq!(git_head(d.join("repo/sub").to_str().unwrap()), Some(("main".into(), None, repo.clone())));
+        fs::create_dir_all(d.join("wt/sub")).unwrap();
         let gd = d.join("repo/.git/worktrees/wt");
         fs::create_dir_all(&gd).unwrap();
         fs::write(gd.join("HEAD"), "ref: refs/heads/feat\n").unwrap();
         fs::write(d.join("wt/.git"), format!("gitdir: {}\n", gd.display())).unwrap();
-        assert_eq!(git_head(d.join("wt").to_str().unwrap()), Some(("feat".into(), true, repo))); // a worktree groups with its repo
+        assert_eq!(git_head(d.join("wt/sub").to_str().unwrap()), Some(("feat".into(), Some(d.join("wt").to_string_lossy().into_owned()), repo))); // a worktree groups with its repo
         fs::write(d.join("t"), "0123456789").unwrap();
         assert_eq!(read_tail(d.join("t").to_str().unwrap(), 4).as_deref(), Some("6789"));
         assert_eq!(read_tail(d.join("t").to_str().unwrap(), 99).as_deref(), Some("0123456789"));

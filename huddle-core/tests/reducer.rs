@@ -640,21 +640,21 @@ fn reply_capped_at_4096_bytes_on_char_boundary() {
 fn set_git_reports_branch_change_once_and_derives_issue() {
     let mut v = vec![];
     apply(&mut v, &evk("g", "SessionStart", "cwd", "/a/b"), 1);
-    assert!(set_git(&mut v, "g", Some("13-new-session".into()), false, None));
+    assert!(set_git(&mut v, "g", Some("13-new-session".into()), None, None));
     assert_eq!(v[0].issue.as_ref().map(|r| r.number), Some(13));
-    assert!(!set_git(&mut v, "g", Some("13-new-session".into()), false, None), "same branch: no second gh lookup");
-    set_git(&mut v, "g", Some("13-new-session".into()), false, Some("/r".into()));
+    assert!(!set_git(&mut v, "g", Some("13-new-session".into()), None, None), "same branch: no second gh lookup");
+    set_git(&mut v, "g", Some("13-new-session".into()), None, Some("/r".into()));
     assert_eq!(v[0].repo.as_deref(), Some("/r"));
-    assert!(set_git(&mut v, "g", Some("main".into()), false, None));
+    assert!(set_git(&mut v, "g", Some("main".into()), None, None));
     assert!(v[0].issue.is_none() && v[0].pr.is_none());
-    assert!(!set_git(&mut v, "g", None, false, None) || v[0].branch.is_none());
+    assert!(!set_git(&mut v, "g", None, None, None) || v[0].branch.is_none());
 }
 
 #[test]
 fn refs_from_gh_apply_only_to_the_same_branch() {
     let mut v = vec![];
     apply(&mut v, &evk("g", "SessionStart", "cwd", "/a/b"), 1);
-    set_git(&mut v, "g", Some("13-x".into()), false, None);
+    set_git(&mut v, "g", Some("13-x".into()), None, None);
     let r = Ref { number: 16, url: Some("u".into()), title: Some("t".into()), state: Some("open".into()) };
     set_refs(&mut v, "g", "other", None, Some(r.clone()));
     assert!(v[0].pr.is_none());
@@ -681,7 +681,7 @@ fn chip_families() {
     let mut v = vec![];
     apply(&mut v, &serde_json::json!({"session_id": "f", "event": "PostToolUseFailure", "tool_name": "Bash", "tool_input": {"command": "cargo test"}}), 1);
     apply(&mut v, &serde_json::json!({"session_id": "f", "event": "PostToolUse", "tool_name": "Edit", "tool_input": {"file_path": "/a/b.rs"}}), 2);
-    set_git(&mut v, "f", Some("main".into()), false, None);
+    set_git(&mut v, "f", Some("main".into()), None, None);
     let s = &v[0];
     assert_eq!((fam(s, "Tests fail"), fam(s, "main"), fam(s, "1 file")), ("status", "info", "info"));
     let mut v = vec![];

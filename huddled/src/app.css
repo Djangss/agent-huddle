@@ -141,7 +141,7 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
   height: 100dvh; max-height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) max(8px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
 }
-.web button:not(.copy, .run, .chip) { min-height: 44px; }
+.web button:not(.copy, .run, .chip, .session-hint) { min-height: 44px; }
 .web :is(header button, .btns button, .go, .mic) { min-width: 44px; }
 .web :is(input, textarea) { font-size: 16px !important; } /* iOS zooms the page into smaller fields; !important: component styles are more specific */
 .web input[type="checkbox"]:not(.switch) { width: 20px; height: 20px; }
@@ -156,11 +156,12 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 .inbox .section { padding-left: 8px; cursor: pointer; }
 .inbox > :first-child, .inbox > :first-child > * { padding-top: 6px; }
 .inbox.split .irow { display: flex; justify-content: center; padding: 6px 0; }
-.inbox.split .irow > :not(.m) { display: none; }
+.inbox.split .irow > .m { pointer-events: none; }
+.inbox.split .irow > :not(.m, .open) { display: none; }
 /* A mouse needs no 44 px, and a computer does not zoom into small fields: those two are for touch. */
 .web .panel.desk { font-size: 14px; }
 @media (pointer: fine) {
-  .web .panel.desk button:not(.copy, .run, .chip) { min-height: 0; }
+  .web .panel.desk button:not(.copy, .run, .chip, .session-hint) { min-height: 0; }
   .web .panel.desk :is(header button, .btns button, .go, .mic) { min-width: 0; }
   .web .panel.desk :is(input, textarea) { font-size: 14px !important; }
   .web .panel.desk input:is([type="checkbox"], [type="radio"]):not(.switch) { width: 16px; height: 16px; }
