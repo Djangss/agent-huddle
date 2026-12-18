@@ -31,7 +31,7 @@ use Route::*;
 const BUILTINS: &[(&str, &str, Route)] = &[
     ("compact", "Summarize the conversation to free context", Send),
     ("clear", "Start a new conversation", Send),
-    ("cost", "Show token usage and cost", Send),
+    ("cost", "Show token usage and cost", Terminal),
     ("context", "Show what fills the context window", Send),
     ("init", "Write a CLAUDE.md for this project", Send),
     ("review", "Review a pull request", Send),
@@ -59,7 +59,7 @@ const BUILTINS: &[(&str, &str, Route)] = &[
 
 /// Bare, these open a menu in the pane; `say` refuses them so no session is left stuck on one. Aliases included.
 pub const MENUS: &[&str] = &[
-    "model", "effort", "mcp", "config", "settings", "resume", "permissions", "allowed-tools", "agents", "theme", "login", "hooks", "memory", "status", "plugin",
+    "model", "effort", "mcp", "cost", "config", "settings", "resume", "permissions", "allowed-tools", "agents", "theme", "login", "hooks", "memory", "status", "plugin",
     "ide", "output-style", "rewind", "tasks", "export", "advisor", "help", "autocompact", "feedback", "bug", "share", "privacy-settings", "changelog",
     "release-notes", "sandbox", "statusline", "terminal-setup", "install-github-app", "usage",
 ];
@@ -67,7 +67,7 @@ pub const MENUS: &[&str] = &[
 /// Why `text` must not be sent as a reply: a bare menu command.
 pub fn opens_menu(text: &str) -> Option<String> {
     let name = text.trim().strip_prefix('/')?;
-    MENUS.contains(&name).then(|| format!("/{name} opens a menu in the terminal: give it an argument, or pick it in the / list"))
+    MENUS.contains(&name).then(|| format!("/{name} opens a menu: use it in the session's terminal"))
 }
 
 /// `/model <name>` or `/effort <level>`: (model, effort) for switch.rs, which checks the name.

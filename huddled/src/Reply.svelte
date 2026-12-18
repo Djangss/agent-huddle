@@ -22,7 +22,7 @@
     return () => { if (ui.draft === id) ui.draft = null; };
   });
   // Slash suggestions (#184): a "/" with no space yet lists the session's skills and safe commands; picking types the full name.
-  // route (#185): send types it; args needs one of choices after it; terminal opens a menu, so it is typed in the session's terminal, not sent.
+  // route (#185): send types it; args needs one of choices after it; terminal opens a menu, so picking it shows an error banner pointing to the terminal.
   type Cmd = { name: string; description: string; route: "send" | "args" | "terminal"; choices?: string[] };
   let cmds = $state<Cmd[] | null>(null);
   let active = $state(0);
@@ -53,10 +53,7 @@
   // A full name already typed: Enter sends it instead of picking again.
   const open = $derived(!closed && matches.length > 0 && !(matches.length === 1 && matches[0].name === typed && matches[0].route === "send"));
   const choose = (c: Cmd) => {
-    if (c.route === "terminal") {
-      if (web) return; // no window to open on the phone
-      return invoke("type_in_terminal", { id: s.id, text: c.name }).then(() => (typed = ""), fail);
-    }
+    if (c.route === "terminal") return fail(`${c.name} opens a menu: use it in the session's terminal`);
     typed = c.route === "send" && sub ? c.name : `${c.name} `;
     field?.focus();
   };
@@ -148,7 +145,7 @@
   {#if open}
     <ul class="slash" role="listbox" aria-label="Commands" onmousedown={(e) => e.preventDefault()}>
       {#each matches as c, i (c.name)}
-        <li role="option" aria-selected={i === active} aria-disabled={web && c.route === "terminal"} class:on={i === active} class:off={web && c.route === "terminal"} title={c.route === "terminal" ? (web ? "Opens a menu in the terminal: use the desktop widget" : "Opens a menu: typed in its terminal, you send it there") : undefined} {@attach (el) => { if (i === active) el.scrollIntoView({ block: "nearest" }); }} onmousedown={(e) => (e.preventDefault(), choose(c))}><b>{c.name}</b><span>{c.description}</span>{#if c.route === "terminal"}<i>terminal</i>{:else if c.route === "args"}<i>pick</i>{/if}</li>
+        <li role="option" aria-selected={i === active} class:on={i === active} title={c.route === "terminal" ? "Opens a menu: use it in the session's terminal" : undefined} {@attach (el) => { if (i === active) el.scrollIntoView({ block: "nearest" }); }} onmousedown={(e) => (e.preventDefault(), choose(c))}><b>{c.name}</b><span>{c.description}</span>{#if c.route === "terminal"}<i>terminal</i>{:else if c.route === "args"}<i>pick</i>{/if}</li>
       {/each}
     </ul>
   {/if}
@@ -161,7 +158,6 @@
   .slash b { color: var(--lime); font-weight: 600; white-space: nowrap; }
   .slash span { flex: 1; color: #d0d0d0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .slash i { font-style: normal; font-size: 10px; color: #111; background: #bbb; border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
-  .slash li.off { opacity: 0.45; cursor: default; }
   .reply { position: relative; display: flex; gap: 6px; margin-top: 8px; }
   input { flex: 1; min-width: 0; background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
   button { background: var(--lime); color: #111; border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
