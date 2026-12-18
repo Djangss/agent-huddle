@@ -1019,6 +1019,49 @@ fn codex_session_is_tagged_and_follows_hooks() {
 }
 
 #[test]
+fn close_fresh_codex_before_its_first_hook() {
+    let mut cards = vec![];
+    add_placeholder(&mut cards, "app-2", "/app", "%12", Some("codex"), 10);
+    assert!(cards[0].ppid.is_none());
+    for command in ["codex --no-daemon", "codex --no-daemon --model test", "codex resume --no-daemon -- abc"] {
+        let mut calls = vec![];
+        let closed = act::close_codex_launcher(&cards[0], |args| {
+            calls.push(args.join(" "));
+            Ok(format!("%12\tapp-2\t{command}"))
+        });
+        assert_eq!(closed, Ok(true));
+        assert_eq!(calls, [
+            "display-message -p -t %12 #{pane_id}\t#{session_name}\t#{pane_start_command}",
+            "set-option -t %12 detach-on-destroy off",
+            "kill-pane -t %12",
+        ]);
+    }
+    let failure = act::close_codex_launcher(&cards[0], |args| match args[0] {
+        "kill-pane" => Err("close failed".into()),
+        _ => Ok("%12\tapp-2\tcodex --no-daemon".into()),
+    });
+    assert_eq!(failure, Err("close failed".into()));
+}
+
+#[test]
+fn fresh_codex_close_rejects_reused_panes_and_skips_real_sessions() {
+    let mut cards = vec![];
+    add_placeholder(&mut cards, "app", "/app", "%3", Some("codex"), 10);
+    for info in ["", "%4\tapp\tcodex --no-daemon", "%3\tother\tcodex --no-daemon", "%3\tapp\tfish", "%3\tapp\tsh -c codex --no-daemon"] {
+        assert!(act::close_codex_launcher(&cards[0], |args| {
+            assert_eq!(args[0], "display-message");
+            Ok(info.into())
+        }).is_err());
+    }
+    apply(&mut cards, &serde_json::json!({"event":"UserPromptSubmit","session_id":"real","tmux_pane":"%3","agent":"codex","prompt":"hello"}), 11);
+    assert_eq!(cards[0].id, "real");
+    assert_eq!(act::close_codex_launcher(&cards[0], |_| panic!("unexpected tmux call")), Ok(false));
+    add_placeholder(&mut cards, "other", "/other", "%4", Some("claude"), 12);
+    assert_eq!(act::close_codex_launcher(&cards[1], |_| panic!("unexpected tmux call")), Ok(false));
+    assert_eq!(act::close_how(None, "1 1"), act::CloseHow::Refuse);
+}
+
+#[test]
 fn codex_trust_tracks_the_terminal_without_changing_mascot() {
     let mut v = vec![];
     add_placeholder(&mut v, "proj", "/tmp/proj", "%7", Some("codex"), 100);
