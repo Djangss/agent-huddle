@@ -556,6 +556,12 @@ pub fn tail_effort(tail: &str) -> Option<String> {
     v["effort"].as_str().map(Into::into)
 }
 
+/// Model slug and effort of the last turn in a Codex rollout tail (its `turn_context` line).
+pub fn tail_codex_model(tail: &str) -> Option<(String, Option<String>)> {
+    let v = tail.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find(|v| v["type"] == "turn_context")?;
+    Some((v["payload"]["model"].as_str()?.into(), v["payload"]["effort"].as_str().map(Into::into)))
+}
+
 /// Newest Claude Code version the hook payloads were checked on. Moves together with the "checked on" lines in docs/HOW-IT-WORKS.md.
 pub const CHECKED_VERSION: &str = "2.1.327";
 

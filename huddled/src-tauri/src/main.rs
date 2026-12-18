@@ -8,7 +8,7 @@ use huddle_core::pr;
 use huddle_core::story::{self, Stories};
 use huddle_core::summarize::{self, Cache};
 use huddle_core::voice::{self, agents_path, Voices};
-use huddle_core::{push_recent, write_atomic, add_placeholder, apply, apply_codex_tail, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_effort, tail_usage, tail_version, newer_than_checked, tick, Session, State};
+use huddle_core::{push_recent, write_atomic, add_placeholder, apply, apply_codex_tail, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_codex_model, tail_effort, tail_usage, tail_version, newer_than_checked, tick, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
@@ -907,18 +907,30 @@ fn hide_loose(repo: String, item: Option<git::Loose>) {
 
 /// Model or effort of one session at its prompt (Reply's rule), from the web page. Waits for the result, a few seconds at most.
 fn set_model(app: &AppHandle, id: &str, model: Option<&str>, effort: Option<&str>) -> Result<(), String> {
-    let cmd = huddle_core::switch::command(model, effort)?;
     let x = find(app, id)?;
+    let codex = x.agent.as_deref() == Some("codex");
+    let cmd = if codex { String::new() } else { huddle_core::switch::command(model, effort)? };
     gate(app)?;
     let pane = x.tmux_pane.as_deref().filter(|_| x.voice.is_none()).ok_or("not a tmux session")?;
     if !x.can_reply() {
         return Err("session is busy or waiting on a dialog: answer it or wait".into());
     }
-    let now = huddle_core::switch::switch(pane, &cmd)?;
+    // Codex picks model and effort together: the one not changing is the session's current one.
+    let now = if codex {
+        let slug = model.or(x.model.as_deref()).ok_or("model unknown until the first turn ends")?;
+        let name = huddle_core::switch::codex_models().into_iter().find(|m| m.slug == slug).ok_or("unknown model")?.name;
+        let (m, e) = huddle_core::switch::codex_switch(pane, &name, effort.or(x.effort.as_deref()).unwrap_or("medium"))?;
+        (Some(m), Some(e))
+    } else {
+        (None, huddle_core::switch::switch(pane, &cmd)?)
+    };
     let shared = app.state::<Shared>();
     let mut s = shared.lock().unwrap();
     if let Some(x) = s.iter_mut().find(|x| x.id == id) {
-        x.effort = now;
+        if codex {
+            x.model = now.0;
+        }
+        x.effort = now.1;
     }
     persist_and_emit(app, &s);
     Ok(())
@@ -1250,6 +1262,9 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 }
                 if let (Some(e), Some(x)) = (effort, s.iter_mut().find(|x| x.id == sid)) {
                     x.effort = e;
+                }
+                if let (Some((m, e)), Some(x)) = (tail.as_deref().filter(|_| ev["agent"] == "codex").and_then(tail_codex_model), s.iter_mut().find(|x| x.id == sid)) {
+                    (x.model, x.effort) = (Some(m), e);
                 }
                 if let Some(g) = git {
                     let branch = g.clone().map(|g| g.0);

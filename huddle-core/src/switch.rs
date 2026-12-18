@@ -124,9 +124,97 @@ fn wait(pane: &str, cmd: &str) -> Result<String, String> {
     Err("no answer from the session: check its terminal".into())
 }
 
+/// Codex efforts the picker shows on its first page; max and ultra sit behind "More reasoning…".
+pub const CODEX_EFFORTS: [&str; 4] = ["low", "medium", "high", "xhigh"];
+const CODEX_EFFORT_ROWS: [&str; 4] = ["Low", "Medium", "High", "Extra high"];
+
+/// A model Codex lists in its `/model` picker.
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+pub struct CodexModel {
+    pub slug: String,
+    pub name: String,
+}
+
+/// The models Codex's picker lists, from its own cache (`$CODEX_HOME/models_cache.json`); empty when it is missing.
+pub fn codex_models() -> Vec<CodexModel> {
+    let home = std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".codex"));
+    let v: Value = std::fs::read(home.join("models_cache.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    v["models"].as_array().into_iter().flatten().filter(|m| m["visibility"] == "list").filter_map(|m| Some(CodexModel { slug: m["slug"].as_str()?.into(), name: m["display_name"].as_str()?.into() })).collect()
+}
+
+/// Rows of the open Codex picker titled `title`: (selected, label, current). Lines above the title never count.
+pub fn codex_rows(screen: &str, title: &str) -> Option<Vec<(bool, String, bool)>> {
+    let lines: Vec<&str> = screen.lines().collect();
+    let at = lines.iter().rposition(|l| l.trim().starts_with(title))?;
+    Some(lines[at + 1..].iter().filter_map(|l| {
+        let l = l.trim();
+        let sel = l.starts_with('›');
+        let (n, rest) = l.trim_start_matches('›').trim_start().split_once(". ")?;
+        n.bytes().all(|b| b.is_ascii_digit()).then_some(())?;
+        let label = rest.split("  ").next()?.trim();
+        let current = label.ends_with("(current)");
+        Some((sel, label.trim_end_matches("(current)").trim_end_matches("(default)").trim().to_string(), current))
+    }).collect())
+}
+
+/// Move the picker's cursor onto the row `want` accepts, then press `key`.
+fn codex_pick(pane: &str, title: &str, want: &dyn Fn(&str, bool) -> bool, key: &str) -> Result<(), String> {
+    let (t, mut downs) = (Instant::now(), 0);
+    while t.elapsed() < TIMEOUT {
+        std::thread::sleep(Duration::from_millis(150));
+        let Some(rows) = codex_rows(&tmux(&["capture-pane", "-p", "-t", pane])?, title) else { continue };
+        let (sel, target) = (rows.iter().position(|r| r.0), rows.iter().position(|r| want(&r.1, r.2)));
+        let step = match (sel, target) {
+            (Some(s), Some(g)) if s == g => return tmux(&["send-keys", "-t", pane, key]).map(drop),
+            (Some(s), Some(g)) if g < s => "Up",
+            _ if downs < 30 => "Down", // not on screen yet: the list scrolls
+            _ => return Err("Codex does not list that choice".into()),
+        };
+        downs += (step == "Down") as u32;
+        tmux(&["send-keys", "-t", pane, step])?;
+    }
+    Err("no answer from the session: check its terminal".into())
+}
+
+/// Switch a Codex session to model `name` (as its picker shows it) and `effort`, for this session only
+/// (the picker's "s", so config.toml keeps its default). Returns (model slug, effort) as Codex confirms them.
+pub fn codex_switch(pane: &str, name: &str, effort: &str) -> Result<(String, String), String> {
+    let row = CODEX_EFFORTS.iter().position(|e| *e == effort).map(|i| CODEX_EFFORT_ROWS[i]).ok_or("unknown effort")?;
+    let run = || {
+        send_text(pane, "/model")?;
+        codex_pick(pane, "Select Model and Effort", &|l, _| l == name, "Enter")?;
+        codex_pick(pane, "Select Reasoning Level", &|l, _| l == row, "s")?;
+        let t = Instant::now();
+        while t.elapsed() < TIMEOUT {
+            std::thread::sleep(Duration::from_millis(150));
+            let screen = tmux(&["capture-pane", "-p", "-t", pane])?;
+            if let Some(done) = screen.lines().rev().find_map(|l| l.trim().strip_prefix("• Model changed to ")?.strip_suffix(" for this session only")) {
+                let (m, e) = done.rsplit_once(' ').ok_or("unexpected answer")?;
+                return Ok((m.to_string(), e.to_string()));
+            }
+        }
+        Err("no answer from the session: check its terminal".into())
+    };
+    run().inspect_err(|_| {
+        let _ = tmux(&["send-keys", "-t", pane, "Escape", "Escape"]); // close a picker left open
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_rows_only_below_the_title() {
+        let screen = "  1. Old list item  text\n  Select Model and Effort\n› 1. GPT-6.3-Astra (current)  Our most capable.\n  2. GPT-6.1 Terra            Efficient.\n↓\n  enter select · esc back\n";
+        let rows = codex_rows(screen, "Select Model and Effort").unwrap();
+        assert_eq!(rows, vec![(true, "GPT-6.3-Astra".into(), true), (false, "GPT-6.1 Terra".into(), false)]);
+        assert!(codex_rows(screen, "Select Reasoning Level").is_none());
+        let eff = codex_rows("  Select Reasoning Level for GPT-6.2-Sol\n› 1. Low (default)    Fast\n  4. Extra high       Extra\n", "Select Reasoning Level").unwrap();
+        assert_eq!(eff[0], (true, "Low".into(), false));
+        assert_eq!(eff[1].1, "Extra high");
+    }
+
     use serde_json::json;
 
     #[test]
@@ -163,6 +251,17 @@ mod tests {
         assert_eq!(seen(dialog, "/effort low"), Seen::Pending);
         assert_eq!(seen(&dialog.replace("❯ 1.", "  1.").replace("  2. No", "❯ 2. No"), "/model haiku"), Seen::Pending);
         assert_eq!(seen("Bash command\n rm -rf x\n Do you want to proceed?\n ❯ 1. Yes\n   2. No", "/model haiku"), Seen::Pending);
+    }
+
+    /// Real switches in a Codex session at its prompt, its default left alone: `HUDDLE_REAL_PANE=%N cargo test -p huddle-core real_codex_switch -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn real_codex_switch() {
+        let pane = std::env::var("HUDDLE_REAL_PANE").unwrap();
+        let models = codex_models();
+        for (m, e) in [(models.last().unwrap(), "xhigh"), (&models[0], "low"), (&models[2], "high")] {
+            println!("{} {e}: {:?}", m.name, codex_switch(&pane, &m.name, e).unwrap());
+        }
     }
 
     /// Real switches in a throwaway session at its prompt: `HUDDLE_REAL_PANE=%N cargo test -p huddle-core real_switch -- --ignored --nocapture`.
