@@ -67,7 +67,7 @@ While the widget has focus (not while typing in a field). Actions apply to the o
 | Keys | Does |
 |---|---|
 | ↓ / ↑ or j / k | Move over the cards (an open detail follows) |
-| Enter, 1-9 | Open the highlighted, or the Nth, card |
+| Enter, 1-9 | Open the highlighted, or the Nth, card. On a question with an answer picked, Enter sends it (also from the "Other…" field) |
 | Esc | Back |
 | t | Jump to its terminal |
 | r | Reply (agent under the pointer, else highlighted, else open). ↑ in the field recalls your last message |
