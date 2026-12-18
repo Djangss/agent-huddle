@@ -207,6 +207,18 @@ fn task_names_drop_filler_and_stay_short() {
 }
 
 #[test]
+fn goal_is_the_first_real_prompt() {
+    let mut v = vec![];
+    for p in ["/model haiku", "Fix the flaky restart test\nlogs below", "continue"] {
+        apply(&mut v, &ev("UserPromptSubmit", serde_json::json!({"prompt": p})), 1);
+    }
+    assert_eq!(v[0].goal.as_deref(), Some("Fix the flaky restart test"));
+    v[0].goal = None; // a session from before the field
+    apply(&mut v, &ev("UserPromptSubmit", serde_json::json!({"prompt": "yes"})), 2);
+    assert_eq!(v[0].goal, None);
+}
+
+#[test]
 fn stop_failure_is_error_until_next_activity() {
     let mut v = vec![];
     apply(&mut v, &ev("UserPromptSubmit", serde_json::json!({"prompt": "go"})), 1);

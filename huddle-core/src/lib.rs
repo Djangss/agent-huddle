@@ -192,6 +192,9 @@ pub struct Session {
     pub cwd: String,
     pub dir: String,
     pub task: Option<String>,
+    /// The first prompt's first line: what the session set out to do. The card's sentence leads with it.
+    #[serde(default)]
+    pub goal: Option<String>,
     pub renamed: bool,
     pub todos: Vec<Todo>,
     pub last_tool: Option<String>,
@@ -769,7 +772,7 @@ impl Session {
 
     pub fn new(id: &str, now: u64) -> Self {
         Session {
-            id: id.into(), mascot_id: None, start_cwd: None, cwd: String::new(), dir: String::new(), task: None, renamed: false,
+            id: id.into(), mascot_id: None, start_cwd: None, cwd: String::new(), dir: String::new(), task: None, goal: None, renamed: false,
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, todo: vec![], pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], queued: vec![], asked: false, queue_sent: None, stopped: false, running: None, steps: vec![], drafts: BTreeMap::new(),
@@ -1127,6 +1130,10 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             } else {
                 if x.task.is_none() && !x.renamed {
                     x.task = task_name(p);
+                }
+                // Only a session's first real prompt: one started before this field keeps none rather than taking a later "yes".
+                if x.goal.is_none() && !p.is_empty() && !p.starts_with('/') && x.exchanges.iter().all(|e| e.prompt.starts_with('/')) {
+                    x.goal = Some(short(p, 80));
                 }
                 x.state = State::Working;
                 x.exchanges.push(Exchange { prompt: cap(p), interrupted: false, reply: None, at: now });
