@@ -2,7 +2,7 @@
   import { invoke } from "./transport";
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
-  import AgentTag from "./AgentTag.svelte";
+  import AgentName from "./AgentName.svelte";
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
   import { md } from "./md";
@@ -28,8 +28,8 @@
 <div class="recent">
   {#each list as s (s.id)}
     <div class="row">
-      <div class="t" title={s.cwd}><Mascot id={s.id} {s} state="done" size={18} />{nick(s)} · {s.task ? `${s.dir} · ${s.task}` : s.dir}</div>
-      <div class="age"><AgentTag {s} /> {age(s.ended_at)}</div>
+      <div class="t" title={s.cwd}><Mascot id={s.id} {s} state="done" size={18} /><AgentName {s}>{nick(s)}</AgentName> · {s.task ? `${s.dir} · ${s.task}` : s.dir}</div>
+      <div class="age">{age(s.ended_at)}</div>
       {#if sums[s.id]}<div class="sum md">{@html md(sums[s.id])}</div>{/if}
       <div class="btns">
         <button disabled={busy[s.id]} onclick={() => summarize(s.id)}><Icon name={busy[s.id] ? "arrow-path" : "sparkles"} size={14} /> Summarize</button>

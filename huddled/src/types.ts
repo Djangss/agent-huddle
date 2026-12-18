@@ -193,6 +193,9 @@ export interface Session {
   start_cwd?: string;
   /** main git repo root (worktrees too), null outside git: the list groups by it */
   repo: string | null;
+  branch?: string | null;
+  worktree?: boolean;
+  worktree_root?: string | null;
   /** set on Recent entries: when the session ended (unix s) */
   ended_at: number | null;
   /** whisrs voice agent name */

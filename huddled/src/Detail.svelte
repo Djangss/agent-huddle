@@ -21,7 +21,7 @@
   import Reply from "./Reply.svelte";
   import Summary from "./Summary.svelte";
   import { nick } from "./names";
-  import AgentTag from "./AgentTag.svelte";
+  import AgentName from "./AgentName.svelte";
   import type { Session, State } from "./types";
   import { ui, setDraft } from "./ui.svelte";
   let { s, answer, flash, fail }: { s: Session; answer: (id: string, choice: string) => void; flash?: string; fail?: (e: unknown) => void } = $props();
@@ -64,7 +64,7 @@
 
 <div class="detail" data-drop={s.id} data-session={s.id} data-need={need?.icon} in:fly={{ x: 24, duration: quiet() ? 0 : 150, easing: cubicOut }}>
   <div class="top">
-    <div class="name"><b class="nick">{nick(s)}</b> <AgentTag {s} /> <span class="where">{where}</span></div>
+    <div class="name"><AgentName {s}><b class="nick">{nick(s)}</b></AgentName> <span class="where">{where}</span></div>
     {#if s.issue || s.pr}<div class="refs"><Refs issue={s.issue} pr={s.pr} view={s.pr_watch.view} full {fail} /></div>{/if}
     <!-- Capture phase: the mascot stops its own click (petting), and clicking it also brings its own words back. -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

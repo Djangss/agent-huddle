@@ -9,7 +9,7 @@
   import Mascot from "./Mascot.svelte";
   import { md } from "./md";
   import { nick } from "./names";
-  import AgentTag from "./AgentTag.svelte";
+  import AgentName from "./AgentName.svelte";
   import Perm from "./Perm.svelte";
   import Prs from "./Prs.svelte";
   import Queued from "./Queued.svelte";
@@ -177,7 +177,7 @@
 <div class="detail desk-detail" data-drop={s.id} data-session={s.id} data-menu={s.id} data-need={need?.icon}>
   <div class="top">
     <div class="who">
-      <h2>{nick(s)} <AgentTag {s} /> <span>{s.task ?? s.dir}</span></h2>
+      <h2><AgentName {s}>{nick(s)}</AgentName> <span>{s.task ?? s.dir}</span></h2>
       <div class="sub"><span class="dir" title={s.cwd}>{s.dir}</span><Refs issue={s.issue} pr={s.pr} view={s.pr_watch.view} {fail} />{#if flash}<b class="flash">{flash}</b>{/if}</div>
     </div>
     <Footer {s} {fail} refs={false} />
