@@ -3,22 +3,83 @@ use serde::Serialize;
 use serde_json::Value;
 use std::{fs, path::Path};
 
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Route {
+    /// Typed and sent like any reply.
+    Send,
+    /// Needs one of `choices` after it; bare, it opens a menu.
+    Args,
+    /// Opens a menu Huddle cannot drive: typed into the session's terminal, not sent.
+    Terminal,
+}
+
 #[derive(Serialize, Clone, PartialEq, Debug)]
 pub struct Command {
     /// Full name with the slash: `/compact`, `/plugin:skill`.
     pub name: String,
     pub description: String,
+    pub route: Route,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
 }
 
-// Built-ins that run without opening a terminal menu; hand-checked, so a new Claude Code command is not listed until someone tries it.
-const BUILTINS: [(&str, &str); 6] = [
-    ("compact", "Summarize the conversation to free context"),
-    ("clear", "Start a new conversation"),
-    ("cost", "Show token usage and cost"),
-    ("context", "Show what fills the context window"),
-    ("init", "Write a CLAUDE.md for this project"),
-    ("review", "Review a pull request"),
+use Route::*;
+// Built-ins, hand-checked (#184, #185), so a new Claude Code command is not listed until someone tries it. Args and Terminal ones
+// open a menu when sent bare (code.claude.com/docs/en/commands, Claude Code 2.1.352); `/model` and `/effort` with a name go
+// through switch.rs, which answers the "Switch model?" dialog (checked on 2.1.347).
+const BUILTINS: &[(&str, &str, Route)] = &[
+    ("compact", "Summarize the conversation to free context", Send),
+    ("clear", "Start a new conversation", Send),
+    ("cost", "Show token usage and cost", Send),
+    ("context", "Show what fills the context window", Send),
+    ("init", "Write a CLAUDE.md for this project", Send),
+    ("review", "Review a pull request", Send),
+    ("model", "Switch this session's model", Args),
+    ("effort", "Set this session's effort level", Args),
+    ("mcp", "Manage MCP servers", Terminal),
+    ("config", "Open the settings", Terminal),
+    ("resume", "Resume another conversation", Terminal),
+    ("permissions", "Manage tool permission rules", Terminal),
+    ("agents", "Manage subagents", Terminal),
+    ("theme", "Change the color theme", Terminal),
+    ("login", "Sign in to your Anthropic account", Terminal),
+    ("hooks", "View hook configurations", Terminal),
+    ("memory", "Edit CLAUDE.md files and auto memory", Terminal),
+    ("status", "Version, model, account and connectivity", Terminal),
+    ("plugin", "Manage plugins", Terminal),
+    ("ide", "Manage IDE integrations", Terminal),
+    ("output-style", "Pick an output style", Terminal),
+    ("rewind", "Rewind the conversation or code", Terminal),
+    ("tasks", "View and manage background work", Terminal),
+    ("export", "Export the conversation", Terminal),
+    ("advisor", "Pick the advisor model", Terminal),
+    ("help", "Show help and available commands", Terminal),
 ];
+
+/// Bare, these open a menu in the pane; `say` refuses them so no session is left stuck on one. Aliases included.
+pub const MENUS: &[&str] = &[
+    "model", "effort", "mcp", "config", "settings", "resume", "permissions", "allowed-tools", "agents", "theme", "login", "hooks", "memory", "status", "plugin",
+    "ide", "output-style", "rewind", "tasks", "export", "advisor", "help", "autocompact", "feedback", "bug", "share", "privacy-settings", "changelog",
+    "release-notes", "sandbox", "statusline", "terminal-setup", "install-github-app", "usage",
+];
+
+/// Why `text` must not be sent as a reply: a bare menu command.
+pub fn opens_menu(text: &str) -> Option<String> {
+    let name = text.trim().strip_prefix('/')?;
+    MENUS.contains(&name).then(|| format!("/{name} opens a menu in the terminal: give it an argument, or pick it in the / list"))
+}
+
+/// `/model <name>` or `/effort <level>`: (model, effort) for switch.rs, which checks the name.
+pub fn switch_args(text: &str) -> Option<(Option<&str>, Option<&str>)> {
+    let (cmd, arg) = text.trim().split_once(' ')?;
+    let arg = arg.trim();
+    match cmd {
+        "/model" => Some((Some(arg), None)),
+        "/effort" => Some((None, Some(arg))),
+        _ => None,
+    }
+}
 
 /// (name, description) from the `---` frontmatter of `text`; simple `key: value` lines only.
 pub fn frontmatter(text: &str) -> (Option<String>, String) {
@@ -46,18 +107,23 @@ fn scan(skills: &Path, cmds: &Path, prefix: &str, out: &mut Vec<Command>) {
         let Ok(t) = fs::read_to_string(d.join("SKILL.md")) else { continue };
         let (n, description) = frontmatter(&t);
         let Some(n) = n.or_else(|| d.file_name()?.to_str().map(String::from)) else { continue };
-        out.push(Command { name: format!("/{prefix}{n}"), description });
+        out.push(Command { name: format!("/{prefix}{n}"), description, route: Send, choices: vec![] });
     }
     for f in rd(cmds).into_iter().filter(|f| f.extension().is_some_and(|e| e == "md")) {
         let Some(n) = f.file_stem().and_then(|s| s.to_str()) else { continue };
         let description = fs::read_to_string(&f).map(|t| frontmatter(&t).1).unwrap_or_default();
-        out.push(Command { name: format!("/{prefix}{n}"), description });
+        out.push(Command { name: format!("/{prefix}{n}"), description, route: Send, choices: vec![] });
     }
 }
 
 /// Every command a session in `cwd` can run, sorted, one entry per name. `home` is the user's home (its `.claude` holds the user-level ones).
 pub fn list(home: &Path, cwd: &Path) -> Vec<Command> {
-    let mut v: Vec<Command> = BUILTINS.iter().map(|(n, d)| Command { name: format!("/{n}"), description: d.to_string() }).collect();
+    let choices = |n: &str| match n {
+        "model" => crate::switch::MODELS.map(String::from).to_vec(),
+        "effort" => crate::switch::EFFORTS.map(String::from).to_vec(),
+        _ => vec![],
+    };
+    let mut v: Vec<Command> = BUILTINS.iter().map(|&(n, d, route)| Command { name: format!("/{n}"), description: d.into(), route, choices: choices(n) }).collect();
     for base in [home.join(".claude"), cwd.join(".claude")] {
         scan(&base.join("skills"), &base.join("commands"), "", &mut v);
     }
@@ -99,7 +165,20 @@ mod tests {
         for n in ["/mine", "/hi", "/local", "/pl:s", "/compact"] {
             assert!(names.contains(&n.to_string()), "{n} missing in {names:?}");
         }
-        assert!(!names.contains(&"/mcp".to_string()));
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn menu_commands_are_never_sent_bare() {
+        for &(n, _, route) in BUILTINS {
+            assert_eq!(route == Send, !MENUS.contains(&n), "/{n} is {route:?}");
+        }
+        let list = list(Path::new("/nonexistent"), Path::new("/nonexistent"));
+        assert!(list.iter().filter(|c| c.route == Args).all(|c| !c.choices.is_empty()));
+        assert!(opens_menu("/mcp").is_some() && opens_menu(" /model ").is_some() && opens_menu("/settings").is_some());
+        assert!(opens_menu("/compact").is_none() && opens_menu("/model opus").is_none() && opens_menu("hi /mcp").is_none());
+        assert_eq!(switch_args("/model opus"), Some((Some("opus"), None)));
+        assert_eq!(switch_args("/effort  high "), Some((None, Some("high"))));
+        assert_eq!(switch_args("/models x"), None);
     }
 }
