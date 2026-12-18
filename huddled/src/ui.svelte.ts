@@ -1,3 +1,6 @@
+import { invoke } from "./transport";
+import type { Session } from "./types";
+
 /** What the reader shows: a plan (`text`), or the file at path `title` of session `id`. */
 export type Reading = { id: string; title: string; text?: string };
 
@@ -5,14 +8,14 @@ export type Reading = { id: string; title: string; text?: string };
 // `dictate` (a dictation tool exists: terminal mics shown) and `rec` (id of the session being recorded).
 // `ask` is a triage key for the open question card: n is the option 1-9, 0 sends (seq changes on each press).
 // `drop`: files dropped on a session's card, for its Reply field to insert.
-// `drafts`: text typed in a session's Reply field but not sent, kept when the field closes (switching sessions) and across reloads (localStorage).
+// `drafts`: text typed in a session's Reply field but not sent, kept when the field closes (switching sessions); synced with huddled by `setDraft` / `syncDrafts`.
 // `checks`: ticked For-you items per session and list, shared by its card and its detail view.
 // `term`: the web terminal (remote.terminal); `on` when the PC allows it.
 // `attn` is the oldest needs-you session (the others look at its card); `rest` ticks when nothing needs you any more (everyone yawns).
 export const ui = $state({ size: "compact", dictate: false, rec: null as string | null, attn: null as string | null, rest: 0, reply: null as string | null,
   hover: null as string | null, ask: { seq: 0, n: 0 }, last: "", sent: null as { id: string; queued: boolean } | null,
   drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]>,
-  drafts: (() => { try { return JSON.parse(localStorage.getItem("drafts") ?? "{}"); } catch { return {}; } })() as Record<string, string>,
+  drafts: {} as Record<string, string>, // "<session id>:reply" or ":answer" -> text
   draft: null as string | null, // the session whose Reply field holds text: the page must not leave it by itself
   // mascots: the one that just failed or finished (the others glance at it for 1 s), the session whose Reply is being typed in, and the one just given files (seq changes each time)
   glance: null as string | null, typing: null as string | null, fed: { id: "", seq: 0 },
@@ -20,10 +23,34 @@ export const ui = $state({ size: "compact", dictate: false, rec: null as string 
   // web terminal: shown or not, and a command a Run / Play button wants typed in a new shell
   term: { on: false, open: false, req: null as { cmd: string; go: boolean; id: string | null; tab?: string } | null } });
 
-export function setDraft(id: string, text: string) {
-  if ((ui.drafts[id] ?? "") === text) return;
-  if (text) ui.drafts[id] = text; else delete ui.drafts[id]; // sent or emptied: no leftover entry
-  try { localStorage.setItem("drafts", JSON.stringify(ui.drafts)); } catch {}
+/** Unsent text lives in huddled (`Session.drafts`), so the widget and the phone share it and it survives a restart. */
+const touched: Record<string, number> = {};
+const timers: Record<string, ReturnType<typeof setTimeout>> = {};
+export function setDraft(id: string, field: "reply" | "answer", text: string) {
+  const k = `${id}:${field}`;
+  if ((ui.drafts[k] ?? "") === text) return;
+  ui.drafts[k] = text;
+  touched[k] = Date.now();
+  clearTimeout(timers[k]);
+  timers[k] = setTimeout(() => invoke("set_draft", { id, field, text }).catch(() => {}), 300);
+}
+
+/** Takes huddled's drafts, except a field typed in the last 2 s: the echo of an older write must not eat what is being typed. */
+export function syncDrafts(sessions: Session[]) {
+  for (const s of sessions) for (const f of ["reply", "answer"] as const) {
+    const k = `${s.id}:${f}`, v = s.drafts?.[f] ?? "";
+    if (Date.now() - (touched[k] ?? 0) > 2000 && (ui.drafts[k] ?? "") !== v) ui.drafts[k] = v;
+  }
+}
+
+/** A session's sent messages, newest first, at most 20 (localStorage: a phone and a PC each keep their own). */
+export const history = (id: string): string[] => { try { return JSON.parse(localStorage.getItem("history") ?? "{}")[id] ?? []; } catch { return []; } };
+export function pushHistory(id: string, text: string) {
+  try {
+    const all = JSON.parse(localStorage.getItem("history") ?? "{}");
+    all[id] = [text, ...(all[id] ?? []).filter((x: string) => x !== text)].slice(0, 20);
+    localStorage.setItem("history", JSON.stringify(all));
+  } catch {}
 }
 
 /** Pointer enters a card: it becomes the `r` target, and an empty Reply field still focused in another card lets go

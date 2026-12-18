@@ -131,6 +131,7 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 
 /* the agent's first name, before its project and task (names.ts) */
 .nick { color: var(--text); font-weight: 700; margin-right: 2px; }
+.draft { color: var(--muted, currentColor); opacity: 0.7; margin-right: 2px; }
 .where { color: #c4c4c4; font-weight: 500; }
 /* Phone / browser (main.ts sets .web): the panel is the whole screen, touch-sized controls, notch-safe. */
 .web body { background: var(--bg); }

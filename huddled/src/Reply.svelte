@@ -2,12 +2,13 @@
   import { invoke, web } from "./transport";
   import Icon from "./Icon.svelte";
   import type { Session } from "./types";
-  import { ui, setDraft } from "./ui.svelte";
+  import { ui, setDraft, history, pushHistory } from "./ui.svelte";
   import { untrack } from "svelte";
   let { s, fail, focus = false, hint = "Reply…", multi = false }: { s: Session; fail: (e: unknown) => void; focus?: boolean; hint?: string; multi?: boolean } = $props();
-  // The draft lives in `ui` (and localStorage): switching sessions unmounts this field, a reload clears the page.
-  let typed = $derived(ui.drafts[s.id] ?? "");
-  $effect(() => setDraft(s.id, typed));
+  // The draft lives in `ui` and huddled: switching sessions unmounts this field, a reload clears the page.
+  let typed = $derived(ui.drafts[`${s.id}:reply`] ?? "");
+  $effect(() => setDraft(s.id, "reply", typed));
+  let back = $state(-1); // ↑ / ↓ position in this session's sent messages; -1 = not browsing
   let focused = $state(false);
   // Its mascot leans in while you write; leaving the field, emptying it or closing it lets go.
   const writing = $derived(focused && !!typed);
@@ -77,7 +78,15 @@
     e.preventDefault();
     return true;
   };
-  const recall = (e: KeyboardEvent) => menu(e) || (e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last)));
+  const recall = (e: KeyboardEvent) => {
+    if (menu(e)) return true;
+    const up = e.key === "ArrowUp" && (!typed || back >= 0), down = e.key === "ArrowDown" && back >= 0, h = history(s.id);
+    if (!(up || down) || (up && !h.length)) return false;
+    e.preventDefault();
+    back = Math.max(-1, Math.min(h.length - 1, back + (up ? 1 : -1)));
+    typed = h[back] ?? "";
+    return true;
+  };
   // multi: grows to 8 lines, Enter sends, Shift+Enter starts a line.
   const keys = (e: KeyboardEvent) => {
     if (menu(e)) return;
@@ -91,9 +100,10 @@
   };
   const send = () => {
     const text = typed;
-    typed = ""; // cleared before the call so Enter + Send cannot send it twice
+    typed = "";
+    back = -1; // cleared before the call so Enter + Send cannot send it twice
     invoke<boolean>("say", { id: s.id, text }) // true: queued until the turn ends
-      .then((queued) => ((ui.last = text), (ui.sent = { id: s.id, queued })))
+      .then((queued) => (pushHistory(s.id, text), (ui.sent = { id: s.id, queued })))
       .catch((e) => ((typed = text), fail(e)));
   };
   // Attachments go in as paths: Claude Code reads the file itself. Quoted when they hold a space (tested in a live pane).

@@ -221,6 +221,8 @@ export interface Session {
   /** set by `gh pr create` only, unlike `pr` */
   pr_url?: string | null;
   subs: Sub[];
+  /** Unsent text per field ("reply", "answer"), kept by huddled */
+  drafts?: Record<string, string>;
   exchanges: Exchange[];
   issue: Ref | null;
   pr: Ref | null;
