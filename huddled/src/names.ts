@@ -14,7 +14,9 @@ function hash(id: string): number {
   return h;
 }
 
-export const nick = (id: string): string => NAMES[hash(id) % NAMES.length];
+type Identity = { id: string; mascot_id?: string };
+export const mascotId = (s: Identity) => s.mascot_id ?? s.id;
+export const nick = (s: Identity | string): string => NAMES[hash(typeof s === "string" ? s : mascotId(s)) % NAMES.length];
 
 /** Fixed temperament of an agent: tempo 0.85-1.15 and movement size 0.8-1.2. */
 export function character(id: string): { tempo: number; amp: number } {

@@ -15,7 +15,7 @@
   import type { Session } from "./types";
   let { s, open, fail, flash, selected = false, bye = false }: { s: Session; open: () => void; fail: (e: unknown) => void; flash?: string; selected?: boolean; bye?: boolean } = $props();
   const where = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
-  const title = $derived(`${nick(s.id)} · ${where}`);
+  const title = $derived(`${nick(s)} · ${where}`);
   const tag = $derived(s.chips.find((c) => c.family === "status"));
   const live = $derived(s.subs.filter((g) => !g.ended_at));
   let hover = $state(false);
@@ -39,7 +39,7 @@
   <Mascot id={s.id} state={s.state} size={44} {s} {flash} {bye} {title} />
   <div class="body">
     <div class="line" class:long={tag && tag.label.length > 16}>
-      <span class="name"><b class="nick">{nick(s.id)}</b> <AgentTag {s} /> <span class="where">{where}</span></span>
+      <span class="name"><b class="nick">{nick(s)}</b> <AgentTag {s} /> <span class="where">{where}</span></span>
       <StatePill {s} />
       {#if tag}<Chips chips={[tag]} {fail} />{/if}
       <Mic {s} {fail} />

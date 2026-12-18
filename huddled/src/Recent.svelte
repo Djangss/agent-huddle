@@ -27,7 +27,7 @@
 <div class="recent">
   {#each list as s (s.id)}
     <div class="row">
-      <div class="t" title={s.cwd}><Mascot id={s.id} state="done" size={18} />{nick(s.id)} · {s.task ? `${s.dir} · ${s.task}` : s.dir}</div>
+      <div class="t" title={s.cwd}><Mascot id={s.id} {s} state="done" size={18} />{nick(s)} · {s.task ? `${s.dir} · ${s.task}` : s.dir}</div>
       <div class="age">{age(s.ended_at)}</div>
       {#if sums[s.id]}<div class="sum md">{@html md(sums[s.id])}</div>{/if}
       <div class="btns">

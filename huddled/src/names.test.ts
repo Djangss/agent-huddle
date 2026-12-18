@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { character, NAMES, nick } from "./names.ts";
+import { character, mascotId, NAMES, nick } from "./names.ts";
 
 test("nick is stable and comes from the list", () => {
   const id = "8f0c2b7e-1234-4cde-9abc-0123456789ab";
@@ -20,4 +20,12 @@ test("character is fixed per id and within range", () => {
     const { tempo, amp } = character(`id-${i}`);
     assert.ok(tempo >= 0.85 && tempo <= 1.15 && amp >= 0.8 && amp <= 1.2);
   }
+});
+
+test("a Codex launch keeps its mascot and nickname when the first prompt gets a session id", () => {
+  const launch = { id: "new:proj", mascot_id: "new:proj:%7" };
+  const real = { ...launch, id: "real" };
+  assert.equal(mascotId(real), mascotId(launch));
+  assert.equal(nick(real), nick(launch));
+  assert.equal(mascotId({ id: "external" }), "external");
 });

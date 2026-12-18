@@ -30,9 +30,10 @@
   const live = $derived(size >= 24);
   const eyes = gaze({ travel: 7 });
   // Breathe and bob run on .w, outside the <svg>, as a GPU transform; Blobatar's seeded offsets keep the crowd out of step.
-  const seed = $derived(idleSeeds(id));
+  const appearance = $derived(s?.mascot_id ?? id);
+  const seed = $derived(idleSeeds(appearance));
   // Its own temperament; a nearly full context makes it heavier and slower.
-  const own = $derived(character(id));
+  const own = $derived(character(appearance));
   const heavy = $derived((s?.ctx_pct ?? 0) > 80);
   const tempo = $derived(heavy ? own.tempo / 1.4 : own.tempo);
   const amp = $derived(heavy ? own.amp * 0.7 : own.amp);
@@ -219,9 +220,9 @@
   onclick={(e) => live && !e.currentTarget.closest(".list.split") && (e.stopPropagation(), pet())}
 >
   {#if live}
-    <span class="w" style:animation-delay={act === "search" ? "0s" : `-${seed.phase}ms, -${seed.bob}ms, -${seed.phase + seed.bob}ms`}><Blobatar {@attach eyes} name={id} {size} animate="always" expression={face} background={false} /></span>
+    <span class="w" style:animation-delay={act === "search" ? "0s" : `-${seed.phase}ms, -${seed.bob}ms, -${seed.phase + seed.bob}ms`}><Blobatar {@attach eyes} name={appearance} {size} animate="always" expression={face} background={false} /></span>
   {:else}
-    <Blobatar name={id} {size} expression={face} background={false} />
+    <Blobatar name={appearance} {size} expression={face} background={false} />
   {/if}
   {#if need}
     <svg class="bubble" viewBox="0 0 36 36" width={size} height={size}>
