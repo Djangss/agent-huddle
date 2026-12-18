@@ -1071,3 +1071,15 @@ fn codex_tail_sets_codex_limits_only() {
     apply_codex_tail(&mut u, "no token_count here", 8);
     assert_eq!(u.codex_five_hour.unwrap().at, 7);
 }
+
+#[test]
+fn drafts_keep_text_and_drop_empty() {
+    let mut s = Session::new("a", 0);
+    s.set_draft("reply", "hi".into());
+    s.set_draft("answer", "x".into());
+    s.set_draft("answer", String::new());
+    assert_eq!(s.drafts.len(), 1);
+    assert_eq!(s.drafts["reply"], "hi");
+    let back: Session = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+    assert_eq!(back.drafts["reply"], "hi");
+}

@@ -295,6 +295,7 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
             let out = act::tmux(&["capture-pane", "-p", "-J", "-S", TERM_COPY, "-t", &format!("={}:", remote::term_name(&arg::<String>(a, "name")?)?)])?;
             ok(out.trim_end().to_string())
         }
+        "set_draft" => ok(set_draft(app.clone(), arg(a, "id")?, arg(a, "field")?, arg(a, "text")?)?),
         "set_instruction" => ok(set_instruction(arg(a, "text")?)?),
         _ => Err(format!("{cmd}: not wired")),
     }
