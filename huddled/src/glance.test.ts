@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { glance } from "./glance.ts";
 import type { Session } from "./types.ts";
 
-const s = (o: Partial<Session>) => ({ state: "working", subtitle: "running tests", fails: 0, exchanges: [{ prompt: "fix the **flaky** restart test\nmore detail", reply: null, at: 1000 }], issue: null, pr: null, ...o }) as Session;
+const s = (o: Partial<Session>) => ({ state: "working", subtitle: "running tests", fails: 0, goal: "fix the **flaky** restart test", exchanges: [{ prompt: "continue", reply: null, at: 1000 }], issue: null, pr: null, ...o }) as Session;
 
-test("working: goal from the prompt's first line, step, failures, time", () => {
+test("working: goal from the first prompt, not the latest; step, failures, time", () => {
   assert.deepEqual(glance(s({ fails: 2 }), 1000 + 4 * 60 + 5), { goal: "Fix the flaky restart test.", rest: "Running tests now, 2 failed runs, 4 min in." });
 });
 
@@ -19,5 +19,5 @@ test("done: what came out", () => {
 
 test("other states and no prompt keep the subtitle", () => {
   assert.equal(glance(s({ state: "waiting" })), null);
-  assert.equal(glance(s({ exchanges: [] })), null);
+  assert.equal(glance(s({ goal: null })), null);
 });

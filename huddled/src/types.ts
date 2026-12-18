@@ -198,6 +198,8 @@ export interface Session {
   /** whisrs voice agent name */
   voice: string | null;
   task: string | null;
+  /** the first prompt's first line; missing from an older daemon */
+  goal?: string | null;
   subtitle: string;
   progress_label: string;
   done: number;

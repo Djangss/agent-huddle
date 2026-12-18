@@ -10,8 +10,8 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 export function glance(s: Session, now = Date.now() / 1000): { goal: string; rest: string } | null {
   if (s.state !== "working" && s.state !== "done") return null;
   const last = s.exchanges.at(-1);
-  // The latest prompt's first line. Not the issue: it comes from the start folder's branch, wrong when the agent works in a worktree.
-  const goal = cap(clip(plain(last?.prompt.split("\n").find((l) => l.trim()) ?? "").trim(), 70));
+  // The first prompt (huddled keeps it): later ones are often "yes" or "continue". Not the issue: it comes from the start folder's branch.
+  const goal = cap(clip(plain(s.goal ?? "").trim(), 70));
   if (!goal) return null;
   const bits: string[] = [];
   if (s.state === "working") {
