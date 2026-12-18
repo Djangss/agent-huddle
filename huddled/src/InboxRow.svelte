@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ciWord } from "./detail";
   import { age, gist } from "./inbox";
+  import { glance } from "./glance";
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
   import AgentTag from "./AgentTag.svelte";
@@ -12,6 +13,8 @@
   const task = $derived(s.voice ?? s.task ?? s.dir);
   const kind = $derived(need && (s.pending ? { plan: "Plan", choice: "Choice", perm: "Permission", risky: "Permission" }[s.pending.kind] : need.label));
   const pr = $derived(s.pr_watch.view);
+  // Working rows: goal + step; other rows keep gist (a done reply's first line says more).
+  const line = $derived(s.state === "working" && !s.pending ? glance(s, now) : null);
   const live = $derived(s.subs.filter((g) => !g.ended_at)); // its running subagents, as minis before the line
   const status = $derived(s.state === "error" ? "Error" : pr?.state === "open" && pr.ci ? ciWord({ ...pr, failed: [] }) : s.pr ? `PR ${s.pr.state ?? `#${s.pr.number}`}` : "");
 </script>
@@ -20,7 +23,7 @@
   <Mascot id={s.id} state={s.state} need={need?.icon} size={44} {s} {flash} {bye} title={`${nick(s)} · ${task}`} />
   <span class="t cut"><b>{nick(s)}</b> {#if s.drafts?.reply?.trim()}<span class="draft" title="Unsent draft"><Icon name="pencil-square" size={12} /></span>{/if} <AgentTag {s} /> {task}</span>
   <span class="age">{#if fresh}<i class="new" role="img" aria-label="New reply" title="New reply"></i>{:else if s.state === "working"}<i class="busy" role="img" aria-label="Working" title="Working"></i>{/if}{age(s.updated_at, now)}</span>
-  <span class="l cut">{#if !flash && live.length}<span class="minis">{#each live.slice(0, 4) as g (g.id)}<Mascot id={g.id} state="working" size={16} />{/each}</span>{/if}{flash ?? gist(s)}</span>
+  <span class="l cut">{#if !flash && live.length}<span class="minis">{#each live.slice(0, 4) as g (g.id)}<Mascot id={g.id} state="working" size={16} />{/each}</span>{/if}{#if !flash && line}<b class="goal">{line.goal}</b> {line.rest}{:else}{flash ?? gist(s)}{/if}</span>
   {#if kind}<span class="kind">{kind}</span>{:else if status}<span class="st {s.state === 'error' ? 'failed' : (pr?.state === 'open' && pr.ci) || ''}">{status}</span>{/if}
 </button>
 
@@ -36,6 +39,7 @@
   .t b { color: var(--text); font-weight: 600; margin-right: 2px; }
   .fresh .t, .fresh .t b { color: #fff; font-weight: 700; }
   .l { color: #a0a0a0; font-size: 13px; }
+  .goal { color: var(--text); font-weight: 600; }
   .minis { display: inline-flex; gap: 2px; margin-right: 6px; vertical-align: -3px; }
   .fresh .l { color: #d8d8d8; }
   .age { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: #a0a0a0; font-size: 12px; }
