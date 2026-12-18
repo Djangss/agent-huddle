@@ -4,6 +4,7 @@
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
   import AgentTag from "./AgentTag.svelte";
+  import Icon from "./Icon.svelte";
   import type { Session } from "./types";
   // One agent in the list of the desktop web page: who, on what, and what matters now. Requests are answered in the detail.
   let { s, now, open, fresh = false, flash, selected = false, bye = false }: { s: Session; now: number; open: () => void; fresh?: boolean; flash?: string; selected?: boolean; bye?: boolean } = $props();
@@ -17,7 +18,7 @@
 
 <button class="irow" class:selected class:bye class:fresh aria-current={selected || undefined} data-sid={need ? s.id : undefined} data-drop={s.id} data-menu={s.id} data-state={s.state} data-need={need?.icon} onclick={open}>
   <Mascot id={s.id} state={s.state} need={need?.icon} size={44} {s} {flash} {bye} title={`${nick(s)} · ${task}`} />
-  <span class="t cut"><b>{nick(s)}</b> <AgentTag {s} /> {task}</span>
+  <span class="t cut"><b>{nick(s)}</b> {#if s.drafts?.reply?.trim()}<span class="draft" title="Unsent draft"><Icon name="pencil-square" size={12} /></span>{/if} <AgentTag {s} /> {task}</span>
   <span class="age">{#if fresh}<i class="new" role="img" aria-label="New reply" title="New reply"></i>{:else if s.state === "working"}<i class="busy" role="img" aria-label="Working" title="Working"></i>{/if}{age(s.updated_at, now)}</span>
   <span class="l cut">{#if !flash && live.length}<span class="minis">{#each live.slice(0, 4) as g (g.id)}<Mascot id={g.id} state="working" size={16} />{/each}</span>{/if}{flash ?? gist(s)}</span>
   {#if kind}<span class="kind">{kind}</span>{:else if status}<span class="st {s.state === 'error' ? 'failed' : (pr?.state === 'open' && pr.ci) || ''}">{status}</span>{/if}

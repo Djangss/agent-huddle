@@ -32,7 +32,7 @@ export function setDraft(id: string, field: "reply" | "answer", text: string) {
   ui.drafts[k] = text;
   touched[k] = Date.now();
   clearTimeout(timers[k]);
-  timers[k] = setTimeout(() => invoke("set_draft", { id, field, text }).catch(() => {}), 300);
+  timers[k] = setTimeout(() => invoke("set_draft", { id, field, text }).catch(() => (touched[k] = Infinity)), 300); // not stored: huddled's older value must not replace it
 }
 
 /** Takes huddled's drafts, except a field typed in the last 2 s: the echo of an older write must not eat what is being typed. */
