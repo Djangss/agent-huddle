@@ -1,4 +1,4 @@
-// Tiny markdown subset for agent text: **bold**, *italic*, `code`, https links (bare or [label](url)), fenced code, # headings, "- " / "* " / "1. " lists,
+// Tiny markdown subset for agent text: **bold**, *italic*, `code`, HTTP(S) links (bare or [label](url)), fenced code, # headings, "- " / "* " / "1. " lists,
 // | tables |, paragraphs. Everything is escaped first, so the output only ever contains the tags built here.
 const ENT: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 // \u0000, \u0001 and \u0002 are internal markers (code spans, sub-items, links): never taken from the text.
@@ -12,8 +12,8 @@ const inline = (t: string) => {
   const as: string[] = [];
   const a = (url: string, label: string) => `\u0002${as.push(`<a class="link" href="${url}" title="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`) - 1}\u0002`;
   return s
-    .replace(/\[([^\]]+)\]\((https:\/\/[^\s()]+)\)/g, (_, l, u) => a(u, l))
-    .replace(/https:\/\/(?:(?!&(?:lt|gt|quot|#39);)[^\s()\u0000\u0002])*(?:(?!&(?:lt|gt|quot|#39);)[^\s().,;:!?*\u0000\u0002])/g, (u) => a(u, u))
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s<>()]+)\)/g, (_, l, u) => a(u, l))
+    .replace(/https?:\/\/(?:(?!&(?:lt|gt|quot|#39);)[^\s<>()\u0000\u0002])*(?:(?!&(?:lt|gt|quot|#39);)[^\s<>().,;:!?*\u0000\u0002])/g, (u) => a(u, u))
     .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
     .replace(/(^|[^\w*])\*(\S[^*]*?)\*(?!\w)/g, "$1<i>$2</i>")
     .replace(/\u0000(\d+)\u0000/g, (_, i) => `<code${isPath(codes[+i]) ? ' class="path"' : ""}>${codes[+i]}</code>`)
@@ -144,12 +144,12 @@ export function md(text: string): string {
 export const plain = (t: string) =>
   t.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/(^|[^\w*])\*(\S[^*]*?)\*(?!\w)/g, "$1$2").replace(/`([^`]+)`/g, "$1").replace(/^\s*(#{1,6}|[-*]|\d+[.)])\s+/, "");
 
-/** Text split into plain parts and https links (bare, or markdown `[label](url)`), for one-line items like todos.
- *  A bare link leaves trailing punctuation as text. Only https: open_url refuses anything else. */
+/** Text split into plain parts and HTTP(S) links (bare, or markdown `[label](url)`), for one-line items like todos.
+ *  A bare link leaves trailing punctuation as text. */
 export function links(t: string): { text: string; url?: string }[] {
   const out: { text: string; url?: string }[] = [];
   let at = 0;
-  for (const m of t.matchAll(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)|https:\/\/[^\s<>()]*[^\s<>().,;:!?'"]/g)) {
+  for (const m of t.matchAll(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"]/g)) {
     if (m.index > at) out.push({ text: t.slice(at, m.index) });
     out.push(m[2] ? { text: m[1], url: m[2] } : { text: m[0], url: m[0] });
     at = m.index + m[0].length;
