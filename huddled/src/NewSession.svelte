@@ -8,7 +8,14 @@
   let { fail, done, desk, initialDir }: { desk: boolean; initialDir: string; fail: (e: unknown) => void; done: () => void } = $props();
   let recent = $state<string[]>([]);
   // App keys the form by the initial directory. Editing the path stays local.
-  let dir = $state(untrack(() => initialDir));
+  // The default folder (heart button): prefilled when New session opens without a project. Per device (localStorage).
+  let def = $state((() => { try { return localStorage.getItem("defaultDir") ?? ""; } catch { return ""; } })());
+  let dir = $state(untrack(() => initialDir || def));
+  const fav = $derived(!!def && dir === def);
+  const toggleDef = () => {
+    def = fav ? "" : dir;
+    try { def ? localStorage.setItem("defaultDir", def) : localStorage.removeItem("defaultDir"); } catch {}
+  };
   let showRecent = $state(false);
   let expanded = $state(false);
   let project: HTMLDivElement;
@@ -88,6 +95,7 @@
         <button class="ic" title="Project suggestions" aria-expanded={expanded || browsing !== null}
           onclick={() => expanded || browsing !== null ? close() : ((showRecent = true), (expanded = true))}><Icon name="chevron-down" /></button>
       {/if}
+      <button class="ic" class:fav title={fav ? "Default folder: click to clear" : "Make this the default folder"} aria-pressed={fav} disabled={!isPath} onclick={toggleDef}><Icon name="heart" solid={fav} /></button>
       <button class="ic" title="Browse folders" onclick={() => (browsing === null ? browse(isPath && dir ? dir : "~").catch(fail) : (browsing = null))}><Icon name="folder-open" /></button>
     </div>
     {#if !desk || expanded || browsing !== null}
@@ -134,7 +142,8 @@
     <input id="model" placeholder={desk ? "Use agent default" : agent === "codex" ? "Model (optional, e.g. o3)" : "Model (optional, e.g. haiku)"} bind:value={model} />
   </div>
   {#if desk}<label for="prompt">First prompt <small>Optional</small></label>{/if}
-  <textarea id="prompt" rows={desk ? 5 : 2} placeholder={desk ? "What should the agent work on?" : "First prompt (optional)"} bind:value={prompt}></textarea>
+  <textarea id="prompt" rows={desk ? 5 : 2} placeholder={desk ? "What should the agent work on?" : "First prompt (optional)"} bind:value={prompt}
+    onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.preventDefault(), !busy && isPath && go())}></textarea>
   <div class="actions">
     {#if desk}<button class="cancel" disabled={busy} onclick={done}>Cancel</button>{/if}
     <button class="go" disabled={busy || !isPath} onclick={go}>
@@ -152,6 +161,7 @@
   .opts > * { flex-shrink: 0; } /* rows must not be squashed to 0 px when the list overflows */
   .opts button { text-align: left; background: none; border: 0; color: var(--muted); font: inherit; padding: 4px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .opts button:hover { color: var(--text); background: var(--card); }
+  .ic.fav { color: var(--lime); }
   .opts button.sel { color: var(--lime); }
   .agent { display: flex; gap: 4px; }
   .agent button { flex: 1; background: var(--card); color: var(--muted); border: 1px solid #3a3a3a; border-radius: 8px; padding: 5px 8px; font: inherit; cursor: pointer; }
