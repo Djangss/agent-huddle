@@ -26,7 +26,7 @@ export const ui = $state({ size: "compact", dictate: false, rec: null as string 
 /** Unsent text lives in huddled (`Session.drafts`), so the widget and the phone share it and it survives a restart. */
 const touched: Record<string, number> = {};
 const timers: Record<string, ReturnType<typeof setTimeout>> = {};
-export function setDraft(id: string, field: "reply" | "answer", text: string) {
+export function setDraft(id: string, field: "reply" | "answer" | "ask", text: string) {
   const k = `${id}:${field}`;
   if ((ui.drafts[k] ?? "") === text) return;
   ui.drafts[k] = text;
@@ -37,7 +37,7 @@ export function setDraft(id: string, field: "reply" | "answer", text: string) {
 
 /** Takes huddled's drafts, except a field typed in the last 2 s: the echo of an older write must not eat what is being typed. */
 export function syncDrafts(sessions: Session[]) {
-  for (const s of sessions) for (const f of ["reply", "answer"] as const) {
+  for (const s of sessions) for (const f of ["reply", "answer", "ask"] as const) {
     const k = `${s.id}:${f}`, v = s.drafts?.[f] ?? "";
     if (Date.now() - (touched[k] ?? 0) > 2000 && (ui.drafts[k] ?? "") !== v) ui.drafts[k] = v;
   }
