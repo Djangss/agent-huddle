@@ -15,6 +15,11 @@ pub struct Limit {
 pub struct Usage {
     pub five_hour: Option<Limit>,
     pub seven_day: Option<Limit>,
+    /// Codex CLI's own account windows, from its rollout file.
+    #[serde(default)]
+    pub codex_five_hour: Option<Limit>,
+    #[serde(default)]
+    pub codex_seven_day: Option<Limit>,
 }
 
 /// Status-line data older than this yields to the transcript fallback.
@@ -39,4 +44,19 @@ pub fn apply_statusline(usage: &mut Usage, sessions: &mut [Session], ev: &Value,
     }
     x.ctx_window = ev.pointer("/context_window/context_window_size").and_then(Value::as_u64).filter(|&n| n > 0).or(x.ctx_window);
     x.derive(x.updated_at);
+}
+
+/// Codex rate limits from a rollout tail (JSONL; the first line may be cut): the last `token_count` event.
+/// The window length says which is which: 300 min = 5h, 10080 min = week.
+pub fn apply_codex_tail(usage: &mut Usage, tail: &str, now: u64) {
+    let Some(r) = tail.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find_map(|v| (v.pointer("/payload/type")? == "token_count").then(|| v.pointer("/payload/rate_limits").cloned()).flatten()) else { return };
+    for w in [&r["primary"], &r["secondary"]] {
+        let (Some(pct), Some(resets_at)) = (w["used_percent"].as_f64(), w["resets_at"].as_u64()) else { continue };
+        let l = Some(Limit { pct: pct as f32, resets_at, at: now });
+        match w["window_minutes"].as_u64() {
+            Some(300) => usage.codex_five_hour = l,
+            Some(10080) => usage.codex_seven_day = l,
+            _ => {}
+        }
+    }
 }

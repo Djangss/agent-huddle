@@ -977,3 +977,18 @@ fn codex_placeholder_asks_trust_too() {
     clear_pending(&mut v, "new:proj");
     assert!(v[0].alert.is_none() && v[0].state == State::Idle && v[0].chips.iter().all(|c| c.family != "need"));
 }
+
+#[test]
+fn codex_tail_sets_codex_limits_only() {
+    let mut u = Usage::default();
+    let tail = r#"cut line {"
+{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":40.0,"window_minutes":300,"resets_at":100}}}}
+{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":3.0,"window_minutes":300,"resets_at":5000},"secondary":{"used_percent":1.0,"window_minutes":10080,"resets_at":9000}}}}
+{"type":"response_item","payload":{"type":"message"}}"#;
+    apply_codex_tail(&mut u, tail, 7);
+    let (h, w) = (u.codex_five_hour.unwrap(), u.codex_seven_day.unwrap());
+    assert_eq!((h.pct, h.resets_at, h.at, w.pct, w.resets_at), (3.0, 5000, 7, 1.0, 9000));
+    assert!(u.five_hour.is_none() && u.seven_day.is_none());
+    apply_codex_tail(&mut u, "no token_count here", 8);
+    assert_eq!(u.codex_five_hour.unwrap().at, 7);
+}

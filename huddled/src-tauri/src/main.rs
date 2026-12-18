@@ -8,7 +8,7 @@ use huddle_core::pr;
 use huddle_core::story::{self, Stories};
 use huddle_core::summarize::{self, Cache};
 use huddle_core::voice::{self, agents_path, Voices};
-use huddle_core::{push_recent, write_atomic, add_placeholder, apply, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_effort, tail_usage, tail_version, newer_than_checked, tick, Session, State};
+use huddle_core::{push_recent, write_atomic, add_placeholder, apply, apply_codex_tail, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_effort, tail_usage, tail_version, newer_than_checked, tick, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
@@ -1217,6 +1217,15 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 // Disk reads happen before taking the lock. Subagent events (agent_id) carry the parent's session_id: skip them.
                 let main_turn = ev.get("agent_id").is_none();
                 let tail = (main_turn && name == "Stop").then(|| ev["transcript_path"].as_str().and_then(|p| act::read_tail(p, 65536))).flatten();
+                if let (Some(t), true) = (tail.as_deref(), ev["agent"] == "codex") {
+                    let state = app.state::<UsageState>();
+                    let mut u = state.lock().unwrap();
+                    let ub = *u;
+                    apply_codex_tail(&mut u, t, now());
+                    if *u != ub {
+                        let _ = app.emit("usage", *u);
+                    }
+                }
                 let usage = tail.as_deref().and_then(tail_usage);
                 let effort = tail.as_deref().map(tail_effort);
                 if let Some(v) = tail.as_deref().and_then(tail_version) {

@@ -12,7 +12,7 @@ pub mod story;
 pub mod summarize;
 pub mod switch;
 pub mod usage;
-pub use usage::{apply_statusline, Limit, Usage};
+pub use usage::{apply_codex_tail, apply_statusline, Limit, Usage};
 pub mod voice;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
