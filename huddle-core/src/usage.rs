@@ -46,6 +46,19 @@ pub fn apply_statusline(usage: &mut Usage, sessions: &mut [Session], ev: &Value,
     x.derive(x.updated_at);
 }
 
+/// The last turn measures occupied context. Cumulative usage counts reused input repeatedly.
+pub fn codex_context(tail: &str) -> Option<(u32, u64)> {
+    tail.lines().rev().filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .take_while(|v| v["type"] != "compacted" && v["payload"]["type"] != "context_compacted")
+        .find_map(|v| {
+        if v["type"] != "event_msg" || v["payload"]["type"] != "token_count" { return None }
+        let info = &v["payload"]["info"];
+        let used = info["last_token_usage"]["total_tokens"].as_u64()?;
+        let window = info["model_context_window"].as_u64()?;
+        Some(((used.saturating_mul(100).checked_div(window)?).min(100) as u32, window))
+    })
+}
+
 /// Codex rate limits from a rollout tail (JSONL; the first line may be cut): the last `token_count` event.
 /// The window length says which is which: 300 min = 5h, 10080 min = week.
 pub fn apply_codex_tail(usage: &mut Usage, tail: &str, now: u64) {

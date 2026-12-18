@@ -29,7 +29,7 @@
     {#if !web}<button onclick={() => run(invoke("open_shell", { id: s.id, cmd: null, go: false }))}><Icon name="command-line" size={14} /> Open terminal here</button>{/if}
     <button onclick={() => run(invoke("new_session", { dir: s.cwd, model: "", prompt: "", agent: s.agent }))}><Icon name="document-duplicate" size={14} /> Duplicate (new session here)</button>
     <button onclick={() => copy(s.cwd)}><Icon name="folder-open" size={14} /> Copy folder path</button>
-    <button onclick={() => copy(`claude --resume ${s.id}`)}><Icon name="clipboard-document-list" size={14} /> Copy resume command</button>
+    <button onclick={() => copy(s.agent === "codex" ? `codex resume --no-daemon -- ${s.id}` : `claude --resume ${s.id}`)}><Icon name="clipboard-document-list" size={14} /> Copy resume command</button>
   {/if}
   <button class="danger" class:sure onclick={close}><Icon name="x-mark" size={14} /> {sure ? (web ? "Tap again to close" : "Click again to close") : s.voice ? "Stop agent" : "Close session"}</button>
 </div>

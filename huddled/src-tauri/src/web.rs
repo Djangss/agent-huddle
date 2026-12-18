@@ -268,10 +268,11 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
         "complete_path" => ok(complete_path(arg(a, "typed")?).into_iter().filter(|p| remote::in_root(root.as_deref(), p).is_ok()).collect::<Vec<_>>()),
         "new_session" => {
             let (dir, resume): (String, Option<String>) = (arg(a, "dir")?, arg(a, "resume")?);
-            remote::in_root(root.as_deref(), &start_dir(&dir, resume.as_deref()))?; // after resume swaps the dir
-            ok(new_session(app.clone(), app.state(), dir, arg(a, "model")?, arg(a, "prompt")?, resume, arg(a, "agent")?)?)
+            let agent: Option<String> = arg(a, "agent")?;
+            remote::in_root(root.as_deref(), &start_dir(&dir, resume.as_deref(), agent.as_deref()))?; // after resume swaps the dir
+            ok(new_session(app.clone(), app.state(), dir, arg(a, "model")?, arg(a, "prompt")?, resume, agent)?)
         }
-        "set_model" => ok(set_model(app, &arg::<String>(a, "id")?, arg::<Option<String>>(a, "model")?.as_deref(), arg::<Option<String>>(a, "effort")?.as_deref())?),
+        "set_model" => ok(switch_session_model(app, &arg::<String>(a, "id")?, arg::<Option<String>>(a, "model")?.as_deref(), arg::<Option<String>>(a, "effort")?.as_deref())?),
         "send_ci" => ok(send_ci(app.clone(), arg(a, "id")?, arg(a, "url")?)?),
         "send_review" => ok(send_review(app.clone(), arg(a, "id")?, arg(a, "url")?, arg(a, "ids")?)?),
         "set_ci_auto" => ok(set_ci_auto(app.clone(), arg(a, "id")?, arg(a, "on")?)?),

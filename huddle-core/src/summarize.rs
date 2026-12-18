@@ -82,6 +82,27 @@ pub fn state_text(s: &Session) -> String {
     t
 }
 
+/// A local recap of the latest Codex exchange, including the handoff if present.
+pub fn codex_recap(s: &Session) -> Result<String, String> {
+    let last = s.exchanges.last().ok_or("no Codex messages yet")?;
+    let mut lines = vec![format!("- {}", crate::short(&last.prompt, 240))];
+    if let Some(reply) = &last.reply {
+        let body = reply.split("<huddle-todo>").next().unwrap_or("").trim();
+        if !body.is_empty() {
+            lines.push(format!("- {}", clip(&body.split_whitespace().collect::<Vec<_>>().join(" "), 480)));
+        }
+    }
+    if last.interrupted {
+        lines.push("- Interrupted".into());
+    } else if last.reply.is_none() {
+        lines.push(format!("- {:?}", s.state));
+    }
+    if !s.todo.is_empty() {
+        lines.push(format!("- For you: {}", clip(&s.todo.join(" · "), 240)));
+    }
+    Ok(lines.join("\n"))
+}
+
 /// Full stdin for the model, or None when the session has no readable transcript yet.
 /// A transcript longer than head + tail also sends its head, or the original goal is lost.
 pub fn input(s: &Session, path: &str) -> Option<String> {

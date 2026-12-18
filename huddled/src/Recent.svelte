@@ -2,6 +2,7 @@
   import { invoke } from "./transport";
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
+  import AgentTag from "./AgentTag.svelte";
   import Mascot from "./Mascot.svelte";
   import { nick } from "./names";
   import { md } from "./md";
@@ -21,14 +22,14 @@
     busy[id] = false;
   }
   // Same launcher as New session: `claude --resume <id>` in its own tmux session, in the original directory.
-  const resume = (s: Session) => invoke("new_session", { dir: s.cwd, model: "", prompt: "", resume: s.id }).then(done, fail);
+  const resume = (s: Session) => invoke("new_session", { dir: s.start_cwd ?? s.cwd, model: "", prompt: "", resume: s.id, agent: s.agent }).then(done, fail);
 </script>
 
 <div class="recent">
   {#each list as s (s.id)}
     <div class="row">
       <div class="t" title={s.cwd}><Mascot id={s.id} {s} state="done" size={18} />{nick(s)} · {s.task ? `${s.dir} · ${s.task}` : s.dir}</div>
-      <div class="age">{age(s.ended_at)}</div>
+      <div class="age"><AgentTag {s} /> {age(s.ended_at)}</div>
       {#if sums[s.id]}<div class="sum md">{@html md(sums[s.id])}</div>{/if}
       <div class="btns">
         <button disabled={busy[s.id]} onclick={() => summarize(s.id)}><Icon name={busy[s.id] ? "arrow-path" : "sparkles"} size={14} /> Summarize</button>

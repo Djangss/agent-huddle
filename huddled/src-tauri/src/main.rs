@@ -587,6 +587,9 @@ fn find(app: &AppHandle, id: &str) -> Result<Session, String> {
 #[tauri::command]
 fn slash_commands(app: AppHandle, id: String) -> Result<Vec<huddle_core::commands::Command>, String> {
     let x = find(&app, &id)?;
+    if x.agent.as_deref() == Some("codex") {
+        return Ok(huddle_core::commands::codex_list(codex_models(), x.model.as_deref()));
+    }
     Ok(huddle_core::commands::list(std::path::Path::new(&env::var("HOME").unwrap_or_default()), std::path::Path::new(&x.cwd)))
 }
 
@@ -647,7 +650,7 @@ async fn say(app: AppHandle, id: String, text: String) -> Result<bool, String> {
         }
         // Never queued: switch.rs answers its dialog only while it watches the pane.
         if let Some((model, effort)) = huddle_core::commands::switch_args(&text) {
-            return set_model(&app, &id, model, effort).map(|_| false);
+            return switch_session_model(&app, &id, model, effort).map(|_| false);
         }
         let x = find(&app, &id)?;
         if x.can_queue() && enqueue(&app, &id, &text)? {
@@ -930,8 +933,18 @@ fn hide_loose(repo: String, item: Option<git::Loose>) {
     write_atomic(&loose_hidden_file(), &serde_json::to_vec(&all).unwrap_or_default());
 }
 
+#[tauri::command]
+fn codex_models() -> Vec<huddle_core::switch::CodexModel> {
+    huddle_core::switch::codex_models()
+}
+
+#[tauri::command]
+async fn set_model(app: AppHandle, id: String, model: Option<String>, effort: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || switch_session_model(&app, &id, model.as_deref(), effort.as_deref())).await.map_err(|e| e.to_string())?
+}
+
 /// Model or effort of one session at its prompt (Reply's rule), from the web page. Waits for the result, a few seconds at most.
-fn set_model(app: &AppHandle, id: &str, model: Option<&str>, effort: Option<&str>) -> Result<(), String> {
+fn switch_session_model(app: &AppHandle, id: &str, model: Option<&str>, effort: Option<&str>) -> Result<(), String> {
     let x = find(app, id)?;
     let codex = x.agent.as_deref() == Some("codex");
     let cmd = if codex { String::new() } else { huddle_core::switch::command(model, effort)? };
@@ -943,8 +956,12 @@ fn set_model(app: &AppHandle, id: &str, model: Option<&str>, effort: Option<&str
     // Codex picks model and effort together: the one not changing is the session's current one.
     let now = if codex {
         let slug = model.or(x.model.as_deref()).ok_or("model unknown until the first turn ends")?;
-        let name = huddle_core::switch::codex_models().into_iter().find(|m| m.slug == slug).ok_or("unknown model")?.name;
-        let (m, e) = huddle_core::switch::codex_switch(pane, &name, effort.or(x.effort.as_deref()).unwrap_or("medium"))?;
+        let choice = huddle_core::switch::codex_models().into_iter().find(|m| m.slug == slug).ok_or("model unavailable in the Codex cache")?;
+        let level = effort.or(x.effort.as_deref()).ok_or("current effort unknown. Choose an effort first")?;
+        if !choice.efforts.iter().any(|v| v == level) {
+            return Err(format!("{level} is unavailable for {slug} in the Codex picker"));
+        }
+        let (m, e) = huddle_core::switch::codex_switch(pane, &choice.name, level)?;
         (Some(m), Some(e))
     } else {
         (None, huddle_core::switch::switch(pane, &cmd)?)
@@ -1049,6 +1066,9 @@ fn set_instruction(text: String) -> Result<(), String> {
 
 /// Cached summary when the transcript is unchanged, else one `claude -p` run (nothing locked while it runs).
 fn summary_of(cache: &Mutex<Cache>, x: &Session) -> Result<String, String> {
+    if x.agent.as_deref() == Some("codex") {
+        return summarize::codex_recap(x);
+    }
     let p = x.transcript.as_deref().ok_or("no transcript yet")?;
     let found = (!Path::new(p).is_file()).then(|| launch::find_transcript(&projects_dir(), &x.id)).flatten();
     let p = found.as_deref().and_then(Path::to_str).unwrap_or(p);
@@ -1129,7 +1149,8 @@ fn complete_path(typed: String) -> Vec<String> {
 }
 
 /// Resume where the session started (its transcript's first cwd): a session that moved into a worktree ended there.
-fn start_dir(dir: &str, resume: Option<&str>) -> String {
+fn start_dir(dir: &str, resume: Option<&str>, agent: Option<&str>) -> String {
+    if agent == Some("codex") { return dir.into() }
     let start = resume.and_then(|id| launch::find_transcript(&projects_dir(), id)).and_then(|t| launch::transcript_cwd(&t));
     start.filter(|d| Path::new(d).is_dir()).unwrap_or_else(|| dir.into())
 }
@@ -1158,7 +1179,7 @@ fn home_dir() -> String {
 
 #[tauri::command]
 fn new_session(app: AppHandle, sh: tauri::State<Shared>, dir: String, model: String, prompt: String, resume: Option<String>, agent: Option<String>) -> Result<String, String> {
-    let dir = start_dir(&dir, resume.as_deref());
+    let dir = start_dir(&dir, resume.as_deref(), agent.as_deref());
     let name = launch::launch(agent.as_deref().unwrap_or("claude"), &dir, model.trim(), prompt.trim(), resume.as_deref())?;
     if let Ok(pane) = act::tmux(&["display-message", "-p", "-t", &format!("={name}:"), "#{pane_id}"]) {
         let mut s = sh.lock().unwrap();
@@ -1257,8 +1278,10 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 }
                 // Disk reads happen before taking the lock. Subagent events (agent_id) carry the parent's session_id: skip them.
                 let main_turn = ev.get("agent_id").is_none();
-                let tail = (main_turn && name == "Stop").then(|| ev["transcript_path"].as_str().and_then(|p| act::read_tail(p, 65536))).flatten();
-                if let (Some(t), true) = (tail.as_deref(), ev["agent"] == "codex") {
+                let codex = ev["agent"] == "codex";
+                let tail = (main_turn && (name == "Stop" || (codex && name == "Interrupt"))).then(|| ev["transcript_path"].as_str().and_then(|p| act::read_tail(p, if codex { 1024 * 1024 } else { 65536 }))).flatten();
+                let codex_tail = tail.as_deref().filter(|_| codex);
+                if let Some(t) = codex_tail {
                     let state = app.state::<UsageState>();
                     let mut u = state.lock().unwrap();
                     let ub = *u;
@@ -1267,9 +1290,19 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                         let _ = app.emit("usage", *u);
                     }
                 }
-                let usage = tail.as_deref().and_then(tail_usage);
-                let effort = tail.as_deref().map(tail_effort);
-                if let Some(v) = tail.as_deref().and_then(tail_version) {
+                let partial = codex_tail.filter(|_| name == "Interrupt" && ev["last_assistant_message"].as_str().is_none_or(str::is_empty))
+                    .and_then(|t| story::codex_partial(t, ev["turn_id"].as_str()?));
+                let enriched = partial.map(|text| {
+                    let mut event = ev.clone();
+                    event["last_assistant_message"] = text.into();
+                    event
+                });
+                let ev = enriched.as_ref().unwrap_or(&ev);
+                let context = codex_tail.and_then(huddle_core::usage::codex_context);
+                let claude_tail = tail.as_deref().filter(|_| !codex);
+                let usage = claude_tail.and_then(tail_usage);
+                let effort = claude_tail.map(tail_effort);
+                if let Some(v) = claude_tail.and_then(tail_version) {
                     check_version(&app, &v);
                 }
                 let git = (main_turn && matches!(name, "Stop" | "SessionStart")).then(|| ev["cwd"].as_str().map(act::git_head)).flatten();
@@ -1283,17 +1316,31 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 if !demo::on() && s.iter().any(|x| x.id == sid) {
                     let state = app.state::<StoryState>();
                     let mut st = state.0.lock().unwrap();
-                    if ended.is_some() { st.forget(sid) } else { st.fold(sid, &ev, now(), || seed_of(&s, sid)) }
+                    if ended.is_some() { st.forget(sid) } else { st.fold(sid, ev, now(), || seed_of(&s, sid)) }
                 }
-                apply(&mut s, &ev, now());
+                apply(&mut s, ev, now());
+                if codex && name == "SessionStart" && main_turn {
+                    let recent = app.state::<Recents>();
+                    let list = recent.0.lock().unwrap();
+                    if let (Some(x), Some(old)) = (s.iter_mut().find(|x| x.id == sid), list.iter().find(|r| r.id == sid)) {
+                        x.restore_codex(old);
+                    }
+                }
                 if let Some((m, n)) = usage {
                     set_usage(&mut s, sid, &m, n);
                 }
                 if let (Some(e), Some(x)) = (effort, s.iter_mut().find(|x| x.id == sid)) {
                     x.effort = e;
                 }
-                if let (Some((m, e)), Some(x)) = (tail.as_deref().filter(|_| ev["agent"] == "codex").and_then(tail_codex_model), s.iter_mut().find(|x| x.id == sid)) {
+                if let (Some((m, e)), Some(x)) = (codex_tail.and_then(tail_codex_model), s.iter_mut().find(|x| x.id == sid)) {
                     (x.model, x.effort) = (Some(m), e);
+                }
+                if codex && main_turn && matches!(name, "Stop" | "Interrupt" | "PostCompact") {
+                    if let Some(x) = s.iter_mut().find(|x| x.id == sid) {
+                        x.ctx_pct = context.map(|c| c.0);
+                        x.ctx_window = context.map(|c| c.1);
+                        x.ctx_exact_at = context.map(|_| now());
+                    }
                 }
                 if let Some(g) = git {
                     let branch = g.clone().map(|g| g.0);
@@ -1518,7 +1565,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, slash_commands, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
+        .invoke_handler(tauri::generate_handler![get_sessions, codex_models, set_model, slash_commands, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
