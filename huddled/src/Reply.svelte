@@ -21,9 +21,41 @@
     ui.draft = id;
     return () => { if (ui.draft === id) ui.draft = null; };
   });
-  const recall = (e: KeyboardEvent) => e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last));
+  // Slash suggestions (#184): a "/" with no space yet lists the session's skills and safe commands; picking types the full name.
+  type Cmd = { name: string; description: string };
+  let cmds = $state<Cmd[] | null>(null);
+  let active = $state(0);
+  let closed = $state(false);
+  const slash = $derived(/^\/\S*$/.test(typed));
+  $effect(() => {
+    if (slash && !cmds) invoke<Cmd[]>("slash_commands", { id: s.id }).then((c) => (cmds = c), () => (cmds = []));
+  });
+  $effect(() => {
+    void typed;
+    active = 0;
+    closed = false;
+  });
+  const matches = $derived.by(() => {
+    if (!slash || !cmds) return [];
+    const q = typed.toLowerCase();
+    return [...cmds.filter((c) => c.name.toLowerCase().startsWith(q)), ...cmds.filter((c) => !c.name.toLowerCase().startsWith(q) && c.name.toLowerCase().includes(q.slice(1)))].slice(0, 8);
+  });
+  // A full name already typed: Enter sends it instead of picking again.
+  const open = $derived(!closed && matches.length > 0 && !(matches.length === 1 && matches[0].name === typed));
+  const choose = (c: Cmd) => ((typed = `${c.name} `), field?.focus());
+  const menu = (e: KeyboardEvent) => {
+    if (!open) return false;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") active = (active + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length;
+    else if (e.key === "Enter" || e.key === "Tab") choose(matches[active]);
+    else if (e.key === "Escape") closed = true;
+    else return false;
+    e.preventDefault();
+    return true;
+  };
+  const recall = (e: KeyboardEvent) => menu(e) || (e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last)));
   // multi: grows to 8 lines, Enter sends, Shift+Enter starts a line.
   const keys = (e: KeyboardEvent) => {
+    if (menu(e)) return;
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) e.preventDefault(), typed.trim() && send();
     else recall(e);
   };
@@ -96,10 +128,22 @@
   {:else}<input bind:this={field} bind:value={typed} onpaste={paste} onfocus={() => (focused = true)} onblur={() => (focused = false)} placeholder={hint} title={hint} onkeydown={recall} {@attach (el) => { if (focus) el.focus(); }} />{/if}
   {#if web}<label class="attach" title="Attach photos or files" aria-label="Attach photos or files"><Icon name="paper-clip" size={18} /><input type="file" multiple onchange={pick} /></label>{/if}
   <button disabled={!typed.trim()}>Send</button>
+  {#if open}
+    <ul class="slash" role="listbox" aria-label="Commands">
+      {#each matches as c, i (c.name)}
+        <li role="option" aria-selected={i === active} class:on={i === active} onmousedown={(e) => (e.preventDefault(), choose(c))}><b>{c.name}</b><span>{c.description}</span></li>
+      {/each}
+    </ul>
+  {/if}
 </form>
 
 <style>
-  .reply { display: flex; gap: 6px; margin-top: 8px; }
+  .slash { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; z-index: 5; max-height: 40vh; overflow-y: auto; background: #181818; border: 1px solid #3a3a3a; border-radius: 10px; }
+  .slash li { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 6px; font-size: 12px; cursor: pointer; min-height: 20px; }
+  .slash li.on { background: #2a2a2a; }
+  .slash b { color: var(--lime); font-weight: 600; white-space: nowrap; }
+  .slash span { color: #999; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .reply { position: relative; display: flex; gap: 6px; margin-top: 8px; }
   input { flex: 1; min-width: 0; background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
   button { background: var(--lime); color: #111; border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .attach { display: grid; place-items: center; min-width: 44px; color: var(--text); cursor: pointer; }
