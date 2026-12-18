@@ -391,11 +391,13 @@ pub fn clean_reply(text: &str) -> Result<String, String> {
 /// Several lines go in as one bracketed paste (`-p`), line breaks kept (`-r`); one line is typed.
 fn type_text(pane: &str, text: &str) -> Result<(), String> {
     if !text.contains('\n') {
-        return tmux(&["send-keys", "-t", pane, "-l", "--", text]).map(drop);
+        tmux(&["send-keys", "-t", pane, "-l", "--", text])?;
+    } else {
+        let buf = format!("huddle{}", pane.trim_start_matches('%'));
+        tmux(&["set-buffer", "-b", &buf, "--", text])?;
+        tmux(&["paste-buffer", "-p", "-r", "-d", "-b", &buf, "-t", pane])?;
     }
-    let buf = format!("huddle{}", pane.trim_start_matches('%'));
-    tmux(&["set-buffer", "-b", &buf, "--", text])?;
-    tmux(&["paste-buffer", "-p", "-r", "-d", "-b", &buf, "-t", pane])?;
+    // Codex also takes fast typed keys as a paste, so an Enter right behind them would be a newline.
     std::thread::sleep(std::time::Duration::from_millis(150)); // an Enter right behind a paste can be taken as part of it
     Ok(())
 }

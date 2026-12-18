@@ -514,7 +514,7 @@ fn finished_subagents_drop_after_ten_minutes_on_tick() {
 #[test]
 fn placeholder_replaced_by_first_event_from_its_pane() {
     let mut v = vec![];
-    add_placeholder(&mut v, "proj", "/tmp/proj", "%7", 100);
+    add_placeholder(&mut v, "proj", "/tmp/proj", "%7", None, 100);
     assert_eq!((v[0].id.as_str(), v[0].dir.as_str(), v[0].need().is_some()), ("new:proj", "proj", true));
     assert!(v[0].subtitle.contains("trust"));
     assert_eq!(v[0].pending.as_ref().map(|p| (p.tool.as_str(), p.detail.as_str())), Some(("Trust folder", "/tmp/proj")));
@@ -523,7 +523,7 @@ fn placeholder_replaced_by_first_event_from_its_pane() {
     assert_eq!(v.len(), 2); // other pane: placeholder stays
     apply(&mut v, &ev("%7"), 120);
     assert_eq!(v.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["real"]);
-    add_placeholder(&mut v, "old", "/tmp/old", "%9", 100);
+    add_placeholder(&mut v, "old", "/tmp/old", "%9", None, 100);
     prune(&mut v, 100 + PLACEHOLDER_SECS + 1);
     assert!(v.iter().all(|x| x.id == "real"));
 }
@@ -966,4 +966,12 @@ fn codex_session_is_tagged_and_follows_hooks() {
     assert_eq!(codex_run(10)[0].state, State::Working);
     // Esc in the Codex TUI fires Interrupt, not Stop
     assert_eq!(codex_run(11)[0].state, State::Done);
+}
+
+#[test]
+fn codex_placeholder_asks_nothing() {
+    let mut v = vec![];
+    add_placeholder(&mut v, "proj", "/tmp/proj", "%7", Some("codex"), 100);
+    assert!(v[0].pending.is_none() && v[0].agent.as_deref() == Some("codex"));
+    assert!(v[0].alert.as_ref().unwrap().detail.contains("Codex"));
 }

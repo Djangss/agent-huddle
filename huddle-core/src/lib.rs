@@ -908,7 +908,8 @@ pub const PLACEHOLDER: &str = "new:";
 pub const PLACEHOLDER_SECS: u64 = 600;
 
 /// Add the placeholder card for tmux session `name`; the first real event from `pane` replaces it.
-pub fn add_placeholder(sessions: &mut Vec<Session>, name: &str, dir: &str, pane: &str, now: u64) {
+/// `agent` Some("codex"): its startup screens (hook review, notices) are not Claude's trust dialog, nothing to answer here.
+pub fn add_placeholder(sessions: &mut Vec<Session>, name: &str, dir: &str, pane: &str, agent: Option<&str>, now: u64) {
     let id = format!("{PLACEHOLDER}{name}");
     sessions.retain(|x| x.id != id);
     let mut x = Session::new(&id, now);
@@ -917,6 +918,10 @@ pub fn add_placeholder(sessions: &mut Vec<Session>, name: &str, dir: &str, pane:
     // Answerable from the widget and the PWA: no hook runs before trust, so the daemon types the answer into the pane.
     // Not kept across a daemon restart (pending never is): the alert above remains.
     x.pending = Some(Pending { tool: "Trust folder".into(), detail: dir.into(), questions: None, kind: "perm".into(), plan: None, rule: None, desc: None });
+    if agent == Some("codex") {
+        (x.agent, x.pending) = (Some("codex".into()), None);
+        x.alert = Some(Alert { kind: "perm".into(), detail: "Starting Codex — look at its terminal".into(), url: None });
+    }
     x.derive(now);
     sessions.push(x);
 }

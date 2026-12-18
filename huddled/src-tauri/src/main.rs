@@ -1125,7 +1125,7 @@ fn new_session(app: AppHandle, sh: tauri::State<Shared>, dir: String, model: Str
     let name = launch::launch(agent.as_deref().unwrap_or("claude"), &dir, model.trim(), prompt.trim(), resume.as_deref())?;
     if let Ok(pane) = act::tmux(&["display-message", "-p", "-t", &format!("={name}:"), "#{pane_id}"]) {
         let mut s = sh.lock().unwrap();
-        add_placeholder(&mut s, &name, &launch::expand(&dir), &pane, now());
+        add_placeholder(&mut s, &name, &launch::expand(&dir), &pane, agent.as_deref(), now());
         persist_and_emit(&app, &s);
     }
     let f = launched_file();
