@@ -72,10 +72,12 @@ import Cog6ToothO from "heroicons/24/outline/cog-6-tooth.svg?raw";
 import MinusO from "heroicons/24/outline/minus.svg?raw";
 import ChevronRightO from "heroicons/24/outline/chevron-right.svg?raw";
 import ClipboardDocumentO from "heroicons/24/outline/clipboard-document.svg?raw";
+import HeartO from "heroicons/24/outline/heart.svg?raw";
 export const outline: Record<string, string> = {
   "arrow-top-right-on-square": ArrowTopRightOnSquareO,
   "plus": PlusO,
   "x-mark": XMarkO,
+  "heart": HeartO,
   "bell": BellO,
   "bell-slash": BellSlashO,
   "chevron-up": ChevronUpO,
