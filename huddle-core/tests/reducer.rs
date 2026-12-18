@@ -973,4 +973,7 @@ fn codex_placeholder_asks_trust_too() {
     let mut v = vec![];
     add_placeholder(&mut v, "proj", "/tmp/proj", "%7", Some("codex"), 100);
     assert_eq!((v[0].agent.as_deref(), v[0].pending.as_ref().map(|p| p.tool.as_str())), (Some("codex"), Some("Trust folder")));
+    // answered: no "trust this folder?" left while Codex waits for its first prompt
+    clear_pending(&mut v, "new:proj");
+    assert!(v[0].alert.is_none() && v[0].state == State::Idle && v[0].chips.iter().all(|c| c.family != "need"));
 }

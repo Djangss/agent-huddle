@@ -1181,6 +1181,10 @@ pub fn clear_pending(sessions: &mut [Session], id: &str) {
     if let Some(x) = sessions.iter_mut().find(|x| x.id == id && x.pending.is_some()) {
         x.pending = None;
         x.state = State::Working;
+        if x.id.starts_with(PLACEHOLDER) {
+            // Trust answered. Codex sends its first hook only at the first prompt, so until then the card waits on the user.
+            (x.alert, x.state) = (None, State::Idle);
+        }
         x.derive(x.updated_at);
     }
 }
