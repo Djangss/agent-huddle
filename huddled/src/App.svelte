@@ -34,7 +34,7 @@
   import type { LooseView, Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
   import { skip, syncQueue } from "./triage";
-  import { ui } from "./ui.svelte";
+  import { ui, syncDrafts } from "./ui.svelte";
   import { canMic } from "./voice";
 
   let sessions = $state<Session[]>([]);
@@ -61,6 +61,7 @@
     });
     if (settled(sessions, next)) ui.rest++;
     sessions = next;
+    syncDrafts(next);
   }
   let collapsed = $state(false);
   let sel = $state<string | null>(null);

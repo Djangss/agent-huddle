@@ -10,6 +10,7 @@ pub mod pr;
 pub mod remote;
 pub mod story;
 pub mod summarize;
+use std::collections::BTreeMap;
 pub mod switch;
 pub mod usage;
 pub use usage::{apply_codex_tail, apply_statusline, Limit, Usage};
@@ -248,6 +249,9 @@ pub struct Session {
     /// Tool calls of the current turn, oldest first, at most STEPS. Cleared by the next prompt.
     #[serde(default)]
     pub steps: Vec<Step>,
+    /// Unsent text per field ("reply", "answer"), shared by the widget and the phone. Empty text has no entry.
+    #[serde(default)]
+    pub drafts: BTreeMap<String, String>,
     #[serde(default)]
     pub compacting: bool,
     #[serde(default)]
@@ -755,12 +759,16 @@ impl Session {
         }
     }
 
+    pub fn set_draft(&mut self, field: &str, text: String) {
+        if text.is_empty() { self.drafts.remove(field); } else { self.drafts.insert(field.into(), text); }
+    }
+
     pub fn new(id: &str, now: u64) -> Self {
         Session {
             id: id.into(), mascot_id: None, start_cwd: None, cwd: String::new(), dir: String::new(), task: None, renamed: false,
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, todo: vec![], pending: None, alert: None, chips: vec![], mode: String::new(),
-            denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], queued: vec![], asked: false, queue_sent: None, stopped: false, running: None, steps: vec![],
+            denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], queued: vec![], asked: false, queue_sent: None, stopped: false, running: None, steps: vec![], drafts: BTreeMap::new(),
             compacting: false, ctx_pct: None, model: None, effort: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, pr_watch: pr::Watch::default(), pr_more: vec![], reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None, agent: None,
             updated_at: now, ended_at: None,
         }

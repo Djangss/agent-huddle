@@ -846,6 +846,16 @@ fn set_ci_auto(app: AppHandle, id: String, on: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Unsent text of a field, kept here so the widget and the phone share it. No event: the writer already shows it.
+#[tauri::command]
+fn set_draft(app: AppHandle, id: String, field: String, text: String) -> Result<(), String> {
+    let shared = app.state::<Shared>();
+    let mut s = shared.lock().unwrap();
+    s.iter_mut().find(|x| x.id == id).ok_or("unknown session")?.set_draft(&field, text);
+    persist_and_emit(&app, &s);
+    Ok(())
+}
+
 /// What the session's folder holds that the default branch does not.
 #[tauri::command]
 async fn changes(app: AppHandle, id: String) -> Result<git::Changes, String> {
@@ -1565,7 +1575,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, codex_models, set_model, slash_commands, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
+        .invoke_handler(tauri::generate_handler![get_sessions, set_draft, codex_models, set_model, slash_commands, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

@@ -1,12 +1,18 @@
 <script lang="ts">
   import type { Question, Session } from "./types";
-  import { ui } from "./ui.svelte";
+  import { ui, setDraft } from "./ui.svelte";
   import { web } from "./transport";
   // full: descriptions as text, not on hover; cards: the desktop page, options as bordered cards with the key that picks them
   let { s, answer, full = false, cards = false }: { s: Session; answer: (id: string, choice: string) => void; full?: boolean; cards?: boolean } = $props();
   const qs = $derived<Question[]>(s.pending?.questions ?? []);
   let picked = $state<Record<string, string[]>>({}); // question text -> chosen labels
-  let other = $state<Record<string, string>>({}); // question text -> free-text "Other" answer
+  // question text -> free-text "Other" answer, kept as the session's "ask" draft (JSON) so it survives switching sessions
+  const other = $derived.by((): Record<string, string> => { try { return JSON.parse(ui.drafts[`${s.id}:ask`] || "{}"); } catch { return {}; } });
+  const setOther = (q: string, v: string) => {
+    const o = { ...other, [q]: v };
+    if (!v) delete o[q];
+    setDraft(s.id, "ask", Object.keys(o).length ? JSON.stringify(o) : "");
+  };
   const ready = $derived(qs.length > 0 && qs.every((q) => picked[q.question]?.length || other[q.question]?.trim()));
   function pick(q: Question, label: string) {
     const cur = picked[q.question] ?? [];
@@ -21,7 +27,7 @@
     const answers = Object.fromEntries(qs.map((q) => [q.question, (text(q) && !q.multiSelect ? [text(q)] : [...labels(q), ...(text(q) ? [text(q)] : [])]).join(",")]));
     answer(s.id, JSON.stringify({ answers }));
     picked = {};
-    other = {};
+    setDraft(s.id, "ask", "");
   };
   // The question the digit keys answer now: the first one without an answer, else the first multi-select.
   const keyed = $derived(qs.find((x) => !picked[x.question]?.length && !other[x.question]?.trim()) ?? qs.find((x) => x.multiSelect) ?? (cards ? qs.at(-1) : undefined));
@@ -50,7 +56,7 @@
           {#if cards && q === keyed && i < 9}<kbd>{i + 1}</kbd>{/if}
         </label>
       {/each}
-      <input class="other" placeholder="Other…" bind:value={other[q.question]} />
+      <input class="other" placeholder="Other…" bind:value={() => other[q.question] ?? "", (v) => setOther(q.question, v)} />
     {/each}
     <div class="pills">
       <button class="send" disabled={!ready} onclick={send}>{#if cards}Send answer<kbd>Enter</kbd>{:else}Send{/if}</button>

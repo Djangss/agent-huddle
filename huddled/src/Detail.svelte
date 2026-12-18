@@ -23,7 +23,7 @@
   import { nick } from "./names";
   import AgentTag from "./AgentTag.svelte";
   import type { Session, State } from "./types";
-  import { ui } from "./ui.svelte";
+  import { ui, setDraft } from "./ui.svelte";
   let { s, answer, flash, fail }: { s: Session; answer: (id: string, choice: string) => void; flash?: string; fail?: (e: unknown) => void } = $props();
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
   const where = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
@@ -50,7 +50,8 @@
     return () => clearInterval(t);
   });
   const fmt = (n: number) => `${Math.floor(Math.max(n, 0) / 60)}:${String(Math.max(n, 0) % 60).padStart(2, "0")}`;
-  let typed = $state("");
+  let typed = $derived(ui.drafts[`${s.id}:answer`] ?? ""); // kept per session, like the Reply field
+  $effect(() => setDraft(s.id, "answer", typed));
   const send = () => {
     const text = typed;
     typed = ""; // cleared before the call so Enter + Send cannot send it twice
