@@ -38,7 +38,7 @@
   const matches = $derived.by(() => {
     if (!slash || !cmds) return [];
     const q = typed.toLowerCase();
-    return [...cmds.filter((c) => c.name.toLowerCase().startsWith(q)), ...cmds.filter((c) => !c.name.toLowerCase().startsWith(q) && c.name.toLowerCase().includes(q.slice(1)))].slice(0, 8);
+    return [...cmds.filter((c) => c.name.toLowerCase().startsWith(q)), ...cmds.filter((c) => !c.name.toLowerCase().startsWith(q) && c.name.toLowerCase().includes(q.slice(1)))];
   });
   // A full name already typed: Enter sends it instead of picking again.
   const open = $derived(!closed && matches.length > 0 && !(matches.length === 1 && matches[0].name === typed));
@@ -129,16 +129,16 @@
   {#if web}<label class="attach" title="Attach photos or files" aria-label="Attach photos or files"><Icon name="paper-clip" size={18} /><input type="file" multiple onchange={pick} /></label>{/if}
   <button disabled={!typed.trim()}>Send</button>
   {#if open}
-    <ul class="slash" role="listbox" aria-label="Commands">
+    <ul class="slash" role="listbox" aria-label="Commands" onmousedown={(e) => e.preventDefault()}>
       {#each matches as c, i (c.name)}
-        <li role="option" aria-selected={i === active} class:on={i === active} onmousedown={(e) => (e.preventDefault(), choose(c))}><b>{c.name}</b><span>{c.description}</span></li>
+        <li role="option" aria-selected={i === active} class:on={i === active} {@attach (el) => { if (i === active) el.scrollIntoView({ block: "nearest" }); }} onmousedown={(e) => (e.preventDefault(), choose(c))}><b>{c.name}</b><span>{c.description}</span></li>
       {/each}
     </ul>
   {/if}
 </form>
 
 <style>
-  .slash { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; z-index: 5; max-height: 40vh; overflow-y: auto; background: #0a0a0a; border: 1px solid #555; box-shadow: 0 6px 20px #000c; border-radius: 10px; }
+  .slash { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; z-index: 5; max-height: min(60vh, 260px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; background: #0a0a0a; border: 1px solid #555; box-shadow: 0 6px 20px #000c; border-radius: 10px; }
   .slash li { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 6px; font-size: 12px; cursor: pointer; min-height: 20px; }
   .slash li.on { background: #333; outline: 1px solid var(--lime); }
   .slash b { color: var(--lime); font-weight: 600; white-space: nowrap; }
