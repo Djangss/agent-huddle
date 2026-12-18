@@ -8,7 +8,7 @@ https://github.com/user-attachments/assets/4554f50c-bace-4068-b695-b344a007b504
 
 Each agent gets a card and a little mascot. When one needs you (a permission, a question, a plan to approve), you answer from the widget, without leaving your editor or your game.
 
-Runs on Linux (Wayland or X11), best on KDE Plasma. Needs [Claude Code](https://docs.anthropic.com/en/docs/claude-code). Not affiliated with Anthropic.
+Runs on Linux (Wayland or X11), best on KDE Plasma, and on macOS. Needs [Claude Code](https://docs.anthropic.com/en/docs/claude-code). Not affiliated with Anthropic.
 
 ## Features
 
@@ -41,6 +41,18 @@ Runs on Linux (Wayland or X11), best on KDE Plasma. Needs [Claude Code](https://
    - GNOME (Wayland): start it with `GDK_BACKEND=x11`.
 
 New Claude Code sessions appear in the widget on their own. To remove everything: `make uninstall`.
+
+### macOS
+
+Needs the Xcode command line tools (`xcode-select --install`), Rust, Node 22+, `pnpm` and tmux (`brew install node pnpm tmux`). No window rule to add.
+
+```sh
+git clone https://github.com/Djangss/agent-huddle && cd agent-huddle
+make install
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.huddle.agent.plist
+```
+
+The widget has no Dock icon: show, hide or quit it from the menu bar. Global shortcuts and game mode are KDE only. [More on macOS](docs/HOW-IT-WORKS.md#macos).
 
 ## Use it
 

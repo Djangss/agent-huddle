@@ -65,14 +65,32 @@ fn delivers_enriched_line() {
 }
 
 #[test]
+fn without_a_runtime_dir_the_socket_is_under_home() {
+    let home = format!("/tmp/huddle-home-{}", std::process::id());
+    let dir = format!("{home}/.local/state/agent-huddle");
+    std::fs::create_dir_all(&dir).unwrap();
+    let l = UnixListener::bind(format!("{dir}/huddle.sock")).unwrap();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_huddle-hook")).arg("Stop").env_remove("XDG_RUNTIME_DIR").env("HOME", &home).stdin(Stdio::piped()).spawn().unwrap();
+    c.stdin.take().unwrap().write_all(br#"{"session_id":"s1"}"#).unwrap();
+    assert!(c.wait().unwrap().success());
+    l.set_nonblocking(true).unwrap();
+    let got = l.accept();
+    std::fs::remove_dir_all(&home).unwrap();
+    assert!(got.is_ok(), "the hook did not find the socket");
+}
+
+#[test]
 fn big_tool_response_is_trimmed_to_tail() {
     let dir = rt("trim");
     let l = UnixListener::bind(format!("{dir}/huddle.sock")).unwrap();
     let big = format!(r#"{{"session_id":"s","tool_response":{{"stdout":"{}END"}}}}"#, "é".repeat(1 << 20));
+    let d = std::thread::spawn(move || {
+        let mut line = String::new();
+        BufReader::new(l.accept().unwrap().0).read_line(&mut line).unwrap();
+        line
+    });
     run(&dir, big.as_bytes());
-    let (c, _) = l.accept().unwrap();
-    let mut line = String::new();
-    BufReader::new(c).read_line(&mut line).unwrap();
+    let line = d.join().unwrap();
     let v: serde_json::Value = serde_json::from_str(&line).unwrap();
     let out = v["tool_response"]["stdout"].as_str().unwrap();
     assert!(out.len() <= 8192 && out.ends_with("END"));

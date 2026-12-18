@@ -8,13 +8,15 @@ Build, test, simulate and film Agent Huddle. For using it, see the [README](../R
 Claude Code hooks -> huddle-hook -> $XDG_RUNTIME_DIR/huddle.sock -> huddled (state + Tauri UI)
 ```
 
+Without `XDG_RUNTIME_DIR` (macOS) the socket is `~/.local/state/agent-huddle/huddle.sock`.
+
 - `huddle-hook`: sync Rust shim, fail-open (no daemon, slow daemon, bad JSON: exit 0, no output, ~100ms hard cap).
 - `huddle-core`: pure reducer (hook event -> session state) and the `huddle-sim` binary.
 - `huddled`: Tauri v2 app (Rust socket server + persistence to `~/.local/state/agent-huddle/state.json`, Svelte UI).
 
 ## Build and test
 
-Needs rust, node, pnpm, webkit2gtk-4.1.
+Needs rust, node, pnpm, and webkit2gtk-4.1 on Linux.
 
 ```sh
 make build   # pnpm tauri build --no-bundle -> target/release/huddled
@@ -39,7 +41,7 @@ To undo: `make uninstall` removes the hook entries and restores your original `s
 
 ## Install details
 
-`make install` copies binaries to `~/.local/bin`, installs `~/.config/systemd/user/huddled.service`, and merges hook entries into `~/.claude/settings.json` (existing hooks are kept; re-running is a no-op). `make install` also wraps your `statusLine` command in `huddle-hook statusline`: it forwards Claude Code's status-line JSON (exact model, context %, 5h/week usage) to the widget and runs your previous command with the same input, printing exactly its output; the previous command is remembered in `$XDG_STATE_HOME/agent-huddle/statusline.prev.json` (default `~/.local/state`). `make install STATUSLINE=no` leaves your status line alone. `make uninstall` removes only hook entries whose command contains `huddle-hook` and restores your original `statusLine` exactly. Enable the widget with `systemctl --user enable --now huddled`. Override paths with `BIN=`, `SETTINGS=`, `UNIT_DIR=`.
+`make install` copies binaries to `~/.local/bin`, installs `~/.config/systemd/user/huddled.service`, and merges hook entries into `~/.claude/settings.json` (existing hooks are kept; re-running is a no-op). `make install` also wraps your `statusLine` command in `huddle-hook statusline`: it forwards Claude Code's status-line JSON (exact model, context %, 5h/week usage) to the widget and runs your previous command with the same input, printing exactly its output; the previous command is remembered in `$XDG_STATE_HOME/agent-huddle/statusline.prev.json` (default `~/.local/state`). `make install STATUSLINE=no` leaves your status line alone. `make uninstall` removes only hook entries whose command contains `huddle-hook` and restores your original `statusLine` exactly. Enable the widget with `systemctl --user enable --now huddled`. On macOS it installs `~/Library/LaunchAgents/dev.huddle.agent.plist` instead of the systemd unit. Override paths with `BIN=`, `SETTINGS=`, `UNIT_DIR=`, `AGENT_DIR=`.
 
 ## Re-record the demo
 

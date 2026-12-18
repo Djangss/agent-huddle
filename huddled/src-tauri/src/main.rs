@@ -4,6 +4,7 @@ use huddle_core::git;
 use huddle_core::keys;
 use huddle_core::config::{self, clamp_size, Config, Size};
 use huddle_core::launch;
+use huddle_core::macos;
 use huddle_core::pr;
 use huddle_core::story::{self, Stories};
 use huddle_core::summarize::{self, Cache};
@@ -21,6 +22,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Listener, LogicalSize, Manager, WindowEvent};
 
+mod hit;
 mod push;
 mod web;
 
@@ -156,7 +158,7 @@ fn open_config() -> Result<(), String> {
     if !Path::new(&p).exists() {
         write_config("").map_err(|e| e.to_string())?;
     }
-    xdg_open(&p)
+    if cfg!(target_os = "macos") { spawn_quiet(&["open", "-t", &p]) } else { spawn_quiet(&["xdg-open", &p]) }
 }
 
 fn set_mute(app: &AppHandle, on: bool) {
@@ -212,7 +214,6 @@ fn migrate_state() {
 /// Only this rectangle (CSS px from the page) takes clicks; the transparent rest of the window passes them through.
 #[tauri::command]
 fn set_hit_area(app: AppHandle, x: f64, y: f64, w: f64, h: f64, vw: f64) {
-    use gtk::prelude::WidgetExt;
     let Some(win) = app.get_webview_window("main") else { return };
     // Window px per page px, measured (window width / page innerWidth) rather than guessed from the zoom settings:
     // the window can be wider than config says (window rules, XWayland), and then the guess left buttons unclickable.
@@ -226,12 +227,7 @@ fn set_hit_area(app: AppHandle, x: f64, y: f64, w: f64, h: f64, vw: f64) {
     if x1 - x0 < 20 || y1 - y0 < 20 {
         return; // never leave a sliver that would make the widget unclickable
     }
-    let w2 = win.clone();
-    let _ = win.run_on_main_thread(move || {
-        if let Ok(g) = w2.gtk_window() {
-            g.input_shape_combine_region(Some(&gtk::cairo::Region::create_rectangle(&gtk::cairo::RectangleInt::new(x0, y0, x1 - x0, y1 - y0))));
-        }
-    });
+    hit::set(&win, x0, y0, x1, y1);
 }
 
 #[tauri::command]
@@ -313,11 +309,11 @@ fn open_url(url: String) -> Result<(), String> {
     if !url.starts_with("https://") {
         return Err("only https links".into());
     }
-    xdg_open(&url)
+    spawn_quiet(&[if cfg!(target_os = "macos") { "open" } else { "xdg-open" }, &url])
 }
 
-fn xdg_open(arg: &str) -> Result<(), String> {
-    let mut c = Command::new("xdg-open").arg(arg).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+fn spawn_quiet(argv: &[&str]) -> Result<(), String> {
+    let mut c = Command::new(argv[0]).args(&argv[1..]).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
     thread::spawn(move || drop(c.wait()));
     Ok(())
 }
@@ -355,9 +351,11 @@ fn play(app: &AppHandle, attention: bool) {
 }
 
 fn play_file(f: &str, volume: f32) {
-    for player in ["pw-play", "paplay", "canberra-gtk-play"] {
+    let players: &[&str] = if cfg!(target_os = "macos") { &["afplay"] } else { &["pw-play", "paplay", "canberra-gtk-play"] };
+    for &player in players {
         let mut c = Command::new(player);
         match player {
+            "afplay" => { c.args(["-v", &volume.to_string()]); }
             "pw-play" => { c.arg(format!("--volume={}", volume)); }
             "paplay" => { c.arg(format!("--volume={}", (volume * 65536.0) as u32)); }
             _ => { c.arg("-f"); }
@@ -371,9 +369,8 @@ fn play_file(f: &str, volume: f32) {
 
 /// One desktop notification; the child is reaped so no <defunct> is left behind.
 fn notify(title: &str, body: &str) {
-    if let Ok(mut c) = Command::new("notify-send").args(["-a", "Agent Huddle", title, body]).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
-        thread::spawn(move || drop(c.wait()));
-    }
+    let argv = if cfg!(target_os = "macos") { macos::notify_argv(title, body) } else { vec!["notify-send", "-a", "Agent Huddle", title, body] };
+    let _ = spawn_quiet(&argv);
 }
 
 /// Game mode: true when sound and notify-send must stay silent (a fullscreen window is focused).
@@ -1376,6 +1373,7 @@ fn drag_size(app: &AppHandle, custom: (f64, f64), d: (f64, f64)) {
 
 /// Runs in a child process before the parent starts GTK: the GDK backend is fixed at GTK init, so the check cannot happen in-process.
 /// Exit 0 when a GtkGLArea realizes on an RGBA window, 1 with the reason on stderr otherwise.
+#[cfg(target_os = "linux")]
 fn gl_probe() -> ! {
     use gtk::prelude::*;
     if gtk::init().is_err() {
@@ -1399,6 +1397,7 @@ fn gl_probe() -> ! {
 }
 
 /// On Wayland without an explicit GDK_BACKEND, fall back to XWayland when GTK cannot get GL (some mesa/KWin combinations).
+#[cfg(target_os = "linux")]
 fn gl_fallback() {
     if env::var_os("WAYLAND_DISPLAY").is_none() || env::var_os("GDK_BACKEND").is_some() {
         return;
@@ -1431,12 +1430,17 @@ fn gl_fallback() {
 }
 
 fn main() {
-    if env::args().nth(1).as_deref() == Some("--gl-probe") {
-        gl_probe();
+    #[cfg(target_os = "linux")]
+    {
+        if env::args().nth(1).as_deref() == Some("--gl-probe") {
+            gl_probe();
+        }
+        gl_fallback();
     }
-    gl_fallback();
-    let dir = env::var("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR not set");
-    let sock = format!("{dir}/huddle.sock");
+    let sock = config::socket();
+    if let Some(d) = Path::new(&sock).parent() {
+        let _ = fs::create_dir_all(d);
+    }
     if UnixStream::connect(&sock).is_ok() {
         eprintln!("huddled already running");
         return;
@@ -1492,6 +1496,13 @@ fn main() {
         .invoke_handler(tauri::generate_handler![get_sessions, slash_commands, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
         .setup(move |app| {
             let h = app.handle().clone();
+            #[cfg(target_os = "macos")]
+            {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                if let Some(w) = app.get_webview_window("main") {
+                    w.set_visible_on_all_workspaces(true)?;
+                }
+            }
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
             let mute = CheckMenuItem::with_id(app, "mute", "Mute", true, !conf(app.handle()).sound, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;

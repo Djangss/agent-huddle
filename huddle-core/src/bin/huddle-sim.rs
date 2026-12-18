@@ -41,7 +41,7 @@ fn msg(ev: &str, k: usize, extra: Value) -> Value {
 }
 
 fn sock() -> String {
-    env::var("HUDDLE_SIM_SOCKET").unwrap_or_else(|_| format!("{}/huddle.sock", env::var("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR")))
+    env::var("HUDDLE_SIM_SOCKET").unwrap_or_else(|_| huddle_core::config::socket())
 }
 
 fn send(ev: &str, k: usize, extra: Value) {

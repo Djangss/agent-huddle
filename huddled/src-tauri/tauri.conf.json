@@ -22,9 +22,11 @@
         "transparent": true,
         "alwaysOnTop": true,
         "skipTaskbar": false,
-        "shadow": false
+        "shadow": false,
+        "acceptFirstMouse": true
       }
     ],
+    "macOSPrivateApi": true,
     "security": { "csp": null }
   },
   "bundle": { "active": false, "icon": ["icons/icon.png"] }

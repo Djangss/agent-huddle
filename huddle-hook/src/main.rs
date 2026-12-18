@@ -92,7 +92,7 @@ fn build() -> Option<(Vec<u8>, Option<Duration>, Value, Value)> {
     o.insert("event".into(), env::args().nth(1).map_or(Value::Null, Value::from));
     o.insert("request_id".into(), json!(format!("{}-{}", process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()))));
     // Codex's shared app-server daemon runs hooks for every session: its pane, terminal and pid are not this session's.
-    let shared = codex() && std::fs::read(format!("/proc/{}/cmdline", std::os::unix::process::parent_id())).is_ok_and(|c| c.windows(17).any(|w| w == b"app-server-daemon"));
+    let shared = codex() && huddle_core::act::proc_args(std::os::unix::process::parent_id().into()).is_some_and(|c| c.contains("app-server-daemon"));
     let var = |k| if shared { Value::Null } else { var(k) };
     o.insert("tmux_pane".into(), var("TMUX_PANE"));
     o.insert("term_program".into(), var("TERM_PROGRAM"));
@@ -141,12 +141,12 @@ fn statusline() -> ! {
     let mut raw = Vec::new();
     let _ = std::io::stdin().read_to_end(&mut raw);
     let (tx, rx) = mpsc::channel();
-    if let (Ok(dir), Some(Value::Object(mut o))) = (env::var("XDG_RUNTIME_DIR"), serde_json::from_slice::<Value>(&raw).ok()) {
+    if let Ok(Value::Object(mut o)) = serde_json::from_slice::<Value>(&raw) {
         o.insert("event".into(), "StatusLine".into());
         thread::spawn(move || {
             let mut line = serde_json::to_vec(&o).unwrap_or_default();
             line.push(b'\n');
-            let _ = UnixStream::connect(format!("{dir}/huddle.sock")).ok().and_then(|mut s| {
+            let _ = UnixStream::connect(config::socket()).ok().and_then(|mut s| {
                 s.set_write_timeout(Some(TIMEOUT)).ok()?;
                 s.write_all(&line).ok()
             });
@@ -206,14 +206,13 @@ fn main() {
     let perm = wait.is_some();
     let wait = wait.unwrap_or_default();
     let ev = env::args().nth(1).unwrap_or_default();
-    let Ok(dir) = env::var("XDG_RUNTIME_DIR") else { return };
     // Separate thread: connect() itself can block on a full backlog.
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let deadline = Instant::now() + wait;
         let (mut down_since, mut drops) = (None::<Instant>, 0);
         let reply = loop {
-            match attempt(&format!("{dir}/huddle.sock"), &line, perm, deadline) {
+            match attempt(&config::socket(), &line, perm, deadline) {
                 Try::Reply(r) => break Some(r),
                 Try::Done => break None,
                 // No daemon from the start: fail open at once.

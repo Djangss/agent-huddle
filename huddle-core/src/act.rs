@@ -1,5 +1,5 @@
 //! Jump / close helpers: pid walks, tmux and KWin command building. Process spawning stays in huddled.
-use crate::{Ref, Session};
+use crate::{macos, Ref, Session};
 use std::process::Command;
 use std::{env, fs};
 
@@ -9,7 +9,8 @@ pub fn stat_ppid(stat: &str) -> Option<u64> {
 }
 
 pub fn parent_of(pid: u64) -> Option<u64> {
-    stat_ppid(&fs::read_to_string(format!("/proc/{pid}/stat")).ok()?).filter(|&p| p > 1)
+    let p = if cfg!(target_os = "macos") { macos::parent_of(pid) } else { stat_ppid(&fs::read_to_string(format!("/proc/{pid}/stat")).ok()?) };
+    p.filter(|&p| p > 1)
 }
 
 /// `start` and its ancestors, nearest first.
@@ -28,7 +29,17 @@ pub fn agent_pid(ppid: u64, parent: impl Fn(u64) -> Option<u64>, comm: impl Fn(u
 }
 
 pub fn proc_comm(pid: u64) -> Option<String> {
+    if cfg!(target_os = "macos") {
+        return macos::proc_comm(pid);
+    }
     fs::read_to_string(format!("/proc/{pid}/comm")).ok()
+}
+
+pub fn proc_args(pid: u64) -> Option<String> {
+    if cfg!(target_os = "macos") {
+        return macos::proc_args(pid);
+    }
+    fs::read(format!("/proc/{pid}/cmdline")).ok().map(|c| String::from_utf8_lossy(&c).into())
 }
 
 /// Pick the tmux client for a pane: one on the pane's session if any, else the most recently active one.
@@ -243,6 +254,9 @@ pub fn kwin_gamemode(on: bool) {
 
 /// Raise the KDE window of the first of `pids` that has one.
 pub fn raise(pids: &[u64]) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        return macos::raise(pids);
+    }
     run_script("huddle-raise", &kwin_script(pids))
 }
 
@@ -261,6 +275,9 @@ pub fn parse_game(journal: &str, nonce: &str) -> Option<(bool, String)> {
 /// prints a nonce-tagged line and we read it back from the user journal (a few retries: journald lags a little).
 /// Any failure reads as "no game": a missed silence beats a lost notification.
 pub fn fullscreen_active() -> Option<(bool, String)> {
+    if cfg!(target_os = "macos") {
+        return None;
+    }
     use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
     static N: AtomicU32 = AtomicU32::new(0);
     let nonce = format!("{}-{}", std::process::id(), N.fetch_add(1, Relaxed));
@@ -335,11 +352,18 @@ pub fn jump_tmux(pane: &str) -> Result<(), String> {
     raise(&ancestors(pid, parent_of))
 }
 
-/// A new Konsole window attached to tmux session `target` (an id like `$3`, or `=name`).
-pub fn open_terminal(target: &str) -> Result<(), String> {
-    let mut c = std::process::Command::new("konsole").args(["-e", "tmux", "attach", "-t", target]).spawn().map_err(|e| e.to_string())?;
+fn run_in_terminal(cwd: Option<&str>, argv: &[&str]) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        return macos::terminal(argv);
+    }
+    let mut c = Command::new("konsole").args(cwd.iter().flat_map(|d| ["--workdir", d])).arg("-e").args(argv).spawn().map_err(|e| e.to_string())?;
     std::thread::spawn(move || drop(c.wait())); // reap: no <defunct> child
     Ok(())
+}
+
+/// A new Konsole window attached to tmux session `target` (an id like `$3`, or `=name`).
+pub fn open_terminal(target: &str) -> Result<(), String> {
+    run_in_terminal(None, &["tmux", "attach", "-t", target])
 }
 
 /// A new Konsole on a fresh tmux session in `cwd`, with `cmd` typed at the prompt; `go` also presses Enter, else the user reads it first.
@@ -352,8 +376,7 @@ pub fn open_shell(cwd: &str, cmd: Option<&str>, go: bool) -> Result<(), String> 
     }
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     let name = format!("huddle-sh-{}{:09}", t.as_secs(), t.subsec_nanos());
-    let mut c = Command::new("konsole").args(["--workdir", cwd, "-e", "tmux", "new-session", "-s", &name, "-c", cwd]).spawn().map_err(|e| e.to_string())?;
-    std::thread::spawn(move || drop(c.wait())); // reap: no <defunct> child
+    run_in_terminal(Some(cwd), &["tmux", "new-session", "-s", &name, "-c", cwd])?;
     let target = format!("={name}");
     let mut tries = 0;
     while tmux(&["has-session", "-t", &target]).is_err() {
@@ -788,6 +811,12 @@ mod tests {
         assert!(which("/nonexistent", "sh").is_none());
         assert!(which("", "/bin/sh").is_some() && which("/bin", "/nope/sh").is_none());
         assert!(which("/usr/bin:/bin", "/bin/sh/..").is_none());
+    }
+
+    #[test]
+    fn process_args_hold_the_full_command() {
+        let me = proc_args(std::process::id().into()).unwrap();
+        assert!(me.contains(&env::args().next().unwrap()), "{me}");
     }
 
     #[test]

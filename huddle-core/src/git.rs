@@ -71,7 +71,7 @@ const MAX_UNTRACKED: usize = 50;
 
 /// stdout of a command, killed after `secs`. A reader thread drains the pipe, so a big output cannot block the child.
 /// `codes`: exit codes that count as success.
-fn out(cmd: &mut Command, secs: u64, codes: &[i32]) -> Result<String, String> {
+pub(crate) fn out(cmd: &mut Command, secs: u64, codes: &[i32]) -> Result<String, String> {
     use std::io::Read;
     let mut c = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
     let mut pipe = c.stdout.take().ok_or("no stdout")?;
@@ -88,7 +88,7 @@ fn out(cmd: &mut Command, secs: u64, codes: &[i32]) -> Result<String, String> {
     }
     let st = c.wait().map_err(|e| e.to_string())?;
     match got {
-        Err(_) => Err("git took too long".into()),
+        Err(_) => Err(format!("{} took too long", cmd.get_program().to_string_lossy())),
         Ok(b) if st.code().is_some_and(|n| codes.contains(&n)) => Ok(String::from_utf8_lossy(&b).into_owned()),
         Ok(_) => Err(format!("{} failed ({st})", cmd.get_program().to_string_lossy())),
     }
@@ -272,6 +272,9 @@ fn holds_repo(dir: &Path) -> bool {
 
 /// A process whose current folder is `dir` or below. One of another user cannot be read, and is not seen.
 fn process_in(dir: &Path) -> Result<Option<String>, String> {
+    if cfg!(target_os = "macos") {
+        return crate::macos::process_in(dir);
+    }
     Ok(std::fs::read_dir("/proc").map_err(|e| format!("/proc: {e}"))?.flatten().find_map(|e| {
         std::fs::read_link(e.path().join("cwd")).ok().filter(|c| c.starts_with(dir))?;
         Some(std::fs::read_to_string(e.path().join("comm")).unwrap_or_default().trim().to_string())

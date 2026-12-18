@@ -277,6 +277,11 @@ pub fn remove_value(text: &str, table: &str, key: &str) -> String {
     kept.join("\n") + "\n"
 }
 
+pub fn socket() -> String {
+    let dir = env::var("XDG_RUNTIME_DIR").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/.local/state/agent-huddle", env::var("HOME").unwrap_or_default()));
+    format!("{dir}/huddle.sock")
+}
+
 /// Where sounds may be chosen from: `sounds/` next to config.toml, and the freedesktop theme.
 pub fn sound_dirs() -> Vec<PathBuf> {
     vec![Path::new(&path()).with_file_name("sounds"), PathBuf::from("/usr/share/sounds/freedesktop/stereo")]

@@ -71,6 +71,18 @@ Crashed sessions (no `SessionEnd`) are pruned after 12h of silence. Collapse sta
 
 Wayland clients cannot force their own stacking. Add a window rule: System Settings > Window Management > Window Rules > Add New, match Window title "Agent Huddle" (exact), then add properties: Keep above = Force Yes (leave Skip taskbar and Skip switcher off so it stays in the taskbar and Alt+Tab), No titlebar and frame = Force Yes, Position = Remember. Layer-shell is not implemented. GNOME Wayland: run with `GDK_BACKEND=x11`. Hyprland: `windowrulev2 = pin, float, title:^(Agent Huddle)$`.
 
+## macOS
+
+`huddle-core/src/macos.rs` replaces the Linux tools with commands every Mac has.
+
+- **Socket**: macOS has no `XDG_RUNTIME_DIR`, so it is `~/.local/state/agent-huddle/huddle.sock`.
+- **Start at login**: a LaunchAgent, `~/Library/LaunchAgents/dev.huddle.agent.plist`. launchd gives a bare `PATH`, so `make install` writes yours in it (and your `XDG_*` variables): run it again when `tmux`, `gh` or `claude` move.
+- **Jump** brings the terminal app forward with `open`, with its last used window, not always the one that shows the session.
+- **New terminals** open in the app that handles `.command` files: Terminal, unless you chose another in Finder (Get Info > Open with).
+- **Notifications** go through `osascript`, so macOS lists them under Script Editor. Sounds play with `afplay`.
+- **Clicks through the empty part**: the window cannot have an input region, so it ignores the mouse while the pointer is away from the panel (checked 20 times a second while shown).
+- **Not there**: global shortcuts, and game mode (use a Focus to silence notifications).
+
 ## Tell all agents
 
 ⋯ → **Tell all agents** has two fields. **Send to all** types one message into every session that is at its prompt (in tmux, `Session::takes_broadcast`, the same rule as Reply). Busy sessions get it queued (below), never typed at once: after a permission timeout or a "terminal" answer the card says Working while the terminal still shows the dialog, and the Enter we type would confirm it. Same path as Reply (`send-keys -l`, one line, no control characters) and the same Game mode guard. **Standing instruction** saves `instruction.md` (see `UserPromptSubmit` above); Clear deletes it.
@@ -113,7 +125,7 @@ An item stays, with the reason shown and no way to force it, when:
 - the worktree has uncommitted or untracked files, files marked `assume-unchanged` or `skip-worktree`, a submodule, another worktree or git repo inside it, or more than 100 ignored files;
 - the worktree is locked, its folder is missing, or the branch is checked out twice;
 - a merge, rebase, cherry-pick, revert or bisect is in progress, or a stash was made on the branch;
-- an agent's folder is the worktree, inside it or above it, an agent edited a file in it this turn, or any process you own has its current folder in it (`/proc/*/cwd`; processes of other users cannot be seen);
+- an agent's folder is the worktree, inside it or above it, an agent edited a file in it this turn, or any process you own has its current folder in it (`/proc/*/cwd`, `lsof` on macOS; processes of other users cannot be seen);
 - a check fails or takes too long.
 
 ## Mascot movements

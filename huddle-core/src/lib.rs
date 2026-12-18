@@ -6,6 +6,7 @@ pub mod demo;
 pub mod git;
 pub mod keys;
 pub mod launch;
+pub mod macos;
 pub mod pr;
 pub mod remote;
 pub mod story;
