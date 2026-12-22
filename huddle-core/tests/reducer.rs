@@ -818,8 +818,8 @@ fn subagent_report_comes_from_its_handback_tool() {
 #[test]
 fn version_compare_and_parse() {
     use huddle_core::{newer_than_checked, tail_version};
-    assert!(newer_than_checked("2.1.330") && newer_than_checked("2.2.0"));
-    assert!(!newer_than_checked("2.1.327") && !newer_than_checked("2.1.40") && !newer_than_checked("junk"));
+    assert!(newer_than_checked("2.1.360") && newer_than_checked("2.2.0"));
+    assert!(!newer_than_checked("2.1.355") && !newer_than_checked("2.1.40") && !newer_than_checked("junk"));
     let t = "cut off\n{\"type\":\"user\",\"version\":\"2.1.330\"}\n{\"type\":\"summary\"}\n";
     assert_eq!(tail_version(t).as_deref(), Some("2.1.330"));
     assert_eq!(tail_version("{}"), None);
@@ -1137,4 +1137,43 @@ fn drafts_keep_text_and_drop_empty() {
     assert_eq!(s.drafts["reply"], "hi");
     let back: Session = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
     assert_eq!(back.drafts["reply"], "hi");
+}
+
+/// Claude Code 2.1.355 with `autoCompactWindow` 200000 on a 1M model: 26 % of 200k, not 5 % of 1M.
+#[test]
+fn fallback_percentage_keeps_the_status_line_scale() {
+    let mut v = run(2);
+    let id = v[0].id.clone();
+    let mut e = sl(&id, false);
+    e["context_window"] = serde_json::json!({"total_input_tokens": 52_000, "context_window_size": 1_000_000, "used_percentage": 26});
+    apply_statusline(&mut Usage::default(), &mut v, &e, 3000);
+    e["context_window"] = serde_json::json!({"total_input_tokens": 210_000, "context_window_size": 1_000_000, "used_percentage": 100});
+    apply_statusline(&mut Usage::default(), &mut v, &e, 3000); // full: says nothing about the window
+    let mut hook = evk(&id, "PreToolUse", "tool_name", "Bash");
+    hook["context_window"] = serde_json::json!({"context_window_size": 1_000_000});
+    apply(&mut v, &hook, 3001); // the hook's full window must not replace it
+    v[0].updated_at = 3301;
+    set_usage(&mut v, &id, "claude-opus-5-6", 100_000);
+    assert_eq!(v[0].ctx_pct, Some(50));
+    apply(&mut v, &evk(&id, "PostModelSwitch", "to_model", "claude-haiku-5-5"), 3302);
+    apply(&mut v, &hook, 3303);
+    assert_eq!(v[0].ctx_window, Some(1_000_000));
+}
+
+#[test]
+fn effort_comes_from_status_line_and_hooks_but_not_subagents() {
+    let mut v = run(2);
+    let id = v[0].id.clone();
+    let mut e = sl(&id, false);
+    e["effort"] = serde_json::json!({"level": "low"});
+    apply_statusline(&mut Usage::default(), &mut v, &e, 3000);
+    assert_eq!(v[0].effort.as_deref(), Some("low"));
+    let mut hook = evk(&id, "PreToolUse", "tool_name", "Bash");
+    hook["effort"] = serde_json::json!({"level": "max"});
+    let mut sub = hook.clone();
+    (sub["agent_id"], sub["effort"]["level"]) = ("a1".into(), "medium".into());
+    apply(&mut v, &hook, 3001);
+    apply(&mut v, &sub, 3002);
+    apply(&mut v, &evk(&id, "Stop", "last_assistant_message", "ok"), 3003); // absent: kept
+    assert_eq!(v[0].effort.as_deref(), Some("max"));
 }

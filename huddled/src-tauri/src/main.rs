@@ -103,7 +103,7 @@ fn set_cfg(app: &AppHandle, edits: &[(&str, &str, String)]) -> Result<(), String
 }
 
 fn settings(c: &Config) -> serde_json::Value {
-    serde_json::json!({ "size": c.size.name(), "scale": c.scale, "sound": c.sound, "sound_volume": (c.sound_volume as f64 * 100.0).round() / 100.0, "width": c.width, "height": c.height, "permission_timeout_secs": c.permission_timeout_secs, "question_timeout_secs": c.question_timeout_secs, "auto_summary": c.auto_summary, "game_mode": c.game_mode, "accent": c.theme.accent, "sound_attention": c.sound_attention, "sound_done": c.sound_done })
+    serde_json::json!({ "size": c.size.name(), "scale": c.scale, "sound": c.sound, "sound_volume": (c.sound_volume as f64 * 100.0).round() / 100.0, "width": c.width, "height": c.height, "permission_timeout_secs": c.permission_timeout_secs, "question_timeout_secs": c.question_timeout_secs, "auto_summary": c.auto_summary, "game_mode": c.game_mode, "accent": c.theme.accent, "sound_attention": c.sound_attention, "sound_done": c.sound_done, "web_url": huddle_core::remote::local_url(c.remote.local_bind.as_deref()) })
 }
 
 #[tauri::command]
@@ -982,7 +982,7 @@ fn switch_session_model(app: &AppHandle, id: &str, model: Option<&str>, effort: 
         if codex {
             x.model = now.0;
         }
-        x.effort = now.1;
+        x.effort = now.1.or(x.effort.take()); // unknown after `/model`: the status line tells
     }
     persist_and_emit(app, &s);
     Ok(())
@@ -1260,7 +1260,7 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                     }
                     let usage = app.state::<UsageState>();
                     let (mut s, mut u) = (shared.lock().unwrap(), usage.lock().unwrap());
-                    let key = |s: &[Session]| s.iter().map(|x| (x.ctx_pct, x.model.clone())).collect::<Vec<_>>();
+                    let key = |s: &[Session]| s.iter().map(|x| (x.ctx_pct, x.model.clone(), x.effort.clone())).collect::<Vec<_>>();
                     let (before, ub) = (key(&s), *u);
                     apply_statusline(&mut u, &mut s, &ev, now());
                     if *u != ub {
@@ -1313,7 +1313,7 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 let context = codex_tail.and_then(huddle_core::usage::codex_context);
                 let claude_tail = tail.as_deref().filter(|_| !codex);
                 let usage = claude_tail.and_then(tail_usage);
-                let effort = claude_tail.map(tail_effort);
+                let effort = claude_tail.filter(|_| ev.pointer("/effort/level").is_none()).map(tail_effort); // older versions: the hook does not say
                 if let Some(v) = claude_tail.and_then(tail_version) {
                     check_version(&app, &v);
                 }
@@ -1375,7 +1375,7 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                 let note = s.iter().find(|x| x.id == sid).filter(|_| after.0.is_some() && after.0 != before.0)
                     .map(|x| (x.title(), x.pending.as_ref().map_or_else(|| x.subtitle.clone(), |p| format!("{}: {}", p.tool, p.detail))));
                 // The phone can also be told of a finished turn; one that ends on a request is both.
-                let finished = after.1 && !before.1;
+                let finished = after.1 && !before.1 && name != "Interrupt"; // the user stopped it: nothing to tell
                 let told = s.iter().find(|x| x.id == sid).and_then(|x| match (&note, finished) {
                     (Some((t, b)), _) => Some((if finished { vec![x.need_kind(), "done"] } else { vec![x.need_kind()] }, t.clone(), b.clone())),
                     (None, true) => Some((vec!["done"], x.title(), x.reply.clone().unwrap_or_else(|| "Finished".into()))),

@@ -42,7 +42,7 @@ To open the web view (the desktop layout with the sidebar) in a browser on the P
 local_bind = "127.0.0.1:7879"
 ```
 
-Then open `http://localhost:7879`. `localhost` is a secure context, so the browser can install it as an app over plain HTTP. It works with or without `enabled`.
+Restart huddled, then open `http://localhost:7879`, or click the open-in-browser button in the widget header (shown only when `local_bind` is set). `localhost` is a secure context, so the browser can install it as an app over plain HTTP. It works with or without `enabled`.
 
 This listener asks for no secret and no user header. It takes a loopback address only (`127.0.0.1`, `[::1]`). Each request must name this PC in its `Host` header (`localhost`, `127.0.0.1` or `[::1]`), which stops a web page whose DNS points at 127.0.0.1. The origin check below applies too.
 

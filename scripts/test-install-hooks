@@ -12,8 +12,9 @@ cp "$s" "$d/orig.json"
 h=$(dirname "$0")/install-hooks
 $h install "$s" /x/huddle-hook
 $h install "$s" /x/huddle-hook   # idempotent
-[ "$(grep -c huddle-hook "$s")" = 18 ] || { echo "expected 17 hooks + the status line"; exit 1; }
+[ "$(grep -c huddle-hook "$s")" = 19 ] || { echo "expected 18 hooks + the status line"; exit 1; }
 jq -e '.hooks.Stop | length == 2' "$s" >/dev/null
+jq -e '.hooks.Interrupt | length == 1' "$s" >/dev/null # Esc sends no Stop
 jq -e '.hooks.PermissionRequest[0].hooks[0].timeout == 86405 and .hooks.PreToolUse[1].hooks[0].timeout == 86405 and .hooks.Stop[1].hooks[0].timeout == 5' "$s" >/dev/null
 $h uninstall "$s"
 [ "$(jq -S . "$s")" = "$(jq -S . "$d/orig.json")" ] || { echo "round-trip differs"; exit 1; }
