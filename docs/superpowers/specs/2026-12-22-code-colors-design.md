@@ -35,7 +35,7 @@ Code in agent replies is plain grey text, and long commands scroll sideways. Col
 - **`Perm.svelte`, `Steps.svelte`, `Chapter.svelte`** (its action list on the desktop page): call `paint(…, "bash")` when the tool is Bash. Everything else stays as it is, including the red border on risky commands.
 - **Wrapping:** tagged blocks wrap. Untagged, `text`, `console` and `diff` blocks keep scrolling, because they often hold ASCII diagrams or aligned output.
 - **Label:** a small language name on tagged blocks of two lines or more. One-liners get none, so they stay one line high.
-- **Colors:** command and keyword lime, flag blue, string amber, variable teal, number violet, comment grey. Defined once in `app.css`, readable on the existing dark backgrounds.
+- **Colors:** command and keyword lime, subcommand green, operator (`&&`, `|`, `>`, `;`) pink, path periwinkle, flag blue, string amber, variable teal, number violet, comment grey. Defined once in `app.css`, readable on the existing dark backgrounds.
 - **Limits:** a cut-off command (an unclosed quote) must still render. Blocks over 20,000 characters stay plain.
 
 ## Tests

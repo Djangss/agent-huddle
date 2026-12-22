@@ -31,6 +31,15 @@ test("flags, strings, variables, comments", () => {
   assert.deepEqual(of("com", "# note\nrm -rf x"), ["# note"]);
   assert.deepEqual(of("cmd", "# note\nrm -rf x"), ["rm"]);
 });
+test("operators, subcommands, paths and numbers", () => {
+  assert.deepEqual(of("op", "a && b || c | d; e > f 2>&1 &"), ["&amp;&amp;", "||", "|", ";", "&gt;", "2&gt;&amp;1", "&amp;"]);
+  assert.deepEqual(of("op", "x $(y) <(z)"), ["$(", ")", "&lt;", "(", ")"]);
+  assert.deepEqual(of("sub", "git push origin main && gh pr create -t x; cd push"), ["push", "pr", "create"]);
+  assert.deepEqual(of("sub", "git -C ../a status"), ["status"]);
+  assert.deepEqual(of("sub", "gh --help x.y pr"), []);
+  assert.deepEqual(of("path", "cat src/a.rs ~/b README.md --out=/tmp/x https://x.dev main"), ["src/a.rs", "~/b", "README.md", "/tmp/x", "https://x.dev"]);
+  assert.deepEqual(of("num", "head -n 20"), ["20"]);
+});
 test("a heredoc body is text, the command after it is a command", () => {
   assert.deepEqual(of("cmd", "cat > f <<'EOF'\nrm it's\nEOF\nls"), ["cat", "ls"]);
 });
@@ -43,7 +52,7 @@ test("SQL, JSON and other languages", () => {
 });
 test("md: tagged fences are colored and wrap, a label only on longer ones, untagged ones stay as they were", () => {
   const one = md("```bash\ngit push\n```");
-  assert.match(one, /^<div class="code wrap">.*<span class="t-cmd">git<\/span> push<\/code>/);
+  assert.match(one, /^<div class="code wrap">.*<span class="t-cmd">git<\/span> <span class="t-sub">push<\/span><\/code>/);
   assert.doesNotMatch(one, /class="lang"/);
   assert.match(md("```bash\nls\npwd\n```"), /<span class="lang">bash<\/span>/);
   assert.match(md("```text\na <b\n```"), /^<div class="code"><button.*<pre><code>a &lt;b<\/code>/);

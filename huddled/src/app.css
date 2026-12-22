@@ -129,6 +129,9 @@ header button.on { color: var(--lime); }
 .md .code .lang ~ pre { border-radius: 0 0 6px 6px; }
 /* code tokens (code.ts), in replies, permission cards and steps */
 .t-cmd { color: var(--lime); }
+.t-sub { color: #a8e07a; }
+.t-op { color: #ff8fab; }
+.t-path { color: #b9c6ff; }
 .t-flag { color: #7fb4ff; }
 .t-str { color: #f0b866; }
 .t-var { color: #5fd6c4; }

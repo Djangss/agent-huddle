@@ -25,6 +25,10 @@ function quoted(t: string): string {
 
 // Words after which a command still follows, and shell words after which none does.
 const LEADS = new Set(["sudo", "env", "exec", "command", "nohup", "time", "xargs", "if", "then", "else", "elif", "do", "while", "until", "!", "{"]);
+// Tools whose first plain word is a subcommand (`git push`); gh and the like take two (`gh pr create`).
+const SUBS: Record<string, number> = { git: 1, gh: 2, npm: 1, pnpm: 1, yarn: 1, bun: 1, npx: 1, cargo: 1, make: 1, go: 1, uv: 1, pip: 1, docker: 1, podman: 1, kubectl: 1, helm: 1, terraform: 1, aws: 2, gcloud: 2, systemctl: 1, brew: 1, apt: 1, pacman: 1, claude: 1, codex: 1, graphify: 1 };
+/** An argument: a URL or path, a number, or plain. */
+const arg = (t: string) => (/^~|\/|^\.{1,2}$|\w\.[a-z][a-z0-9]{0,4}$/i.test(t) ? span("path", t) : /^\d+(\.\d+)?$/.test(t) ? span("num", t) : esc(t));
 const SH = new RegExp(
   [
     /(?<ws>(?:\\\n|[ \t\r])+)/,
@@ -44,6 +48,7 @@ function shell(t: string): string {
   let out = "";
   let cmd = true; // the next word is a command name
   let start = true; // at the start of a word
+  let subs = 0; // subcommand words still to come
   let tick = false; // inside `…`
   let end = ""; // heredoc delimiter: its body starts on the next line
   const outer: boolean[] = []; // `cmd` outside each open parenthesis
@@ -62,20 +67,22 @@ function shell(t: string): string {
     const x = m[0];
     i += x.length;
     if (g.ws) (out += esc(x)), (start = true);
-    else if (g.here) (out += esc(x)), (end = g.end), (start = false);
+    else if (g.here) (out += span("op", x)), (end = g.end), (start = false);
     else if (g.redir) {
-      out += esc(x);
+      out += span("op", x);
       start = false;
     } else if (g.open) {
-      out += esc(x);
+      out += span("op", x);
       outer.push(g.open === "$(" && cmd && !start);
       cmd = start = true;
     } else if (x === ")") {
-      out += x;
+      out += span("op", x);
+      subs = 0;
       cmd = outer.pop() ?? true; // no open one: a `case` pattern, its command follows
       start = false;
     } else if (g.op) {
-      out += esc(x);
+      out += x === "\n" ? x : span("op", x);
+      subs = 0;
       cmd = start = true;
       if (x === "\n" && end) {
         const body = t.slice(i).match(new RegExp(`^[\\t ]*${end}$`, "m"));
@@ -85,7 +92,8 @@ function shell(t: string): string {
         end = "";
       }
     } else if (x === "`") {
-      out += x;
+      out += span("op", x);
+      subs = 0;
       cmd = start = tick = !tick;
     } else if (g.str) {
       out += x[0] === '"' ? quoted(x) : span("str", x);
@@ -98,10 +106,11 @@ function shell(t: string): string {
     } else if (g.word) {
       const set = start && cmd && x.match(/^\w+\+?=/);
       const flag = start && x.match(/^--?[A-Za-z0-9][\w-]*/);
-      if (set) out += span("var", set[0].slice(0, -1)) + esc(x.slice(set[0].length - 1)); // VAR=value: the command is still to come
-      else if (flag) out += span("flag", flag[0]) + esc(x.slice(flag[0].length));
-      else if (start && cmd) (out += span("cmd", x)), (cmd = LEADS.has(x));
-      else out += esc(x);
+      if (set) out += span("var", set[0].slice(0, -1)) + "=" + arg(x.slice(set[0].length)); // VAR=value: the command is still to come
+      else if (flag) out += span("flag", flag[0]) + (x[flag[0].length] === "=" ? "=" + arg(x.slice(flag[0].length + 1)) : esc(x.slice(flag[0].length)));
+      else if (start && cmd) (out += span("cmd", x)), (cmd = LEADS.has(x)), (subs = Object.hasOwn(SUBS, x) ? SUBS[x] : 0);
+      else if (start && subs && /^[a-z][\w:-]*$/.test(x)) (out += span("sub", x)), subs--;
+      else (out += arg(x)), (subs = x.includes("/") ? subs : 0); // `git -C ../a status`
       start = false;
     } else (out += esc(x)), (start = false); // a lone `$` (prompt sign) or `\`
   }
