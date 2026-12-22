@@ -1191,8 +1191,3 @@ fn effort_comes_from_status_line_and_hooks_but_not_subagents() {
     apply(&mut v, &evk(&id, "Stop", "last_assistant_message", "ok"), 3003); // absent: kept
     assert_eq!(v[0].effort.as_deref(), Some("max"));
 }
-
-#[test]
-fn ci_must_go_red() {
-    panic!("temporary");
-}

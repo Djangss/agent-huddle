@@ -29,5 +29,3 @@ test("a Codex launch keeps its mascot and nickname when the first prompt gets a 
   assert.equal(nick(real), nick(launch));
   assert.equal(mascotId({ id: "external" }), "external");
 });
-
-test("ci must go red", () => assert.fail("temporary"));
