@@ -21,6 +21,8 @@ make build   # pnpm tauri build --no-bundle -> target/release/huddled
 make test    # cargo tests, install-hooks round trip, svelte-check, vite build
 ```
 
+CI (`.github/workflows/ci.yml`) runs these checks, plus the `huddled` Rust tests and clippy, on every pull request and on `main`.
+
 `SECRET=<remote.secret> scripts/remote-smoke` checks a running huddled's `[remote]` server ([REMOTE.md](REMOTE.md)).
 
 ## Try it without real agents
