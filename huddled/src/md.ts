@@ -1,8 +1,6 @@
 // Tiny markdown subset for agent text: **bold**, *italic*, `code`, HTTP(S) links (bare or [label](url)), fenced code, # headings, "- " / "* " / "1. " lists,
 // | tables |, paragraphs. Everything is escaped first, so the output only ever contains the tags built here.
-const ENT: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-// \u0000, \u0001 and \u0002 are internal markers (code spans, sub-items, links): never taken from the text.
-const esc = (t: string) => t.replace(/[\u0000-\u0002]/g, "").replace(/[&<>"']/g, (c) => ENT[c]);
+import { esc, FIXED, paint } from "./code.ts";
 
 // Code spans are set aside first, so **bold `with code` inside** still bolds and stars inside code stay literal.
 const inline = (t: string) => {
@@ -58,7 +56,8 @@ const COPY = `<button class="copy" title="Copy" aria-label="Copy"><svg viewBox="
 // One-line blocks also get Run (Heroicons command-line: typed, not run) and Play (runs it): a newline typed into a shell would execute, so never for more.
 const RUN = `<button class="run" title="Open in a terminal, typed but not run" aria-label="Open in a terminal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6.75 7.5 3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0 0 21 18V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v12a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></button>`;
 const PLAY = `<button class="run go" title="Run it in a terminal" aria-label="Run in a terminal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z"/></svg></button>`;
-const pre = (code: string[]) => `<div class="code">${code.length === 1 && code[0].trim() ? PLAY + RUN : ""}${COPY}<pre><code>${code.join("\n")}</code></pre></div>`;
+// A tagged block is colored and wraps; an untagged one keeps its columns (diagrams, output). The label sits outside <pre>: Copy and Run read its text.
+const pre = (code: string[], lang: string) => `<div class="code${FIXED.has(lang) ? "" : " wrap"}">${!FIXED.has(lang) && code.length > 1 ? `<span class="lang">${lang}</span>` : ""}${code.length === 1 && code[0].trim() ? PLAY + RUN : ""}${COPY}<pre><code>${paint(code.join("\n"), lang)}</code></pre></div>`;
 
 /** A command as typed in a shell: without the `! ` (Claude Code's shell escape) or `$ ` prompt sign in front. */
 export const shellCmd = (t: string) => t.trim().replace(/^[!$]\s+/, "");
@@ -87,7 +86,8 @@ function render(text: string): string {
   let list: string[] = [];
   let ordered = false;
   let table: string[] = [];
-  let code: string[] | null = null;
+  let code: string[] | null = null; // raw lines: paint() escapes them
+  let lang = "";
   const flush = () => {
     if (para.length) out.push(`<p>${inline(para.join("<br>"))}</p>`);
     if (list.length) {
@@ -105,12 +105,13 @@ function render(text: string): string {
     list = [];
     table = [];
   };
-  for (const line of esc(text).split("\n")) {
+  for (const raw of text.split("\n")) {
+    const line = esc(raw);
     const item = line.match(/^(\s*)(?:[-*]|(\d+)[.)])\s+(.*)$/);
     if (line.trimStart().startsWith("```")) {
-      if (code) (out.push(pre(code)), (code = null));
-      else (flush(), (code = []));
-    } else if (code) code.push(line);
+      if (code) (out.push(pre(code, lang)), (code = null));
+      else (flush(), (code = []), (lang = raw.match(/^\s*`{3,}\s*([\w+#-]*)/)?.[1].toLowerCase() ?? ""));
+    } else if (code) code.push(raw);
     else if (!line.trim()) flush();
     else if (/^\s*\|/.test(line)) ((para.length || list.length) && flush(), table.push(line));
     else if (/^\s*#{1,6}\s/.test(line)) (flush(), out.push(`<p><b>${inline(line.replace(/^\s*#+\s*/, ""))}</b></p>`));
@@ -121,7 +122,7 @@ function render(text: string): string {
       list.push((sub ? "\u0001" : "") + item[3]);
     } else ((list.length || table.length) && flush(), para.push(line));
   }
-  if (code) out.push(pre(code)); // unterminated fence while streaming
+  if (code) out.push(pre(code, lang)); // unterminated fence while streaming
   flush();
   return out.join("");
 }

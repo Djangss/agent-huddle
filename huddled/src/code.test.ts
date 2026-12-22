@@ -1,0 +1,52 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { esc, paint } from "./code.ts";
+import { md } from "./md.ts";
+
+const bare = (h: string) => h.replace(/<\/?span[^>]*>/g, "");
+const of = (kind: string, code: string, tag = "bash") => [...paint(code, tag).matchAll(new RegExp(`<span class="t-${kind}">(.*?)</span>`, "gs"))].map((m) => m[1]);
+
+test("the text never changes and stays escaped", () => {
+  const samples = [
+    "", "$", "\\", "`", 'echo "unclosed $HOME', "echo 'unclosed", "cat <<EOF\nit's <b>\nEOF\nls", "cat <<EOF\nno end", "a $(b `c` ) ) ( <(d) ${x", "x=$(date) ls 2>&1 | tail -5 # <i>",
+    "<script>alert('1')</script> & \"<b>\"", "select '<b>' -- it's\n/* open", '{"a<": [1, true, "<b>"]}', "fn f<'a>(x: &'a str) // don't", "const a = `x\n${1}`; /* open",
+  ];
+  for (const s of samples) for (const l of ["bash", "sql", "json", "rs", "ts", "py", "css", "text", "markdown", "", "constructor"]) assert.equal(bare(paint(s, l)), esc(s), `${l}: ${s}`);
+  const long = "'\"$(".repeat(6000);
+  assert.equal(paint(long, "bash"), esc(long));
+});
+test("command names: first word, after operators, prefixes and assignments", () => {
+  assert.deepEqual(of("cmd", "cd a && npm run x | tail -5; ls || gh pr"), ["cd", "npm", "tail", "ls", "gh"]);
+  assert.deepEqual(of("cmd", "A=1 B=\"x y\" C=$(date) sudo rm x\nls"), ["date", "sudo", "rm", "ls"]);
+  assert.deepEqual(of("cmd", "$ git status"), ["git"]);
+  assert.deepEqual(of("cmd", "! git status"), ["!", "git"]);
+  assert.deepEqual(of("cmd", "make test 2>&1 | tail"), ["make", "tail"]);
+  assert.deepEqual(of("cmd", "git log \\\n  main"), ["git"]);
+  assert.deepEqual(of("cmd", "echo $(git rev-parse HEAD) done"), ["echo", "git"]);
+});
+test("flags, strings, variables, comments", () => {
+  assert.deepEqual(of("flag", "gh x --limit=5 -s a-b"), ["--limit", "-s"]);
+  assert.deepEqual(of("var", 'curl "$URL/api" $X'), ["$URL", "$X"]);
+  assert.deepEqual(of("com", "echo a#b; rm x # note"), ["# note"]);
+  assert.deepEqual(of("com", "# note\nrm -rf x"), ["# note"]);
+  assert.deepEqual(of("cmd", "# note\nrm -rf x"), ["rm"]);
+});
+test("a heredoc body is text, the command after it is a command", () => {
+  assert.deepEqual(of("cmd", "cat > f <<'EOF'\nrm it's\nEOF\nls"), ["cat", "ls"]);
+});
+test("SQL, JSON and other languages", () => {
+  assert.deepEqual(of("cmd", "SELECT id from t where n = 'from'", "sql"), ["SELECT", "from", "where"]);
+  assert.deepEqual(of("flag", '{"a": "b"}', "json"), ["&quot;a&quot;"]);
+  assert.deepEqual(of("com", "see https://x.dev // yes", "ts"), ["// yes"]);
+  assert.deepEqual(of("str", "don't 'a' it's", "ts"), ["&#39;a&#39;"]);
+  assert.deepEqual(of("com", "color: #fff", "css"), []);
+});
+test("md: tagged fences are colored and wrap, a label only on longer ones, untagged ones stay as they were", () => {
+  const one = md("```bash\ngit push\n```");
+  assert.match(one, /^<div class="code wrap">.*<span class="t-cmd">git<\/span> push<\/code>/);
+  assert.doesNotMatch(one, /class="lang"/);
+  assert.match(md("```bash\nls\npwd\n```"), /<span class="lang">bash<\/span>/);
+  assert.match(md("```text\na <b\n```"), /^<div class="code"><button.*<pre><code>a &lt;b<\/code>/);
+  assert.match(md("```sh\n\"&<\"\n```"), /<span class="t-str">&quot;&amp;&lt;&quot;<\/span>/); // escaped once
+  assert.ok(!md('```"><img src=x>\na\nb\n```').includes("<img"));
+});

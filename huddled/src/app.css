@@ -122,6 +122,18 @@ header button.on { color: var(--lime); }
 .md .code .copy.done { color: var(--lime); opacity: 1; }
 .md .code :is(.copy, .run) svg { width: 15px; height: 15px; }
 .md pre code { background: none; padding: 0; }
+/* a block with a language tag (md.ts): long lines wrap, its name on a strip above when it has several lines */
+.md .wrap pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.md .wrap > button:first-child ~ pre::before { content: ""; float: right; width: 80px; height: 22px; } /* the first line wraps before the buttons */
+.md .code .lang { display: block; padding: 5px 8px; border: 1px solid #333; border-bottom: 0; border-radius: 6px 6px 0 0; background: #242424; color: #a0a0a0; font: 11px/18px "JetBrains Mono", ui-monospace, monospace; }
+.md .code .lang ~ pre { border-radius: 0 0 6px 6px; }
+/* code tokens (code.ts), in replies, permission cards and steps */
+.t-cmd { color: var(--lime); }
+.t-flag { color: #7fb4ff; }
+.t-str { color: #f0b866; }
+.t-var { color: #5fd6c4; }
+.t-num { color: #c3a6ff; }
+.t-com { color: #8f8f8f; }
 .md li.sub { margin-left: 16px; list-style-type: circle; }
 .md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
 .md :is(th, td) { border: 1px solid #333; padding: 3px 6px; text-align: left; vertical-align: top; }

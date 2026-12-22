@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Session } from "./types";
+  import { paint } from "./code";
   import { md } from "./md";
   import { web } from "./transport";
   import { ui } from "./ui.svelte";
@@ -31,7 +32,7 @@
     {#if web && s.pending.plan}<button class="read" onclick={(e) => (e.stopPropagation(), (ui.read = { id: s.id, title: "Plan", text: s.pending!.plan! }))}>Read full plan</button>{/if}
   {:else}
     {#if s.pending.desc}<div class="desc">{s.pending.desc}</div>{/if}
-    <div class="cmd" class:risky class:whole={!!part}>{s.pending.tool}: {s.pending.detail}</div>
+    <div class="cmd" class:risky class:whole={!!part}>{s.pending.tool}: {#if s.pending.tool === "Bash"}{@html paint(s.pending.detail, "bash")}{:else}{s.pending.detail}{/if}</div>
     {#if s.pending.rule}<div class="rule">Always adds <code>{s.pending.rule}</code></div>{/if}
   {/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
