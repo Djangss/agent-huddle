@@ -103,12 +103,21 @@ fn set_cfg(app: &AppHandle, edits: &[(&str, &str, String)]) -> Result<(), String
 }
 
 fn settings(c: &Config) -> serde_json::Value {
-    serde_json::json!({ "size": c.size.name(), "scale": c.scale, "sound": c.sound, "sound_volume": (c.sound_volume as f64 * 100.0).round() / 100.0, "width": c.width, "height": c.height, "permission_timeout_secs": c.permission_timeout_secs, "question_timeout_secs": c.question_timeout_secs, "auto_summary": c.auto_summary, "game_mode": c.game_mode, "accent": c.theme.accent, "sound_attention": c.sound_attention, "sound_done": c.sound_done, "web_url": huddle_core::remote::local_url(c.remote.local_bind.as_deref()) })
+    serde_json::json!({ "size": c.size.name(), "scale": c.scale, "sound": c.sound, "sound_volume": (c.sound_volume as f64 * 100.0).round() / 100.0, "width": c.width, "height": c.height, "permission_timeout_secs": c.permission_timeout_secs, "question_timeout_secs": c.question_timeout_secs, "auto_summary": c.auto_summary, "game_mode": c.game_mode, "always_on_top": c.always_on_top, "accent": c.theme.accent, "sound_attention": c.sound_attention, "sound_done": c.sound_done, "web_url": huddle_core::remote::local_url(c.remote.local_bind.as_deref()) })
 }
 
 #[tauri::command]
 fn get_settings(app: AppHandle) -> serde_json::Value {
     settings(&conf(&app))
+}
+
+/// Apply `always_on_top` and `game_mode`. X11 takes "on top" from the window itself, KDE Wayland from the KWin script.
+fn window_options(app: &AppHandle) {
+    let c = conf(app);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_always_on_top(c.always_on_top);
+    }
+    std::thread::spawn(move || act::kwin_options(c.game_mode, c.always_on_top));
 }
 
 /// One settings-panel edit: validate, write, apply at once.
@@ -120,8 +129,8 @@ fn set_setting(app: AppHandle, key: String, value: String) -> Result<(), String>
         let c = conf(&app);
         show_size(&app, c.size, clamp_size((c.width, c.height)));
     }
-    if key == "game_mode" {
-        act::kwin_gamemode(conf(&app).game_mode);
+    if ["game_mode", "always_on_top"].contains(&key.as_str()) {
+        window_options(&app);
     }
     Ok(())
 }
@@ -1588,8 +1597,7 @@ fn main() {
                 let _ = mute2.set_checked(e.payload() == "true");
             });
             let c0 = conf(app.handle());
-            let gm = c0.game_mode;
-            std::thread::spawn(move || act::kwin_gamemode(gm)); // a hand-edited game_mode applies at start
+            window_options(app.handle()); // hand-edited values apply at start
             let (z0, c0) = (c0.size, clamp_size((c0.width, c0.height)));
             let sizes = [("Compact", Size::Compact), ("Wide", Size::Wide), ("Big", Size::Big), ("Huge", Size::Huge), ("Custom", Size::Custom)].map(|(l, z)| CheckMenuItem::with_id(app, format!("size-{}", z.name()), l, true, z == z0, None::<&str>));
             let sizes = sizes.into_iter().collect::<Result<Vec<_>, _>>()?;

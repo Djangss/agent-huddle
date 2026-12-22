@@ -4,7 +4,7 @@
   import { pushable, pushOn, resendPush, setPush } from "./push";
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
-  type S = { size: string; width: number; height: number; scale: number; sound: boolean; sound_volume: number; permission_timeout_secs: number; question_timeout_secs: number; auto_summary: boolean; game_mode: boolean; accent: string; sound_attention: string | null; sound_done: string | null };
+  type S = { size: string; width: number; height: number; scale: number; sound: boolean; sound_volume: number; permission_timeout_secs: number; question_timeout_secs: number; auto_summary: boolean; game_mode: boolean; always_on_top: boolean; accent: string; sound_attention: string | null; sound_done: string | null };
   let { fail }: { fail: (e: unknown) => void } = $props();
   let s = $state<S | null>(null);
   // The daemon re-sends the whole config after every write, so the tray, Ctrl+= and edge drags show up here too.
@@ -72,6 +72,7 @@
     {@render secs("Permission wait", "permission_timeout_secs", s.permission_timeout_secs)}
     {@render secs("Question wait", "question_timeout_secs", s.question_timeout_secs)}
     {@render toggle("Auto summary", s.auto_summary, (el) => set("auto_summary", el.checked))}
+    {@render toggle("Always on top", s.always_on_top, (el) => set("always_on_top", el.checked))}
     {@render toggle("Game mode", s.game_mode, (el) => set("game_mode", el.checked))}
     <label class="item row"><span class="name">Accent color</span><input type="color" value={s.accent} onchange={(e) => set("accent", e.currentTarget.value)} /></label>
     <button class="edit" onclick={() => invoke("open_config").catch(fail)}><Icon name="pencil-square" size={14} /> Edit config file</button>

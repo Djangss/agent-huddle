@@ -35,7 +35,7 @@ scripts/perf-idle               # 10 s idle CPU, RSS and defunct count of the ru
 
 What `make install` changes in `~/.claude/settings.json`: it adds one `huddle-hook <Event>` entry per hook event (your own hooks stay), and replaces `statusLine.command` with `<bin>/huddle-hook statusline`, which runs your previous status line unchanged (same input, same output, same exit code) after sending its JSON to the widget. Your previous command is remembered in `$XDG_STATE_HOME/agent-huddle/statusline.prev.json`. If you have no status line, one is added that prints nothing. `make install STATUSLINE=no` skips this; the widget then estimates model and context from the transcript and the usage bar shows a dash. A project-level `.claude/settings.json` with its own `statusLine` overrides the user one: those sessions fall back to the transcript and send no usage.
 
-To undo: `make uninstall` removes the hook entries and restores your original `statusLine` exactly (or deletes the key if you had none). Without KDE tools (`kwriteconfig6`, `qdbus6`) the KWin game-mode script is skipped.
+To undo: `make uninstall` removes the hook entries and restores your original `statusLine` exactly (or deletes the key if you had none). Without KDE tools (`kwriteconfig6`, `qdbus6`) the KWin script is skipped.
 
 ## Install details
 
