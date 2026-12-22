@@ -88,6 +88,12 @@ fn build() -> Option<(Vec<u8>, Option<Duration>, Value, Value)> {
     }
     o.get_mut("tool_response").map(trim);
     o.get_mut("tool_input").map(trim);
+    // The user approves this command: say that its start is missing.
+    if let (true, Some(full), Some(Value::String(c))) = (blocks, input["command"].as_str(), o.get_mut("tool_input").and_then(|i| i.get_mut("command"))) {
+        if full.len() > c.len() {
+            *c = format!("# … the first {} bytes are not shown: read them in the terminal\n{c}", full.len() - c.len());
+        }
+    }
     let var = |k| env::var(k).ok().map_or(Value::Null, Value::from);
     o.insert("event".into(), env::args().nth(1).map_or(Value::Null, Value::from));
     o.insert("request_id".into(), json!(format!("{}-{}", process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()))));

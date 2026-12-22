@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { esc, paint } from "./code.ts";
+import { esc, paint, paintRisky } from "./code.ts";
 import { md } from "./md.ts";
 
-const bare = (h: string) => h.replace(/<\/?span[^>]*>/g, "");
+const bare = (h: string) => h.replace(/<\/?(?:span|mark)[^>]*>/g, "");
 const of = (kind: string, code: string, tag = "bash") => [...paint(code, tag).matchAll(new RegExp(`<span class="t-${kind}">(.*?)</span>`, "gs"))].map((m) => m[1]);
 
 test("the text never changes and stays escaped", () => {
@@ -70,4 +70,16 @@ test("md: tagged fences are colored and wrap, a label only on longer ones, untag
   assert.match(md("```text\na <b\n```"), /^<div class="code"><button.*<pre><code>a &lt;b<\/code>/);
   assert.match(md("```sh\n\"&<\"\n```"), /<span class="t-str">&quot;&amp;&lt;&quot;<\/span>/); // escaped once
   assert.ok(!md('```"><img src=x>\na\nb\n```').includes("<img"));
+});
+test("risky part: red across tokens, any case and spacing, to the end of the word; text unchanged", () => {
+  const red = (c: string, r: string[]) => {
+    const html = paintRisky(c, r);
+    assert.equal(bare(html), esc(c));
+    return [...html.matchAll(/<mark class="t-risk">(.*?)<\/mark>/gs)].map((m) => m[1]).join("");
+  };
+  assert.equal(red("cd a && rm -rf b; ls", ["rm -r"]), "rm -rf");
+  assert.equal(red("echo '<b>' &&\nGIT  reset --hard; ls", ["git reset --hard"]), "GIT  reset --hard");
+  assert.equal(red('psql -c "DROP TABLE a" && rm -r x', ["drop table", "rm -r"]), "DROP TABLErm -r");
+  assert.equal(red("cat x > /dev/sda", ["> /dev/sd"]), "&gt; /dev/sda");
+  assert.equal(paintRisky("ls -l", []), paint("ls -l", "bash"));
 });
