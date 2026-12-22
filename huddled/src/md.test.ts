@@ -30,6 +30,12 @@ test("numbered and star lists", () => {
   assert.equal(md("1. a\n2. b"), "<ol><li>a</li><li>b</li></ol>");
   assert.equal(md("* a\n* b"), "<ul><li>a</li><li>b</li></ul>");
 });
+test("a numbered list goes on after a blank line, a paragraph or a code block", () => {
+  assert.equal(md("1. a\n\n2. b"), '<ol><li>a</li></ol><ol start="2"><li>b</li></ol>');
+  assert.match(md("1. a\n```\nx\n```\n2. b\n3. c"), /<ol start="2"><li>b<\/li><li>c<\/li><\/ol>$/);
+  assert.equal(md("1. a\n2. b"), "<ol><li>a</li><li>b</li></ol>");
+  assert.equal(md("3. a\n\n- b"), '<ol start="3"><li>a</li></ol><ul><li>b</li></ul>');
+});
 test("heading", () => assert.equal(md("## Plan\ntext"), "<p><b>Plan</b></p><p>text</p>"));
 test("table with header", () => {
   assert.equal(md("| a | b |\n|---|:-:|\n| 1 | **2** |"), "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td><b>2</b></td></tr></table>");

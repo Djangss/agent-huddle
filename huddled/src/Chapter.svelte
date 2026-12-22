@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { paint } from "./code";
   import { md, plain } from "./md";
   import Mascot from "./Mascot.svelte";
   import { chapter, handBack, kinds, say, subFor, when, type Stage } from "./story";
@@ -47,7 +48,7 @@
                   <ul class="acts">
                     {#each e.acts as a}
                       <li class:bad={a.ok === false}>
-                        {#if kinds(a)[0] === "changed"}<button title="Show the diff" onclick={() => file(a.arg)}>{a.tool === "Write" ? "Write" : "Edit"} {a.arg}</button> <span class="add">+{a.add}</span> <span class="del">−{a.del}</span>{:else}{say(a)}{#if a.desc && a.tool === "Bash"}<code>{a.arg}</code>{/if}{/if}
+                        {#if kinds(a)[0] === "changed"}<button title="Show the diff" onclick={() => file(a.arg)}>{a.tool === "Write" ? "Write" : "Edit"} {a.arg}</button> <span class="add">+{a.add}</span> <span class="del">−{a.del}</span>{:else}{say(a)}{#if a.desc && a.tool === "Bash"}<code>{@html paint(a.arg, "bash")}</code>{/if}{/if}
                         {mark(a.ok)}
                       </li>
                     {/each}

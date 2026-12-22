@@ -124,6 +124,20 @@ fn perm(name: &str, extra: Value) -> Value {
 }
 
 #[test]
+fn permission_request_carries_the_whole_command_and_its_risks() {
+    let mut v = run(3);
+    let id = v[0].id.clone();
+    let cmd = "# clean up\ncargo build &&\n  RM  -rf node_modules";
+    apply(&mut v, &perm("PermissionRequest", serde_json::json!({"session_id": id, "tool_input": {"command": cmd}})), 2000);
+    let p = v[0].pending.clone().unwrap();
+    assert_eq!((p.detail.as_str(), p.command.as_deref(), p.kind.as_str()), ("# clean up", Some(cmd), "risky"));
+    assert_eq!(p.risks, ["rm -r"]);
+    apply(&mut v, &perm("PermissionRequest", serde_json::json!({"session_id": id, "tool_name": "Read", "tool_input": {"file_path": "/a"}})), 2001);
+    let p = v[0].pending.clone().unwrap();
+    assert_eq!((p.command, p.risks.len()), (None, 0));
+}
+
+#[test]
 fn permission_request_sets_pending_and_later_event_clears_it() {
     let mut v = run(3);
     let id = v[0].id.clone();

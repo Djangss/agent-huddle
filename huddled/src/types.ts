@@ -19,6 +19,10 @@ export interface Pending {
   rule: string | null;
   /** Claude's plain sentence for the call (Bash description) */
   desc: string | null;
+  /** Bash: the whole command (detail is its first line, cut) */
+  command: string | null;
+  /** the substrings that make it risky, lowercase, single spaces */
+  risks: string[];
 }
 export interface Chip {
   icon: string;

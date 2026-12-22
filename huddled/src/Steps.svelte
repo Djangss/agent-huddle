@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Step } from "./types";
+  import { paint } from "./code";
   import Icon from "./Icon.svelte";
   // The turn's tool calls as Claude Code lists them: `Tool(arg)`, then `⎿ output` once it is back.
   let { steps, fail }: { steps: Step[]; fail?: (e: unknown) => void } = $props();
@@ -45,7 +46,7 @@
         {#if x.ok !== null}<button class="cp" title="Copy command and output" aria-label="Copy command and output" onclick={() => copy(x)}><Icon name={done === x.id ? "check" : "clipboard-document"} size={12} /></button>{/if}
       </div>
       <!-- A Bash command sits in a code block under its title, on one line; a click shows it whole. -->
-      {#if x.tool === "Bash" && x.arg}<button class="cmd" class:all={open[x.id]} title={open[x.id] ? "" : x.arg} onclick={() => (open[x.id] = !open[x.id])}>{x.arg}</button>{/if}
+      {#if x.tool === "Bash" && x.arg}<button class="cmd" class:all={open[x.id]} title={open[x.id] ? "" : x.arg} onclick={() => (open[x.id] = !open[x.id])}>{@html paint(x.arg, "bash")}</button>{/if}
       {#if x.out.length}
         {@const all = wide[x.id] || x.out.length <= SHOWN}
         <div class="out" class:bad={x.ok === false}>

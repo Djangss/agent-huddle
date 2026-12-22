@@ -78,6 +78,33 @@ fn big_tool_response_is_trimmed_to_tail() {
     assert!(out.len() <= 8192 && out.ends_with("END"));
 }
 
+#[test]
+fn cut_command_says_so_in_a_permission_request() {
+    let dir = rt("cutcmd");
+    let l = UnixListener::bind(format!("{dir}/huddle.sock")).unwrap();
+    let d = std::thread::spawn(move || {
+        let (mut c, _) = l.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(c.try_clone().unwrap()).read_line(&mut line).unwrap();
+        c.write_all(b"allow\n").unwrap();
+        serde_json::from_str::<serde_json::Value>(&line).unwrap()["tool_input"]["command"].as_str().unwrap().to_string()
+    });
+    let mut c = Command::new(env!("CARGO_BIN_EXE_huddle-hook"))
+        .arg("PermissionRequest")
+        .env("XDG_RUNTIME_DIR", &dir)
+        .env("XDG_CONFIG_HOME", &dir)
+        .env("HUDDLE_PERMISSION_TIMEOUT", "5")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let ev = serde_json::json!({"session_id": "s", "tool_name": "Bash", "tool_input": {"command": format!("{}END", "x".repeat(9000))}});
+    c.stdin.take().unwrap().write_all(ev.to_string().as_bytes()).unwrap();
+    c.wait().unwrap();
+    let cmd = d.join().unwrap();
+    assert!(cmd.starts_with("# … the first 811 bytes are not shown") && cmd.ends_with("xEND"), "{}", &cmd[..80]);
+}
+
 /// Run `PermissionRequest` against a fake daemon that answers `reply` (None: hold the connection until the hook gives up).
 fn perm(name: &str, reply: Option<&str>, timeout: &str) -> (String, Duration) {
     let dir = rt(name);
