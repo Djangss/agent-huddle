@@ -159,3 +159,26 @@ export function paint(text: string, tag: string): string {
   if (l === "rust" || l === "rs") return tokens(text, RUST);
   return tokens(text, HASH.has(l) ? HASHED : SLASHED);
 }
+
+/** `paint(text, "bash")` with each of `risks` in red, up to the end of its last word (`rm -r` takes `rm -rf`).
+ *  Matches like the reducer: any case, any whitespace. */
+export function paintRisky(text: string, risks: string[]): string {
+  const html = paint(text, "bash");
+  if (!risks.length) return html;
+  const alt = risks.map((r) => r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")).join("|");
+  const red: boolean[] = [];
+  for (const m of text.replace(/[\u0000-\u0002]/g, "").matchAll(new RegExp(`(?:${alt})[^\\s;&|<>()'"\`]*`, "gi")))
+    for (let i = m.index; i < m.index + m[0].length; i++) red[i] = true;
+  // A match can start in one token and end in another: each piece of text between tags gets its own mark.
+  let at = 0;
+  return html.replace(/<[^>]*>|[^<]+/g, (part) => {
+    if (part[0] === "<") return part;
+    let out = "";
+    let on = false;
+    for (const c of part.match(/&#?\w+;|[^]/g)!) {
+      if (!!red[at++] !== on) out += (on = !on) ? '<mark class="t-risk">' : "</mark>";
+      out += c;
+    }
+    return on ? out + "</mark>" : out;
+  });
+}

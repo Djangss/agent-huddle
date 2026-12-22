@@ -57,6 +57,12 @@ pub struct Pending {
     /// Claude's plain sentence for the call (Bash `description`), shown above the command.
     #[serde(default)]
     pub desc: Option<String>,
+    /// Bash only: the whole command, as the hook sent it (`detail` is its first line, cut).
+    #[serde(default)]
+    pub command: Option<String>,
+    /// The `RISKY` entries found in `command`, for the card to show in red.
+    #[serde(default)]
+    pub risks: Vec<String>,
 }
 
 /// A non-dialog "needs you" signal (Notification, StopFailure, Elicitation). Cleared by the next prompt or tool event.
@@ -517,9 +523,13 @@ fn spark(id: &str) -> &'static str {
 
 const TESTS: [&str; 9] = ["cargo test", "pytest", "npm test", "npm run test", "pnpm test", "yarn test", "go test", "make test", "vitest"];
 
-fn has_any(cmd: &str, list: &[&str]) -> bool {
+fn found(cmd: &str, list: &[&str]) -> Vec<String> {
     let c = cmd.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
-    list.iter().any(|k| c.contains(k))
+    list.iter().filter(|k| c.contains(*k)).map(|k| k.to_string()).collect()
+}
+
+fn has_any(cmd: &str, list: &[&str]) -> bool {
+    !found(cmd, list).is_empty()
 }
 
 fn tool_kind(tool: &str) -> &str {
@@ -968,7 +978,7 @@ pub fn add_placeholder(sessions: &mut Vec<Session>, name: &str, dir: &str, pane:
 fn set_folder_trust(x: &mut Session, visible: bool) {
     x.state = if visible { State::Waiting } else { State::Idle };
     x.alert = visible.then(|| Alert { kind: "perm".into(), detail: "Waiting in terminal — trust this folder?".into(), url: None });
-    x.pending = visible.then(|| Pending { tool: "Trust folder".into(), detail: x.cwd.clone(), questions: None, kind: "perm".into(), plan: None, rule: None, desc: None });
+    x.pending = visible.then(|| Pending { tool: "Trust folder".into(), detail: x.cwd.clone(), questions: None, kind: "perm".into(), plan: None, rule: None, desc: None, command: None, risks: vec![] });
     x.derive(x.updated_at);
 }
 
@@ -1080,7 +1090,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         "PreToolUse" if !sub && holds(ev) => {
             let q = ev.pointer("/tool_input/questions").filter(|q| q.is_array()).cloned();
             let head = q.as_ref().and_then(|q| s(&q[0], "header")).unwrap_or("question");
-            x.pending = Some(Pending { tool: "AskUserQuestion".into(), detail: short(head, 200), questions: q, kind: "choice".into(), plan: None, rule: None, desc: None });
+            x.pending = Some(Pending { tool: "AskUserQuestion".into(), detail: short(head, 200), questions: q, kind: "choice".into(), plan: None, rule: None, desc: None, command: None, risks: vec![] });
             x.state = State::Waiting;
         }
         "PermissionRequest" if s(ev, "tool_name") == Some("AskUserQuestion") => x.state = State::Waiting,
@@ -1089,11 +1099,13 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             let detail = ["command", "file_path", "pattern", "url"].iter().find_map(|k| s(input, k)).map_or_else(|| short(&input.to_string(), 200), |d| short(d, 200));
             let tool = s(ev, "tool_name").unwrap_or("tool");
             let plan = if tool == "ExitPlanMode" { s(input, "plan").map(String::from) } else { None };
-            let kind = if tool == "ExitPlanMode" { "plan" } else if tool == "Bash" && has_any(s(input, "command").unwrap_or(""), &RISKY) { "risky" } else { "perm" };
+            let command = (tool == "Bash").then(|| s(input, "command").map(String::from)).flatten();
+            let risks = command.as_deref().map_or(vec![], |c| found(c, &RISKY));
+            let kind = if tool == "ExitPlanMode" { "plan" } else if !risks.is_empty() { "risky" } else { "perm" };
             let detail = plan.as_deref().map_or(detail, |p| short(p.trim_start_matches(['#', ' ']), 200));
             let rule = (kind == "perm").then(|| ev.get("permission_suggestions").and_then(always_rule)).flatten();
             let desc = s(input, "description").filter(|d| !d.trim().is_empty()).map(|d| short(d, 200));
-            x.pending = Some(Pending { tool: tool.into(), detail, questions: None, kind: kind.into(), plan, rule, desc });
+            x.pending = Some(Pending { tool: tool.into(), detail, questions: None, kind: kind.into(), plan, rule, desc, command, risks });
             x.running = None; // the wait for the answer is not run time
             x.state = State::Waiting;
         }

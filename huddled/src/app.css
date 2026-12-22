@@ -142,6 +142,7 @@ header button.on { color: var(--lime); }
 .t-str { color: #f0b866; }
 .t-var { color: #5fd6c4; }
 .t-num { color: #c3a6ff; }
+.t-risk { background: #d3333366; color: #ffb3ad; font-weight: 700; border-radius: 2px; }
 .t-add { color: #7ddc8a; }
 .t-del { color: #ff8a80; }
 .t-com { color: #8f8f8f; }
