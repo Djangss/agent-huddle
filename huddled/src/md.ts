@@ -57,18 +57,26 @@ const COPY = `<button class="copy" title="Copy" aria-label="Copy"><svg viewBox="
 const RUN = `<button class="run" title="Open in a terminal, typed but not run" aria-label="Open in a terminal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6.75 7.5 3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0 0 21 18V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v12a2.25 2.25 0 0 0 2.25 2.25Z"/></svg></button>`;
 const PLAY = `<button class="run go" title="Run it in a terminal" aria-label="Run in a terminal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z"/></svg></button>`;
 // A tagged block is colored and wraps; an untagged one keeps its columns (diagrams, output). The label sits outside <pre>: Copy and Run read its text.
-const pre = (code: string[], lang: string) => `<div class="code${FIXED.has(lang) ? "" : " wrap"}">${!FIXED.has(lang) && code.length > 1 ? `<span class="lang">${lang}</span>` : ""}${code.length === 1 && code[0].trim() ? PLAY + RUN : ""}${COPY}<pre><code>${paint(code.join("\n"), lang)}</code></pre></div>`;
+// A block over FOLD lines opens cut to 15 (app.css), with a button to show the rest.
+const FOLD = 20;
+const pre = (code: string[], lang: string) => `<div class="code${FIXED.has(lang) ? "" : " wrap"}${code.length > FOLD ? " cut" : ""}">${!FIXED.has(lang) && code.length > 1 ? `<span class="lang">${lang}</span>` : ""}${code.length === 1 && code[0].trim() ? PLAY + RUN : ""}${COPY}<pre><code>${paint(code.join("\n"), lang)}</code></pre>${code.length > FOLD ? `<button class="fold" data-lines="${code.length}" aria-expanded="false">Show all ${code.length} lines</button>` : ""}</div>`;
 
 /** A command as typed in a shell: without the `! ` (Claude Code's shell escape) or `$ ` prompt sign in front. */
 export const shellCmd = (t: string) => t.trim().replace(/^[!$]\s+/, "");
 
 /** Document click (capture): a code block's copy button copies its text, Run hands the command to `run`;
- *  Play (`go`) also runs it; either way the click goes no further (no card opens). */
+ *  Play (`go`) also runs it; the fold button of a long block opens or cuts it. Either way the click goes no further (no card opens). */
 export function copyCode(e: MouseEvent, run?: (cmd: string, block: Element, go: boolean) => void) {
   const b = (e.target as Element | null)?.closest?.(".code > button");
   if (!b) return;
   e.stopPropagation();
   e.preventDefault();
+  if (b.classList.contains("fold")) {
+    const cut = b.parentElement!.classList.toggle("cut");
+    b.setAttribute("aria-expanded", String(!cut));
+    b.textContent = cut ? `Show all ${b.getAttribute("data-lines")} lines` : "Show less";
+    return;
+  }
   const text = b.parentElement?.querySelector("pre")?.textContent ?? "";
   if (b.classList.contains("run")) return run?.(shellCmd(text), b, b.classList.contains("go"));
   navigator.clipboard.writeText(text).then(
@@ -85,6 +93,7 @@ function render(text: string): string {
   let para: string[] = [];
   let list: string[] = [];
   let ordered = false;
+  let first = 1; // number of the list's first item: a blank line or a code block between items splits the list
   let table: string[] = [];
   let code: string[] | null = null; // raw lines: paint() escapes them
   let lang = "";
@@ -92,7 +101,7 @@ function render(text: string): string {
     if (para.length) out.push(`<p>${inline(para.join("<br>"))}</p>`);
     if (list.length) {
       const tag = ordered ? "ol" : "ul";
-      out.push(`<${tag}>${list.map((l) => (l.startsWith("\u0001") ? `<li class="sub">${inline(l.slice(1))}</li>` : `<li>${inline(l)}</li>`)).join("")}</${tag}>`);
+      out.push(`<${tag}${ordered && first !== 1 ? ` start="${first}"` : ""}>${list.map((l) => (l.startsWith("\u0001") ? `<li class="sub">${inline(l.slice(1))}</li>` : `<li>${inline(l)}</li>`)).join("")}</${tag}>`);
     }
     if (table.length) {
       // header row only when the second row is a |---| rule
@@ -119,6 +128,7 @@ function render(text: string): string {
       const sub = list.length > 0 && item[1].length >= 2; // indented under a previous item
       if (para.length || table.length || (list.length && !sub && ordered !== !!item[2])) flush();
       if (!sub) ordered = !!item[2];
+      if (!list.length) first = +(item[2] ?? 1);
       list.push((sub ? "\u0001" : "") + item[3]);
     } else ((list.length || table.length) && flush(), para.push(line));
   }

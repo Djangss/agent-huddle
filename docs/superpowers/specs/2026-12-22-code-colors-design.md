@@ -29,13 +29,15 @@ Code in agent replies is plain grey text, and long commands scroll sideways. Col
 ## Design
 
 - **`huddled/src/code.ts` (new):** `paint(text, lang)` takes raw text and returns escaped HTML with `<span class="t-…">` around tokens. The escape function moves here from `md.ts`, so there is one copy.
-- **Languages:** bash (`sh`, `shell`, `zsh`, `fish`), SQL and JSON. Other tagged code gets strings, numbers and comments only. Untagged, `text`, `console`, `diff` and `markdown` blocks stay plain.
+- **Languages:** bash (`sh`, `shell`, `zsh`, `fish`), SQL and JSON. Other tagged code gets strings, numbers and comments only. Untagged, `text`, `console` and `markdown` blocks stay plain.
 - **Bash command name:** the first word of a command, also after `|`, `&&`, `||`, `;`, a new line, `sudo`, or a leading `VAR=value`.
 - **`md.ts`:** keeps the fence's language tag and passes the block's raw lines to `paint`.
 - **`Perm.svelte`, `Steps.svelte`, `Chapter.svelte`** (its action list on the desktop page): call `paint(…, "bash")` when the tool is Bash. Everything else stays as it is, including the red border on risky commands.
 - **Wrapping:** tagged blocks wrap. Untagged, `text`, `console` and `diff` blocks keep scrolling, because they often hold ASCII diagrams or aligned output.
 - **Label:** a small language name on tagged blocks of two lines or more. One-liners get none, so they stay one line high.
 - **Colors:** command and keyword lime, subcommand green, operator (`&&`, `|`, `>`, `;`) pink, path periwinkle, flag blue, string amber, variable teal, number violet, comment grey. Defined once in `app.css`, readable on the existing dark backgrounds.
+- **Diffs in replies:** `diff` and `patch` blocks get green and red lines, and keep scrolling.
+- **Long blocks:** over 20 lines, a block shows its first 15 and a button for the rest. Copy takes the whole block.
 - **Limits:** a cut-off command (an unclosed quote) must still render. Blocks over 20,000 characters stay plain.
 
 ## Tests

@@ -127,6 +127,12 @@ header button.on { color: var(--lime); }
 .md .wrap > button:first-child ~ pre::before { content: ""; float: right; width: 80px; height: 22px; } /* the first line wraps before the buttons */
 .md .code .lang { display: block; padding: 5px 8px; border: 1px solid #333; border-bottom: 0; border-radius: 6px 6px 0 0; background: #242424; color: #a0a0a0; font: 11px/18px "JetBrains Mono", ui-monospace, monospace; }
 .md .code .lang ~ pre { border-radius: 0 0 6px 6px; }
+/* a long block, cut to 15 lines until its button is clicked */
+.md .code.cut pre { max-height: calc(15 * 1.32em + 6px); overflow-y: hidden; }
+.md .code pre { line-height: 1.32; font-size: 11.5px; } /* 1.32: the font's own, box-drawing characters touch */
+.md .code pre code { line-height: inherit; }
+.md .code .fold { display: block; margin-top: 3px; padding: 2px 4px; background: none; border: 0; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.md .code .fold:hover { color: var(--text); }
 /* code tokens (code.ts), in replies, permission cards and steps */
 .t-cmd { color: var(--lime); }
 .t-sub { color: #a8e07a; }
@@ -136,6 +142,8 @@ header button.on { color: var(--lime); }
 .t-str { color: #f0b866; }
 .t-var { color: #5fd6c4; }
 .t-num { color: #c3a6ff; }
+.t-add { color: #7ddc8a; }
+.t-del { color: #ff8a80; }
 .t-com { color: #8f8f8f; }
 .md li.sub { margin-left: 16px; list-style-type: circle; }
 .md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }

@@ -50,6 +50,18 @@ test("SQL, JSON and other languages", () => {
   assert.deepEqual(of("str", "don't 'a' it's", "ts"), ["&#39;a&#39;"]);
   assert.deepEqual(of("com", "color: #fff", "css"), []);
 });
+test("diff: added, removed, hunk and file header lines", () => {
+  const d = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old <b>\n--- sql note\n+new\n same";
+  assert.equal(bare(paint(d, "diff")), esc(d));
+  assert.deepEqual(of("del", d, "diff"), ["-old &lt;b&gt;", "--- sql note"]);
+  assert.deepEqual(of("add", d, "diff"), ["+new"]);
+  assert.deepEqual(of("flag", d, "diff"), ["@@ -1 +1 @@"]);
+});
+test("md: only a block over 20 lines is cut, its button outside the copied text", () => {
+  const block = (n: number) => md("```\n" + Array(n).fill("x").join("\n") + "\n```");
+  assert.doesNotMatch(block(20), /fold|cut/);
+  assert.match(block(21), /^<div class="code cut">.*<\/pre><button class="fold"[^>]*>Show all 21 lines<\/button><\/div>$/s);
+});
 test("md: tagged fences are colored and wrap, a label only on longer ones, untagged ones stay as they were", () => {
   const one = md("```bash\ngit push\n```");
   assert.match(one, /^<div class="code wrap">.*<span class="t-cmd">git<\/span> <span class="t-sub">push<\/span><\/code>/);

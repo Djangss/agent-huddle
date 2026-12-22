@@ -7,8 +7,8 @@ export const esc = (t: string) => t.replace(/[\u0000-\u0002]/g, "").replace(/[&<
 const MAX = 20_000; // characters; a longer block stays plain
 const SHELL = new Set(["bash", "sh", "shell", "zsh", "fish"]);
 const HASH = new Set(["python", "py", "yaml", "yml", "toml", "ruby", "rb", "makefile", "make", "dockerfile", "ini", "conf"]);
-/** Tags of text whose columns matter: neither colored nor wrapped, like an untagged block. */
-export const FIXED = new Set(["", "text", "txt", "plaintext", "plain", "console", "output", "diff", "mermaid"]);
+/** Tags of text whose columns matter: not wrapped, like an untagged block (only a diff gets colors). */
+export const FIXED = new Set(["", "text", "txt", "plaintext", "plain", "console", "output", "diff", "patch", "mermaid"]);
 
 const span = (kind: string, t: string) => (t ? `<span class="t-${kind}">${esc(t)}</span>` : "");
 const VAR = /\$\{[^}\n]*\}?|\$(?:\w+|[@#?$!*-])/g;
@@ -135,6 +135,9 @@ const HASHED = lang(WORD, /(?<com>#[^\n]*)/, STR, NUM);
 const SLASHED = lang(WORD, /(?<com>\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))/, STR, NUM);
 const RUST = lang(WORD, /(?<com>\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))/, new RegExp(`(?<str>${DQ.source})`), NUM); // no '…': lifetimes
 
+// A file header is `---` followed by `+++`: alone, `--- x` is a removed line that starts with `-- `.
+const DIFF = /(?<com>^--- .*\n\+\+\+ .*$|^(?:diff|index) .*$)|(?<flag>^@@.*$)|(?<add>^\+.*$)|(?<del>^-.*$)/gm;
+
 function tokens(t: string, re: RegExp): string {
   let out = "", at = 0;
   for (const m of t.matchAll(re)) {
@@ -148,6 +151,7 @@ function tokens(t: string, re: RegExp): string {
 /** Escaped HTML of `text`, colored for a fence's language tag. */
 export function paint(text: string, tag: string): string {
   const l = tag.toLowerCase();
+  if (text.length <= MAX && (l === "diff" || l === "patch")) return tokens(text, DIFF);
   if (text.length > MAX || FIXED.has(l) || l === "markdown" || l === "md") return esc(text);
   if (SHELL.has(l)) return shell(text);
   if (l.endsWith("sql")) return tokens(text, SQL);
