@@ -105,6 +105,8 @@ pub struct Config {
     pub sound_done: Option<String>,
     /// Stay silent (no sound, no notify-send) while a fullscreen window is focused.
     pub game_mode: bool,
+    /// Keep the widget above other windows.
+    pub always_on_top: bool,
     pub theme: Theme,
     /// Empty = every tool that raises PermissionRequest.
     pub permission_tools: Vec<String>,
@@ -140,6 +142,7 @@ impl Default for Config {
             sound_attention: None,
             sound_done: None,
             game_mode: true,
+            always_on_top: true,
             theme: Theme { bg: "#1a1a1a".into(), card: "#242424".into(), accent: "#d4f53c".into(), muted: "#8a8a8a".into(), working: "#e8e8e8".into(), done: "#2dd4bf".into(), idle: "#7d7d7d".into() },
             permission_tools: vec![],
             dictate_command: None,
@@ -308,7 +311,7 @@ pub fn list_sounds(dirs: &[PathBuf]) -> Vec<(String, String)> {
 
 /// A settings-panel edit, validated and clamped like the parser: (table, key, TOML value). None: unknown key or bad value.
 pub fn setting(key: &str, v: &str) -> Option<(&'static str, &'static str, String)> {
-    let k = ["size", "scale", "sound", "sound_volume", "permission_timeout_secs", "question_timeout_secs", "auto_summary", "game_mode", "accent", "width", "height"].into_iter().find(|k| *k == key)?;
+    let k = ["size", "scale", "sound", "sound_volume", "permission_timeout_secs", "question_timeout_secs", "auto_summary", "game_mode", "always_on_top", "accent", "width", "height"].into_iter().find(|k| *k == key)?;
     let num = |lo: f64, hi: f64| v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| n.clamp(lo, hi).to_string());
     let val = match k {
         "size" => format!("\"{}\"", Size::parse(v)?.name()),
@@ -346,6 +349,7 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
                 ("", "sound") => v.parse().map(|x| c.sound = x).is_ok(),
                 ("", "auto_summary") => v.parse().map(|x| c.auto_summary = x).is_ok(),
                 ("", "game_mode") => v.parse().map(|x| c.game_mode = x).is_ok(),
+                ("", "always_on_top") => v.parse().map(|x| c.always_on_top = x).is_ok(),
                 ("", "sound_volume") => v.parse::<f32>().map(|x| c.sound_volume = x.clamp(0.0, 1.0)).is_ok(),
                 ("", "sound_attention") => str_val(v).map(|x| c.sound_attention = Some(x)).is_some(),
                 ("", "sound_done") => str_val(v).map(|x| c.sound_done = Some(x)).is_some(),
@@ -486,6 +490,13 @@ mod tests {
     fn game_mode_key() {
         assert!(parse("").0.game_mode);
         assert_eq!(parse("game_mode = false\n"), (Config { game_mode: false, ..Config::default() }, vec![]));
+    }
+
+    #[test]
+    fn always_on_top_key() {
+        assert!(parse("").0.always_on_top);
+        assert_eq!(parse("always_on_top = false\n"), (Config { always_on_top: false, ..Config::default() }, vec![]));
+        assert_eq!(setting("always_on_top", "false"), Some(("", "always_on_top", "false".into())));
     }
 
     #[test]

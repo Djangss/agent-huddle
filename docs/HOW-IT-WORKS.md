@@ -53,7 +53,7 @@ The daemon registers four actions with kglobalaccel over D-Bus (`gdbus`, no extr
 
 ## Game mode (KDE Plasma 6 / Wayland)
 
-- `kwin/agent-huddle-gamemode/` is a KWin script installed by `make install` into `~/.local/share/kwin/scripts/` and enabled in `kwinrc`. It minimizes the "Agent Huddle" window while the active window is fullscreen and restores it afterwards (only if it minimized it). `huddled` follows `game_mode` at start and when the setting changes: `false` sets `agent-huddle-gamemodeEnabled=false` and unloads it (`/Scripting unloadScript`), `true` re-enables it (`/Scripting start`). `make uninstall` disables and removes it.
+- `kwin/agent-huddle-gamemode/` is a KWin script installed by `make install` into `~/.local/share/kwin/scripts/` and enabled in `kwinrc`. It minimizes the "Agent Huddle" window while the active window is fullscreen and restores it afterwards (only if it minimized it). At start and when the setting changes, `huddled` writes `gameMode` and `onTop` to `[Script-agent-huddle-gamemode]` in `kwinrc` and loads the script again (`/Scripting unloadScript`, then `start`). Keep it to one resident script: KWin 6 numbers a new script by how many are loaded, so with two, a one-shot script (jump, fullscreen check) can get a number in use and never run. `make uninstall` disables and removes it.
 - Silence: right before a sound or `notify-send`, `huddled` asks KWin whether the active window is fullscreen (and not Agent Huddle). KWin scripts cannot return values, so a one-shot script (same D-Bus path as jump/raise) prints a nonce-tagged line that is read back from the user journal (`journalctl --user`). No polling: it only runs when something would make noise, and the answer is cached for 2 s. If the probe fails it counts as "no game". Feral `gamemoded` is not used.
 - Nothing is queued: the needs-you tags stay on the cards. When a later event or the 30 s tick finds no game, one "N sessions need you" notification is sent, only if something was silenced and tags are still present.
 - The daemon never shows or focuses the window on events (that would steal focus from the game).
@@ -67,9 +67,9 @@ The daemon registers four actions with kglobalaccel over D-Bus (`gdbus`, no extr
 
 Crashed sessions (no `SessionEnd`) are pruned after 12h of silence. Collapse state is not persisted.
 
-## Always on top (KDE Plasma, Wayland)
+## Always on top
 
-Wayland clients cannot force their own stacking. Add a window rule: System Settings > Window Management > Window Rules > Add New, match Window title "Agent Huddle" (exact), then add properties: Keep above = Force Yes (leave Skip taskbar and Skip switcher off so it stays in the taskbar and Alt+Tab), No titlebar and frame = Force Yes, Position = Remember. Layer-shell is not implemented. GNOME Wayland: run with `GDK_BACKEND=x11`. Hyprland: `windowrulev2 = pin, float, title:^(Agent Huddle)$`.
+Wayland clients cannot force their own stacking, so on KDE Plasma the KWin script of Game mode (above) also sets "keep above" on each window whose app id is `huddled`. It does not match the title: the web app installed from a browser is also called "Agent Huddle". `huddled` follows `always_on_top` (Settings, default `true`) at start and when it changes; off also lowers the open window. A window rule that forces "keep above" wins over the script. On X11, and GNOME Wayland with `GDK_BACKEND=x11`, the window sets it itself. Hyprland: `windowrulev2 = pin, float, class:^(huddled)$`; the setting does nothing there. Layer-shell is not implemented.
 
 ## Tell all agents
 

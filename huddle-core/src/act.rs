@@ -240,8 +240,12 @@ pub fn run(cmd: &mut Command) -> Result<String, String> {
     }
 }
 
+/// One KWin script call at a time: see `kwin_options` for how two can clash.
+static KWIN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Run a one-shot KWin script over D-Bus. Its `print()` output goes to the user journal (see `fullscreen_active`).
 fn run_script(name: &str, js: &str) -> Result<(), String> {
+    let _one = KWIN.lock();
     let f = env::temp_dir().join(format!("{name}-{}.js", std::process::id()));
     fs::write(&f, js).map_err(|e| e.to_string())?;
     let q = |a: &[&str]| run(Command::new("qdbus6").arg("org.kde.KWin").args(a));
@@ -253,18 +257,23 @@ fn run_script(name: &str, js: &str) -> Result<(), String> {
     ran.map(drop)
 }
 
-/// Follow `game_mode` with the installed KWin script that minimizes the widget over fullscreen windows.
+/// Give `game_mode` and `always_on_top` to the installed KWin script, and load it again so that it reads them.
+/// One script does both: KWin numbers a new script by how many are loaded, so with a second resident one, `run_script`'s could get a number in use and never run.
 /// `/KWin reconfigure` does not unload a script: unloadScript does, Scripting.start loads the enabled ones.
-pub fn kwin_gamemode(on: bool) {
+pub fn kwin_options(game_mode: bool, on_top: bool) {
+    const NAME: &str = "agent-huddle-gamemode";
     let home = env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{}/.local/share", env::var("HOME").unwrap_or_default()));
-    if !std::path::Path::new(&home).join("kwin/scripts/agent-huddle-gamemode").is_dir() {
+    if !std::path::Path::new(&home).join("kwin/scripts").join(NAME).is_dir() {
         return; // not KDE, or uninstalled: never enable what is not there
     }
-    let _ = run(Command::new("kwriteconfig6").args(["--file", "kwinrc", "--group", "Plugins", "--key", "agent-huddle-gamemodeEnabled", if on { "true" } else { "false" }]));
-    let _ = match on {
-        true => run(Command::new("qdbus6").args(["org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.start"])),
-        false => run(Command::new("qdbus6").args(["org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", "agent-huddle-gamemode"])),
-    };
+    let _one = KWIN.lock();
+    for (group, key, on) in [("Script-agent-huddle-gamemode", "gameMode", game_mode), ("Script-agent-huddle-gamemode", "onTop", on_top), ("Plugins", "agent-huddle-gamemodeEnabled", true)] {
+        let _ = run(Command::new("kwriteconfig6").args(["--file", "kwinrc", "--group", group, "--key", key, if on { "true" } else { "false" }]));
+    }
+    let q = |a: &[&str]| run(Command::new("qdbus6").arg("org.kde.KWin").args(a));
+    let _ = q(&["/KWin", "reconfigure"]); // KWin reads kwinrc again
+    let _ = q(&["/Scripting", "org.kde.kwin.Scripting.unloadScript", NAME]);
+    let _ = q(&["/Scripting", "org.kde.kwin.Scripting.start"]);
 }
 
 /// Raise the KDE window of the first of `pids` that has one.

@@ -35,9 +35,9 @@ Runs on Linux (Wayland or X11), best on KDE Plasma. Supports [Claude Code](https
    systemctl --user daemon-reload && systemctl --user enable --now huddled
    ```
    This copies the binaries to `~/.local/bin`, adds Agent Huddle's hooks to `~/.claude/settings.json` (your own hooks are kept) and starts the widget. See [what `make install` changes](docs/DEVELOPMENT.md#what-make-install-changes). If the `codex` CLI is installed, it also adds the hooks to `~/.codex/hooks.json`. Codex runs them only after you trust them once: choose **Trust all and continue** when Codex asks at startup.
-3. **Keep it on top.** Wayland apps cannot raise themselves above other windows, so add a rule:
-   - KDE Plasma: System Settings > Window Management > Window Rules > Add New. Match Window title "Agent Huddle" (exact), then set Keep above = Force Yes, No titlebar and frame = Force Yes, Position = Remember.
-   - Hyprland: `windowrulev2 = pin, float, title:^(Agent Huddle)$`
+3. **Keep it on top.** On by default; turn it off in Settings > **Always on top**.
+   - KDE Plasma: nothing to do. If you made a window rule for an earlier version, delete it: it matches the title, so it also raises the web app.
+   - Hyprland: `windowrulev2 = pin, float, class:^(huddled)$`
    - GNOME (Wayland): start it with `GDK_BACKEND=x11`.
 
 New Claude Code and Codex CLI sessions appear in the widget on their own. To remove everything: `make uninstall`.

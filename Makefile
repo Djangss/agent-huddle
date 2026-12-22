@@ -26,12 +26,12 @@ install: build
 	install -Dm644 huddled/src-tauri/icons/icon.svg $(HOME)/.local/share/icons/hicolor/scalable/apps/huddled.svg
 	scripts/install-hooks install $(SETTINGS) $(BIN)/huddle-hook $(if $(filter no,$(STATUSLINE)),--no-statusline)
 	@if command -v codex >/dev/null; then scripts/install-hooks install $(CODEX_HOOKS) $(BIN)/huddle-hook --codex && echo "Codex hooks installed: choose Trust all and continue when codex asks"; fi
-	# Game mode (KDE only): minimizes the widget while a fullscreen window is active. Skipped without KDE tools: the widget runs without it.
+	# KDE only: keeps the widget on top, and minimizes it while a fullscreen window is active (game mode). Skipped without KDE tools: the widget runs without it.
 	@if command -v kwriteconfig6 >/dev/null && command -v qdbus6 >/dev/null; then \
 		mkdir -p $(KWIN_DIR) && rm -rf $(KWIN_DIR)/agent-huddle-gamemode && cp -r kwin/agent-huddle-gamemode $(KWIN_DIR)/ && \
 		kwriteconfig6 --file kwinrc --group Plugins --key agent-huddle-gamemodeEnabled true && \
 		{ qdbus6 org.kde.KWin /KWin reconfigure || true; }; \
-	else echo "KDE tools not found: skipping the KWin game-mode script"; fi
+	else echo "KDE tools not found: skipping the KWin script"; fi
 	# A running old daemon must not receive the new events (StatusLine): restart it if it runs.
 	-systemctl --user daemon-reload && systemctl --user try-restart huddled
 	@echo "Enable the widget: systemctl --user enable --now huddled"

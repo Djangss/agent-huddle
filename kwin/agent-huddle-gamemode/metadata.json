@@ -1,8 +1,8 @@
 {
   "KPlugin": {
     "Id": "agent-huddle-gamemode",
-    "Name": "Agent Huddle game mode",
-    "Description": "Minimize Agent Huddle while a fullscreen window (game) is active, restore it after",
+    "Name": "Agent Huddle",
+    "Description": "Keep the Agent Huddle widget on top, and minimize it while a fullscreen window (game) is active",
     "License": "MIT",
     "EnabledByDefault": true
   },
