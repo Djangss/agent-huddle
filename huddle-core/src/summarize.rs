@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, thread};
 
-/// Bytes read from the end of a transcript, and cap on the excerpt handed to the model.
+/// Bytes read from the end of a transcript (more when no reply is in them), and cap on the excerpt handed to the model.
 pub const TAIL_BYTES: u64 = 40 * 1024;
 /// Bytes read from the start of a transcript (the first prompts), and cap on their excerpt.
 pub const HEAD_BYTES: u64 = 32 * 1024;
@@ -106,8 +106,12 @@ pub fn codex_recap(s: &Session) -> Result<String, String> {
 /// Full stdin for the model, or None when the session has no readable transcript yet.
 /// A transcript longer than head + tail also sends its head, or the original goal is lost.
 pub fn input(s: &Session, path: &str) -> Option<String> {
-    let tail = act::read_tail(path, TAIL_BYTES)?;
-    let ex = excerpt(&tail, TAIL_BYTES as usize);
+    // Attachments (skill and tool listings) can fill the tail: read further back until a reply shows, up to 2.5 MB.
+    let mut ex = String::new();
+    for n in [TAIL_BYTES, 8 * TAIL_BYTES, 64 * TAIL_BYTES] {
+        ex = excerpt(&act::read_tail(path, n)?, TAIL_BYTES as usize);
+        if ex.lines().any(|l| l.starts_with("Assistant: ")) { break }
+    }
     let head = if key(path)?.0 > TAIL_BYTES + HEAD_BYTES { act::read_head(Path::new(path), HEAD_BYTES).map(|h| head_excerpt(&h, HEAD_CHARS)).unwrap_or_default() } else { String::new() };
     let head = if head.is_empty() { head } else { format!("== Transcript start ==\n{head}\n[...]\n") };
     (!ex.is_empty()).then(|| format!("{PROMPT}\n\n== Widget state ==\n{}\n{head}== Transcript tail ==\n{ex}\n", state_text(s)))
@@ -241,6 +245,16 @@ mod tests {
         let e = head_excerpt(&head, 100);
         assert!(e.len() <= 100 && e.starts_with("User: msg00") && !e.contains("msg49"), "{e}");
         assert_eq!(head_excerpt(&head, 0), "");
+    }
+
+    #[test]
+    fn input_finds_the_last_reply_behind_attachments() {
+        let p = std::env::temp_dir().join(format!("huddle-attach-{}.jsonl", std::process::id()));
+        let pad = json!({"type": "attachment", "content": "x".repeat(1000)}).to_string() + "\n";
+        fs::write(&p, format!("{}\n{}\n{}{}\n", line("user", json!("goal")), line("assistant", json!("the last reply")), pad.repeat(300), line("user", json!("lone result")))).unwrap();
+        let i = input(&Session::new("a", 0), p.to_str().unwrap()).unwrap();
+        fs::remove_file(&p).unwrap();
+        assert!(i.contains("Assistant: the last reply") && i.contains("User: lone result"));
     }
 
     #[test]

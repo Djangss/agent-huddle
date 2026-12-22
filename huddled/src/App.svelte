@@ -101,6 +101,7 @@
   let docVisible = $state(document.visibilityState === "visible");
   $effect(() => void document.documentElement.classList.toggle("paused", collapsed || !shown || !docVisible));
   let muted = $state(false);
+  let webUrl = $state<string | null>(null); // desktop: the web view on this PC, when local_bind is set
   let needsOnly = $state(false);
   let usage = $state<Usage | null>(null);
   const isNeed = (x: Session) => x.chips[0]?.family === "need";
@@ -348,6 +349,7 @@
     invoke<string>("get_size").then((z) => (ui.size = z));
     invoke<boolean>("get_dictate").then((d) => (ui.dictate = d));
     invoke<boolean>("get_muted").then((m) => (muted = m));
+    if (!web) invoke<{ web_url: string | null }>("get_settings").then((c) => (webUrl = c.web_url));
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<Usage>("get_usage").then((u) => (usage = u));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
@@ -410,6 +412,7 @@
     <span class="spacer" data-tauri-drag-region></span>
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
     {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (mascotId(x))}<Mascot id={x.id} s={x} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
+    {#if webUrl}<button title="Open in the browser" aria-label="Open in the browser" onclick={() => invoke("open_url", { url: webUrl }).catch(fail)}><Icon name="arrow-top-right-on-square" /></button>{/if}
     {#if !desk}<Menu
       {fail}
       {muted}

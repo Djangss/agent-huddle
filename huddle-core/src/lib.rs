@@ -261,13 +261,13 @@ pub struct Session {
     pub ctx_pct: Option<u32>,
     #[serde(default)]
     pub model: Option<String>,
-    /// Effort level: from the transcript on Stop, or from a switch made here.
+    /// Effort level: from the status line, the hooks, the transcript on Stop, or a switch made here.
     #[serde(default)]
     pub effort: Option<String>,
     /// When the status line last set `ctx_pct`/`model`; the transcript fallback stays out for FRESH_SECS after.
     #[serde(default)]
     pub ctx_exact_at: Option<u64>,
-    /// `context_window_size` last seen on the status line; the transcript fallback divides by it.
+    /// Tokens that make 100 % on the status line (the auto-compact window when one is set); the transcript fallback divides by it.
     #[serde(default)]
     pub ctx_window: Option<u64>,
     #[serde(default)]
@@ -580,7 +580,7 @@ pub fn tail_codex_model(tail: &str) -> Option<(String, Option<String>)> {
 }
 
 /// Newest Claude Code version the hook payloads were checked on. Moves together with the "checked on" lines in docs/HOW-IT-WORKS.md.
-pub const CHECKED_VERSION: &str = "2.1.327";
+pub const CHECKED_VERSION: &str = "2.1.355";
 
 fn parse_version(v: &str) -> Option<(u32, u32, u32)> {
     let mut p = v.trim().split('.').map(|n| n.parse().ok());
@@ -604,7 +604,7 @@ pub fn head_branch(head: &str) -> String {
 }
 
 /// Daemon-side enrichment: model and context size from the transcript tail.
-// shortcut: without a status-line `context_window_size`, window is 1M when the model id says 1m or usage already exceeds 200k, else 200k; the transcript does not record it.
+// shortcut: a hook gives the model's full window, not the auto-compact one; with neither status line nor hook, window is 1M when the model id says 1m or usage already exceeds 200k, else 200k; the transcript does not record it.
 pub fn set_usage(sessions: &mut [Session], id: &str, model: &str, tokens: u64) {
     if let Some(x) = sessions.iter_mut().find(|x| x.id == id && !x.ctx_exact_at.is_some_and(|t| x.updated_at.saturating_sub(t) <= usage::FRESH_SECS)) {
         let win = x.ctx_window.unwrap_or(if model.contains("1m") || tokens > 200_000 { 1_000_000 } else { 200_000 });
@@ -1025,6 +1025,11 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     x.agent = s(ev, "agent").map(Into::into).or(x.agent.take());
     x.mode = s(ev, "permission_mode").map_or(std::mem::take(&mut x.mode), Into::into);
     let sub = ev.get("agent_id").is_some(); // subagent events must not flip the parent's state
+    if !sub {
+        x.effort = ev.pointer("/effort/level").and_then(Value::as_str).map(Into::into).or(x.effort.take());
+        // Only when unknown: this is the model's full window, the status line's may be smaller.
+        x.ctx_window = x.ctx_window.or(ev.pointer("/context_window/context_window_size").and_then(Value::as_u64).filter(|&n| n > 0));
+    }
     // Subagents keyed by agent_id, so duplicate events cannot drift the count. Any event carrying an id means it runs.
     // An empty agent_type marks an internal agent (not a user-visible subagent): never tracked.
     if let Some(a) = s(ev, "agent_id").filter(|_| s(ev, "agent_type") != Some("")) {
@@ -1037,7 +1042,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
         let g = &mut x.subs[i];
         if name == "SubagentStop" {
             g.ended_at = g.ended_at.or(Some(now));
-            // Whole message: the detail shows its first line, all of it on click. 2.1.327 sends none here (the report came via SubagentHandback).
+            // Whole message: the detail shows its first line, all of it on click. 2.1.327 sent none here (the report came via SubagentHandback); 2.1.355 does.
             if let Some(m) = s(ev, "last_assistant_message") {
                 g.result = cap(m.trim());
             }
@@ -1099,7 +1104,10 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
             x.stopped = false; // agents are kept: background subagents outlive a resume; only SessionEnd (session removed) drops them
             x.model = s(ev, "model").map(model_name).or(x.model.take());
         }
-        "PostModelSwitch" => x.model = s(ev, "to_model").map(model_name).or(x.model.take()),
+        "PostModelSwitch" => {
+            x.model = s(ev, "to_model").map(model_name).or(x.model.take());
+            x.ctx_window = None; // the old model's
+        }
         "PreCompact" => x.compacting = true,
         "PostCompact" => x.compacting = false,
         "PermissionDenied" if !sub => x.denied += 1,
@@ -1212,7 +1220,7 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
                 _ => {}
             }
         }
-        // Codex fires Interrupt (no reply) when the user stops a turn.
+        // Codex and Claude Code (since 2.1.335) fire Interrupt (no reply, no Stop) when the user stops a turn.
         "Stop" | "Interrupt" => {
             x.state = State::Done;
             x.prs_mut().for_each(|w| w.next = Some(0));

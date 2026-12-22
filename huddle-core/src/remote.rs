@@ -100,6 +100,12 @@ pub fn check_local(bind: &str) -> Result<SocketAddr, String> {
     Ok(a)
 }
 
+/// The web view's address on this PC; None when `local_bind` is unset or refused.
+pub fn local_url(bind: Option<&str>) -> Option<String> {
+    // localhost, not the IP: an app installed from the browser belongs to one origin, and the docs name this one.
+    check_local(bind?).ok().map(|a| format!("http://localhost:{}", a.port()))
+}
+
 /// On the local listener the `Host` must name this PC: a site whose DNS points at 127.0.0.1 (DNS rebinding) sends its own name.
 pub fn local_host(host: Option<&str>) -> bool {
     let Some(h) = host else { return false };
@@ -192,6 +198,13 @@ mod tests {
         assert!(check_bind("0.0.0.0:7878", true).is_ok());
         assert_eq!(check_bind("100.115.126.77:7878", false).unwrap().port(), 7878);
         assert!(check_bind("nope", false).is_err());
+    }
+
+    #[test]
+    fn local_url_needs_a_valid_bind() {
+        assert_eq!(local_url(Some("127.0.0.1:7879")).as_deref(), Some("http://localhost:7879"));
+        assert_eq!(local_url(Some("0.0.0.0:7879")), None);
+        assert_eq!(local_url(None), None);
     }
 
     #[test]

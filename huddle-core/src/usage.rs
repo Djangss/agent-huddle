@@ -29,6 +29,18 @@ fn limit(v: &Value, now: u64) -> Option<Limit> {
     Some(Limit { pct: v.get("used_percentage")?.as_f64()? as f32, resets_at: v.get("resets_at")?.as_u64()?, at: now })
 }
 
+/// Tokens that make 100 %. `used_percentage` counts against the auto-compact window when one is set (since 2.1.336), which the
+/// payload does not name: work it out from the tokens, unless the model's full window already explains the percentage.
+fn window(c: &Value) -> Option<u64> {
+    let size = c["context_window_size"].as_u64().filter(|&n| n > 0)?;
+    let (Some(used), Some(pct)) = (c["total_input_tokens"].as_u64(), c["used_percentage"].as_f64()) else { return Some(size) };
+    if (used as f64 * 100.0 / size as f64 - pct).abs() <= 1.0 {
+        return Some(size);
+    }
+    // At 0 % and 100 % the tokens say nothing: keep what is known.
+    (1.0..100.0).contains(&pct).then(|| ((used as f64 * 100.0 / pct) as u64).clamp(1, size))
+}
+
 /// Fold one `StatusLine` event: account limits (latest wins; absent keys leave them alone) and, for a known session, exact model and context.
 pub fn apply_statusline(usage: &mut Usage, sessions: &mut [Session], ev: &Value, now: u64) {
     if let Some(r) = ev.get("rate_limits") {
@@ -42,7 +54,8 @@ pub fn apply_statusline(usage: &mut Usage, sessions: &mut [Session], ev: &Value,
     if let Some(p) = ev.pointer("/context_window/used_percentage").and_then(Value::as_f64) {
         (x.ctx_pct, x.ctx_exact_at) = (Some(p.round().clamp(0.0, 100.0) as u32), Some(now));
     }
-    x.ctx_window = ev.pointer("/context_window/context_window_size").and_then(Value::as_u64).filter(|&n| n > 0).or(x.ctx_window);
+    x.effort = ev.pointer("/effort/level").and_then(Value::as_str).map(Into::into).or(x.effort.take());
+    x.ctx_window = window(&ev["context_window"]).or(x.ctx_window);
     x.derive(x.updated_at);
 }
 

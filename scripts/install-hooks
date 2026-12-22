@@ -15,7 +15,7 @@ import json, os, re, shlex, sys
 
 EVENTS = ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse",
           "Notification", "Stop", "StopFailure", "SubagentStop", "PermissionRequest",
-          "PostToolUseFailure", "PermissionDenied", "SubagentStart", "PreCompact", "PostCompact", "PostModelSwitch", "Elicitation"]
+          "PostToolUseFailure", "PermissionDenied", "SubagentStart", "PreCompact", "PostCompact", "PostModelSwitch", "Elicitation", "Interrupt"]
 # WorktreeCreate is deliberately not hooked: a WorktreeCreate hook replaces Claude Code's own git worktree creation.
 # The hook blocks up to permission_timeout_secs (default and max 86400s, huddle-core MAX_WAIT_SECS) on PermissionRequest and on PreToolUse for
 # AskUserQuestion (every other PreToolUse returns at once); Claude Code must wait longer.
