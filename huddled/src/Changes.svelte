@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { distinct } from "./detail";
   import { invoke } from "./transport";
   import type { Changes, Session } from "./types";
   // The folder's diff against the default branch, read when the fold opens and again after each turn while it is open.
@@ -8,6 +9,8 @@
   let got = $state<Changes | null>(null);
   let err = $state("");
   const busy = $derived(s.state === "working");
+  // Git lists a file twice when it became a link, or left git and stayed in the folder.
+  const keys = $derived(distinct(got?.files.map((f) => f.path) ?? []));
   $effect(() => {
     void busy;
     if (!open) return;
@@ -25,7 +28,7 @@
   {:else if !got}<div class="note reading">Reading…</div>
   {:else}
     <div class="note">{got.files.length ? `Compared with ${got.base}, uncommitted work included` : `No changes compared with ${got.base}`}</div>
-    {#each got.files as f (f.path)}
+    {#each got.files as f, i (keys[i])}
       <details class="file">
         <summary title={f.path}><span class="path">{f.path}</span><span class="add">+{f.add}</span> <span class="del">−{f.del}</span></summary>
         <pre>{#each f.lines as l}<span class={tone(l)}>{l || " "}</span>{/each}{#if f.cut}<span class="hunk">… more lines, open the file to see them</span>{/if}</pre>

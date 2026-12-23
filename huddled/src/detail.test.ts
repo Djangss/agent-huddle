@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ciWord, detailView, pickSub, recap, reviewWord, sentence, splitTodo } from "./detail.ts";
+import { ciWord, detailView, distinct, pickSub, recap, reviewWord, sentence, splitTodo } from "./detail.ts";
 import type { Session, Sub } from "./types.ts";
 
 const mk = (over: Partial<Session>): Session =>
@@ -74,4 +74,10 @@ test("a bubble says a whole first sentence, or nothing", () => {
   assert.equal(sentence("Keep the block? Or drop it."), "Keep the block?");
   assert.equal(sentence("v1.2 is out and works"), "v1.2 is out and works"); // a dot inside a word is no end
   assert.equal(sentence("x".repeat(200)), ""); // too long: not cut, left out
+});
+
+test("distinct: the same key twice becomes two keys, and a key stays the same when the list grows", () => {
+  assert.deepEqual(distinct(["a", "b", "a"]), ["1:a", "1:b", "2:a"]);
+  assert.equal(new Set(distinct(["a", "a", "2:a", "1:a"])).size, 4);
+  assert.deepEqual(distinct(["a", "b", "a", "c"]).slice(0, 3), distinct(["a", "b", "a"]));
 });

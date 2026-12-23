@@ -4,7 +4,7 @@
   import Ask from "./Ask.svelte";
   import Changes from "./Changes.svelte";
   import Chapter from "./Chapter.svelte";
-  import { detailView, sentence, splitTodo } from "./detail";
+  import { detailView, distinct, sentence, splitTodo } from "./detail";
   import Footer from "./Footer.svelte";
   import Mascot from "./Mascot.svelte";
   import { md } from "./md";
@@ -42,7 +42,7 @@
   const live = $derived(s.state === "working" || !!s.pending);
   const way = $derived(stages(s, turns));
   // Two messages can start in the same second.
-  const keys = $derived(turns.map((t, i) => `${t.at}${turns[i - 1]?.at === t.at ? `-${i}` : ""}`));
+  const keys = $derived(distinct(turns.map((t) => `${t.at}`)));
   // On opening, the view goes to what matters: the request, the reply, else the newest step. It follows only while nobody scrolled away.
   let mid: HTMLElement;
   let left = -1; // where the last move left it

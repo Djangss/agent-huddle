@@ -1,10 +1,13 @@
 <script lang="ts">
   import type { Step } from "./types";
   import { paint } from "./code";
+  import { distinct } from "./detail";
   import Icon from "./Icon.svelte";
   // The turn's tool calls as Claude Code lists them: `Tool(arg)`, then `⎿ output` once it is back.
   let { steps, fail }: { steps: Step[]; fail?: (e: unknown) => void } = $props();
   const SHOWN = 3; // output lines before the step is opened
+  // Without an id, two equal steps can start in the same second.
+  const keys = $derived(distinct(steps.map((x) => x.id || x.at + x.tool + x.arg)));
   let wide = $state<Record<string, boolean>>({});
   let done = $state("");
   const dur = (n: number) => (n < 60 ? `${n}s` : `${Math.floor(n / 60)}m ${String(n % 60).padStart(2, "0")}s`);
@@ -37,7 +40,7 @@
 </script>
 
 <div class="steps" bind:this={box}>
-  {#each steps as x (x.id || x.at + x.tool + x.arg)}
+  {#each steps as x, i (keys[i])}
     <div class="step">
       <div class="head">
         <span class="mark" class:run={x.ok === null} class:bad={x.ok === false}>●</span>
