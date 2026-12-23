@@ -38,7 +38,7 @@ The three surfaces share their components, but each had grown its own look and h
 - **Places:** the menu and the sidebar list the same places in the same order and mark the open one.
 - **Your place:** Back returns to the same spot in the list, and an option picked on a card is still picked in the open agent.
 - **Keys:** one handler for every surface. It acts on the agent that looks selected, and never on a hidden one.
-- **Weight:** the terminal (half of all script) loads when you open it.
+- **Weight:** the terminal (half of all script) loads when you open it, and a mascot scrolled out of sight stands still.
 
 ## Changes to earlier decisions
 
@@ -51,11 +51,11 @@ Kept on purpose: the coloured edge of rows and cards, the size presets, lime com
 
 ## Tests
 
-`style.test.ts`: contrast for a set of accents, no new hex value in a component. `scripts/remote-smoke`: a script of an older build answers 404. Clicks, keys, contrast and scroll position were checked in a browser with throwaway scripts; see "Later".
+`style.test.ts`: text in the accent colour, and text on it, always uses the adjusted colours; no component brings its own hex value. `scripts/remote-smoke`: a script of an older build answers 404. Clicks, keys, contrast and scroll position were checked in a browser with throwaway scripts; see "Later".
 
 ## Later
 
 - One Playwright check in CI for clicks, keys and contrast (a new dev dependency).
-- One state for "which view is open" instead of six flags.
+- One state for "which view is open" instead of a flag for each view.
 - One design for New session, and the same step marks in the widget and on the desktop page.
 - One meaning for the accent. It marks requests, the open view, main actions, usage and commands today.
