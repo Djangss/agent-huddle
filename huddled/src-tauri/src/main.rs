@@ -95,7 +95,10 @@ fn set_cfg(app: &AppHandle, edits: &[(&str, &str, String)]) -> Result<(), String
     for w in warnings {
         eprintln!("huddled: {w}");
     }
-    *app.state::<Live>().0.lock().unwrap() = c.clone();
+    let old = std::mem::replace(&mut *app.state::<Live>().0.lock().unwrap(), c.clone());
+    if (old.dictation, old.dictation_language) != (c.dictation, c.dictation_language) {
+        dictation::follow_settings(app);
+    }
     let _ = app.emit("config", settings(&c));
     let _ = app.emit("muted", !c.sound);
     let _ = app.emit("theme", c.theme);
@@ -103,7 +106,7 @@ fn set_cfg(app: &AppHandle, edits: &[(&str, &str, String)]) -> Result<(), String
 }
 
 fn settings(c: &Config) -> serde_json::Value {
-    serde_json::json!({ "size": c.size.name(), "scale": c.scale, "sound": c.sound, "sound_volume": (c.sound_volume as f64 * 100.0).round() / 100.0, "width": c.width, "height": c.height, "permission_timeout_secs": c.permission_timeout_secs, "question_timeout_secs": c.question_timeout_secs, "auto_summary": c.auto_summary, "game_mode": c.game_mode, "always_on_top": c.always_on_top, "accent": c.theme.accent, "sound_attention": c.sound_attention, "sound_done": c.sound_done, "web_url": huddle_core::remote::local_url(c.remote.local_bind.as_deref()) })
+    serde_json::json!({ "size": c.size.name(), "scale": c.scale, "sound": c.sound, "sound_volume": (c.sound_volume as f64 * 100.0).round() / 100.0, "width": c.width, "height": c.height, "permission_timeout_secs": c.permission_timeout_secs, "question_timeout_secs": c.question_timeout_secs, "auto_summary": c.auto_summary, "dictation": c.dictation, "dictation_language": c.dictation_language, "dictation_languages": config::LANGUAGES, "game_mode": c.game_mode, "always_on_top": c.always_on_top, "accent": c.theme.accent, "sound_attention": c.sound_attention, "sound_done": c.sound_done, "web_url": huddle_core::remote::local_url(c.remote.local_bind.as_deref()) })
 }
 
 #[tauri::command]
@@ -1542,6 +1545,7 @@ fn main() {
             tray.build(app)?;
             show_size(&h, z0, c0);
             if !demo::on() {
+                dictation::follow_settings(&h);
                 let h3 = h.clone();
                 thread::spawn(move || match keys::register() {
                     Ok(()) => drop(keys::listen(|a| shortcut(&h3, a))),

@@ -1,74 +1,184 @@
-//! Demo: dictation into the reply box, written by Claude's own speech to text. An idle Claude Code session with `/voice` on
-//! ("the ear", started by scripts/dictation-demo) records and transcribes; huddled presses its keys and reads its screen.
-//! No model turn ever runs there: a UserPromptSubmit hook writes what would be sent to `said` and blocks it.
+//! Dictation into the reply box, written by Claude Code's own speech to text. A hidden Claude Code session with voice on ("the ear")
+//! records and transcribes; huddled presses its keys and reads its screen. No model turn ever runs there: a UserPromptSubmit hook
+//! writes what would be sent to `said` and blocks it. Desktop widget only: the web page has no route to these commands.
 //! shortcut: it reads Claude Code's screen (checked on 2.1.357), an update can move things; replace it if Claude Code offers dictation to other programs.
 use super::*;
 use serde_json::json;
-use std::path::PathBuf;
+use std::os::unix::fs::DirBuilderExt;
+use std::process::Child;
+use std::sync::atomic::AtomicBool;
 
 const TICK: Duration = Duration::from_millis(50);
+const CLOSED: &str = "Claude's dictation has closed: click the microphone to start it again";
 
 /// How Claude Code's messages about dictation begin. Its other hints show in the same place.
 const ABOUT: [&str; 6] = ["No audio", "No speech", "dictation stopped", "Dictation", "Voice", "Microphone"];
 
-/// The last recording's number, and whether it still runs. Held while one starts or stops: they never overlap.
 #[derive(Default)]
-pub struct Dictation(Mutex<(u64, bool)>);
+pub struct Dictation {
+    /// On in the settings, and it can run here: the widget shows the microphone.
+    ready: AtomicBool,
+    /// Held while the ear opens or closes and while a recording starts or stops: they never overlap.
+    now: Mutex<Now>,
+}
 
-/// The ear's folder: `tmux` (a wrapper on its private server) and `said`. Unset (every normal install): no mic button.
-#[derive(Clone)]
-struct Ear(PathBuf);
+/// The last recording's number, and whether it still runs.
+#[derive(Default)]
+struct Now { ear: Option<Ear>, seq: u64, live: bool }
 
-/// What the ear's screen says. `text` means something only while `rec`: an idle box shows an example prompt.
+/// The hidden session: its folder, with the private tmux socket and `said`, and the process that ends it.
+/// `guard` waits on a pipe from huddled, so the session closes with huddled however huddled ends.
+struct Ear { dir: PathBuf, guard: Child }
+
+/// What the ear's screen says.
 #[derive(Debug, Default, PartialEq)]
 struct Screen { rec: bool, busy: bool, notice: String, text: String }
 
-fn read(pane: &str) -> Screen {
+/// None: the input box is not there.
+fn read(pane: &str) -> Option<Screen> {
     let lines: Vec<&str> = pane.lines().collect();
-    let Some(at) = lines.iter().rposition(|l| l.starts_with('❯')) else { return Screen::default() };
+    let at = lines.iter().rposition(|l| l.starts_with('❯'))?;
     let rule = |l: &&&str| l.starts_with("──");
     let text = lines[at..].iter().take_while(|l| !rule(l)).map(|l| l.trim_start_matches('❯').trim()).collect::<Vec<_>>().join(" ");
     // The state sits at the far right, just above the box; the conversation starts at the left.
     let above = lines[..at].iter().rev().skip_while(rule).find(|l| !l.trim().is_empty()).filter(|l| l.starts_with(&" ".repeat(100))).map_or("", |l| l.trim());
-    Screen { rec: above.starts_with("● REC"), busy: above.starts_with("Transcribing"), notice: if ABOUT.iter().any(|a| above.starts_with(a)) { above.into() } else { String::new() }, text: text.trim().into() }
+    Some(Screen {
+        rec: above.starts_with("● REC"),
+        busy: above.starts_with("Transcribing"),
+        notice: if ABOUT.iter().any(|a| above.starts_with(a)) { above.into() } else { String::new() },
+        text: if text.starts_with("Try \"") { String::new() } else { text.trim().into() }, // an empty box shows an example
+    })
 }
 
+/// Claude Code asks once whether to trust a folder, with "No" selected first: the key that leads to "Yes".
+fn trust(pane: &str) -> Option<&'static str> {
+    let yes = pane.lines().find(|l| l.contains("Yes, I trust this folder"))?;
+    Some(if yes.trim_start().starts_with('❯') { "Enter" } else { "Down" })
+}
+
+/// `prog` without what a Claude Code or tmux session around huddled left in the environment.
+fn clean(prog: &str) -> Command {
+    let mut c = Command::new(prog);
+    for (k, _) in env::vars_os() {
+        if ["CLAUDECODE", "CLAUDE_CODE", "TMUX"].iter().any(|p| k.to_string_lossy().starts_with(p)) {
+            c.env_remove(k);
+        }
+    }
+    c
+}
+
+/// Why dictation cannot run on this PC, if it cannot. Claude Code's voice takes a claude.ai account, not an API key.
+fn missing() -> Option<&'static str> {
+    let path = env::var("PATH").unwrap_or_default();
+    if act::which(&path, "tmux").is_none() {
+        return Some("Dictation needs tmux");
+    }
+    let Some(claude) = act::which(&path, "claude") else { return Some("Dictation needs Claude Code") };
+    let out = clean(&claude.to_string_lossy()).args(["--setting-sources", "", "auth", "status"]).stdin(Stdio::null()).output();
+    (!out.is_ok_and(|o| signed_in(&o.stdout))).then_some("Dictation needs Claude Code signed in to a claude.ai account")
+}
+
+fn signed_in(status: &[u8]) -> bool {
+    serde_json::from_slice(status).is_ok_and(|v: serde_json::Value| v["loggedIn"] == true && v["authMethod"] == "claude.ai")
+}
+
+/// Always the same folder: Claude Code remembers each folder it was told to trust. In memory (tmpfs), for this user only.
+fn dir() -> PathBuf {
+    PathBuf::from(env::var("XDG_RUNTIME_DIR").unwrap_or_default()).join("agent-huddle-dictation")
+}
+
+/// Ends a session that a crash left behind.
+fn sweep() {
+    if dir().exists() {
+        let _ = Command::new("tmux").arg("-S").arg(dir().join("sock")).arg("kill-server").output();
+        let _ = fs::remove_dir_all(dir());
+    }
+}
+
+/// Runs in the ear's folder. When the microphone goes away, the audio library fills stderr without end: that would ruin the
+/// screen, so it goes to a pipe that is always read, and the first line leaves the file `lost`.
+const RUN: &str = r#"mkfifo err; while grep -qm1 'Audio capture error'; do : > lost; done < err & exec "$@" 2> err"#;
+
 impl Ear {
-    fn new() -> Option<Self> {
-        env::var_os("HUDDLE_EAR").filter(|v| !v.is_empty()).map(|v| Self(v.into()))
+    fn open(language: &str) -> Result<Self, String> {
+        sweep();
+        let dir = dir();
+        let io = |e: std::io::Error| format!("Claude's dictation: {e}");
+        fs::DirBuilder::new().mode(0o700).create(&dir).map_err(io)?;
+        fs::write(dir.join("conf"), "set -g status off\nset -g focus-events on\nset -g remain-on-exit on\n").map_err(io)?;
+        let settings = json!({
+            "voice": { "enabled": true, "mode": "tap" }, "language": language.to_lowercase(), "prefersReducedMotion": true, "spinnerTipsEnabled": false,
+            "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "cat > said.tmp && mv said.tmp said; exit 2" }] }] },
+        });
+        fs::write(dir.join("settings.json"), settings.to_string()).map_err(io)?;
+        // The trap: when systemd stops huddled it signals this process too, and the cleaning is still to be done.
+        let guard = Command::new("sh").args(["-c", r#"trap '' INT TERM; cat; tmux -S "$0/sock" kill-server; rm -rf "$0""#]).arg(&dir).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(io)?;
+        let ear = Self { dir, guard };
+        // The pane is wide so that the text does not wrap. Were the hook ever to fail: no tools, the smallest model.
+        let out = clean("tmux").env("CLAUDE_CODE_SKIP_PROMPT_HISTORY", "1").arg("-S").arg(ear.dir.join("sock")).arg("-f").arg(ear.dir.join("conf"))
+            .args(["new-session", "-d", "-s", "ear", "-x", "2000", "-y", "30", "-c"]).arg(&ear.dir)
+            .args(["sh", "-c", RUN, "sh", "claude", "--setting-sources", "", "--settings", "settings.json", "--strict-mcp-config", "--tools", "", "--model", "haiku"])
+            .output().map_err(io)?;
+        if !out.status.success() {
+            return Err(format!("Claude's dictation: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        }
+        for _ in 0..400 {
+            let pane = ear.pane()?;
+            if let Some(key) = trust(&pane) {
+                ear.key(key)?; // the folder is ours and holds only the files above
+                thread::sleep(TICK * 4);
+            } else if read(&pane).is_some() {
+                return Ok(ear);
+            }
+            thread::sleep(TICK);
+        }
+        Err("Claude's dictation did not open: run claude in a terminal to see why".into())
     }
     fn tmux(&self, args: &[&str]) -> Result<String, String> {
-        let out = Command::new(self.0.join("tmux")).args(args).output().map_err(|e| format!("Claude's dictation: {e}"))?;
-        if !out.status.success() {
-            return Err("Claude's dictation has closed: start the demo again".into());
+        let out = Command::new("tmux").arg("-S").arg(self.dir.join("sock")).args(args).output().map_err(|e| format!("Claude's dictation: {e}"))?;
+        if out.status.success() { Ok(String::from_utf8_lossy(&out.stdout).into()) } else { Err(CLOSED.into()) }
+    }
+    /// The screen, or an error when Claude Code is gone.
+    fn pane(&self) -> Result<String, String> {
+        let dead = self.tmux(&["display-message", "-p", "-t", "ear", "#{?pane_dead,status #{pane_dead_status} signal #{pane_dead_signal},}"])?;
+        if !dead.trim().is_empty() {
+            eprintln!("huddled: Claude's dictation closed by itself: {}", dead.trim());
+            return Err(CLOSED.into());
         }
-        Ok(String::from_utf8_lossy(&out.stdout).into())
+        self.tmux(&["capture-pane", "-p", "-t", "ear"])
     }
     fn screen(&self) -> Result<Screen, String> {
-        self.tmux(&["capture-pane", "-p", "-t", "ear"]).map(|p| read(&p))
+        for _ in 0..20 {
+            if let Some(s) = read(&self.pane()?) {
+                return Ok(s);
+            }
+            thread::sleep(TICK);
+        }
+        Err(CLOSED.into()) // no input box for a second: something else is open there
     }
     fn key(&self, key: &str) -> Result<(), String> {
         self.tmux(&["send-keys", "-t", "ear", key]).map(drop)
     }
+    fn lost(&self) -> bool {
+        self.dir.join("lost").exists()
+    }
+    /// What Claude submitted. It does not stay on disk.
     fn said(&self) -> Option<String> {
-        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(self.0.join("said")).ok()?).ok()?;
+        let v: serde_json::Value = serde_json::from_slice(&fs::read(self.dir.join("said")).ok()?).ok()?;
+        let _ = fs::remove_file(self.dir.join("said"));
         Some(v["prompt"].as_str()?.trim().into())
     }
-    /// Recording only starts on an empty box.
-    fn clear(&self) -> Result<(), String> {
-        let _ = std::fs::remove_file(self.0.join("said"));
-        self.tmux(&["send-keys", "-t", "ear", "-N", "8", "C-u"])?; // one empties a single row; ten minutes of talk, the most there can be, fill five
-        std::thread::sleep(TICK);
-        Ok(())
-    }
     fn start(&self) -> Result<(), String> {
-        for _ in 0..60 {
+        for _ in 0..100 {
             if !self.screen()?.busy {
                 break;
             }
-            std::thread::sleep(TICK); // after Esc Claude still transcribes for a moment, and Space does nothing
+            thread::sleep(TICK); // after Esc Claude still transcribes for a moment, and Space does nothing
         }
-        self.clear()?;
+        let _ = fs::remove_file(self.dir.join("said"));
+        let _ = fs::remove_file(self.dir.join("lost"));
+        self.tmux(&["send-keys", "-t", "ear", "-N", "8", "C-u"])?; // Space records only in an empty box. One C-u empties a single row; ten minutes of talk, the most there can be, fill five
+        thread::sleep(TICK);
         self.key("Space")?;
         let mut s = Screen::default();
         for _ in 0..60 {
@@ -76,96 +186,151 @@ impl Ear {
             if s.rec {
                 return Ok(());
             }
-            std::thread::sleep(TICK);
+            thread::sleep(TICK);
         }
-        Err(if s.notice.is_empty() { "Claude's dictation did not start".into() } else { s.notice })
+        Err(if s.notice.is_empty() { "Claude's dictation did not start: try again".into() } else { s.notice })
     }
-    /// Three words or more: Claude submits them itself. Fewer, or a recording that ended by itself, wait for Enter.
-    fn finish(&self) -> Result<String, String> {
+    /// All that was said, and Claude's message if the recording went wrong. Claude submits three words or more by itself. Fewer, or
+    /// a recording that ended by itself, stay in the box and are read there: Enter would submit "exit", which closes the session.
+    fn finish(&self) -> Result<(String, Option<String>), String> {
+        let mut note = self.lost().then(|| "The microphone was lost: what was heard so far is kept".to_string());
         if self.screen()?.rec {
             self.key("Space")?;
         }
-        let (mut idle, mut notice) = (0, String::new());
+        let mut idle = 0;
         for _ in 0..200 {
-            std::thread::sleep(TICK);
+            thread::sleep(TICK);
             if let Some(text) = self.said() {
-                return Ok(text);
+                return Ok((text, note));
             }
             let s = self.screen()?;
             if s.rec || s.busy {
                 idle = 0;
                 continue;
             }
-            idle += 1;
             if !s.notice.is_empty() {
-                notice = s.notice;
+                note.get_or_insert(s.notice);
             }
-            if idle == 4 {
-                self.key("Enter")?;
-            }
-            if idle == 14 {
-                break;
+            idle += 1;
+            if idle >= if s.text.is_empty() { 14 } else { 4 } {
+                return Ok((s.text, note));
             }
         }
-        if notice.is_empty() { Ok(String::new()) } else { Err(notice) }
+        Ok((String::new(), note))
     }
 }
 
-#[tauri::command]
-pub fn dictation_ready() -> bool {
-    Ear::new().is_some()
+impl Drop for Ear {
+    fn drop(&mut self) {
+        drop(self.guard.stdin.take());
+        let _ = self.guard.wait();
+    }
 }
 
-/// Opens the microphone; answers the number its `dictation` events carry: `text` as you talk, `over` when Claude stopped by itself.
+/// Opens or closes the ear after a change of the settings, and at start. A recording that runs ends with the words heard so far.
+pub fn follow_settings(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        let d = app.state::<Dictation>();
+        let mut now = d.now.lock().unwrap();
+        let c = conf(&app); // read under the lock: the last change wins
+        let why = if c.dictation { missing() } else { None };
+        let on = c.dictation && why.is_none();
+        d.ready.store(on, Ordering::Relaxed);
+        let _ = app.emit("dictation-ready", on);
+        if std::mem::take(&mut now.live) {
+            let _ = app.emit("dictation", json!({ "seq": now.seq, "over": true }));
+        }
+        now.ear = None;
+        if !on {
+            sweep();
+        } else {
+            match Ear::open(&c.dictation_language) {
+                Ok(ear) => now.ear = Some(ear),
+                Err(e) => eprintln!("huddled: {e}"), // the next click tries again
+            }
+        }
+        if let Some(why) = why {
+            eprintln!("huddled: {why}");
+            let _ = app.emit("toast", why);
+        }
+    });
+}
+
+#[tauri::command]
+pub fn dictation_ready(d: tauri::State<Dictation>) -> bool {
+    d.ready.load(Ordering::Relaxed)
+}
+
+/// Opens the microphone; answers the number its `dictation` events carry: `text` as you talk, `over` when it stopped by itself.
 #[tauri::command]
 pub async fn dictation_start(app: AppHandle, id: String) -> Result<u64, String> {
-    let ear = Ear::new().ok_or("no dictation")?;
     gate(&app)?;
     find(&app, &id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<Dictation>();
-        let mut d = state.0.lock().unwrap();
-        if std::mem::take(&mut d.1) {
-            ear.key("Escape")?; // one microphone
-            std::thread::sleep(TICK);
+        let d = app.state::<Dictation>();
+        let mut now = d.now.lock().unwrap();
+        if !d.ready.load(Ordering::Relaxed) {
+            return Err("Dictation is off".into());
         }
-        ear.start()?;
-        *d = (d.0 + 1, true);
-        let (seq, app) = (d.0, app.clone());
-        std::thread::spawn(move || {
-            let mut last = String::new();
-            while *app.state::<Dictation>().0.lock().unwrap() == (seq, true) {
-                match ear.screen() {
-                    Ok(s) if s.rec => {
-                        if s.text != last {
-                            let _ = app.emit("dictation", json!({ "seq": seq, "text": s.text }));
-                            last = s.text;
-                        }
-                    }
-                    _ => {
-                        let _ = app.emit("dictation", json!({ "seq": seq, "over": true }));
-                        return;
-                    }
-                }
-                std::thread::sleep(TICK);
+        let ear = match now.ear.take() {
+            Some(ear) if ear.pane().is_ok() => ear,
+            old => {
+                drop(old);
+                Ear::open(&conf(&app).dictation_language)?
             }
-        });
+        };
+        if std::mem::take(&mut now.live) && ear.screen()?.rec {
+            ear.key("Escape")?; // one microphone
+            thread::sleep(TICK);
+        }
+        ear.start()?; // on an error the ear closes here, and the next click opens a new one
+        *now = Now { ear: Some(ear), seq: now.seq + 1, live: true };
+        let (seq, app) = (now.seq, app.clone());
+        thread::spawn(move || follow(&app, seq));
         Ok(seq)
     }).await.map_err(|e| e.to_string())?
 }
 
-/// Closes the microphone of recording `seq` (0: whichever runs). `keep`: answers all that was said; without it the recording is thrown away.
-#[tauri::command]
-pub async fn dictation_stop(app: AppHandle, seq: u64, keep: bool) -> Result<String, String> {
-    let ear = Ear::new().ok_or("no dictation")?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<Dictation>();
-        let mut d = state.0.lock().unwrap();
-        if !d.1 || (seq != 0 && seq != d.0) {
-            return Ok(String::new());
+/// Tells the widget what recording `seq` hears, until it ends.
+fn follow(app: &AppHandle, seq: u64) {
+    let mut last = String::new();
+    loop {
+        thread::sleep(TICK);
+        let d = app.state::<Dictation>();
+        let now = d.now.lock().unwrap();
+        let Some(ear) = now.ear.as_ref().filter(|_| now.live && now.seq == seq) else { return };
+        match ear.screen() {
+            Ok(s) if s.rec && !ear.lost() => {
+                if s.text != last {
+                    let _ = app.emit("dictation", json!({ "seq": seq, "text": s.text }));
+                    last = s.text;
+                }
+            }
+            _ => return drop(app.emit("dictation", json!({ "seq": seq, "over": true }))),
         }
-        d.1 = false;
-        if keep { ear.finish() } else { ear.key("Escape").map(|_| String::new()) }
+    }
+}
+
+/// Closes the microphone of recording `seq`. `keep`: answers all that was said, and a message if something went wrong; without it
+/// the recording is thrown away.
+#[tauri::command]
+pub async fn dictation_stop(app: AppHandle, seq: u64, keep: bool) -> Result<(String, Option<String>), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let d = app.state::<Dictation>();
+        let mut now = d.now.lock().unwrap();
+        if !now.live || seq != now.seq {
+            return Ok(Default::default());
+        }
+        now.live = false;
+        let Some(ear) = &now.ear else { return Ok(Default::default()) };
+        if keep {
+            return ear.finish();
+        }
+        if ear.screen()?.rec {
+            ear.key("Escape")?; // never in an idle session: twice opens a menu there
+        }
+        Ok(Default::default())
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -173,24 +338,42 @@ pub async fn dictation_stop(app: AppHandle, seq: u64, keep: bool) -> Result<Stri
 mod tests {
     use super::*;
 
-    /// Laid out like the real screen of Claude Code 2.1.357 in a 2000-column pane.
-    fn pane(state: &str, input: &str) -> String {
-        let rule = "─".repeat(2000);
-        format!("▝▜██████▀  Haiku 5.5\n\n{:>1998}\n{rule}\n❯\u{a0}{input}\n{rule}\n  ⏵⏵ auto mode on (shift+tab to cycle)\n\n", state)
+    /// The bottom of real screens of Claude Code 2.1.357, taken from the hidden session (2000 columns).
+    macro_rules! real {
+        ($name:literal) => { read(include_str!(concat!("../../../tests/fixtures/dictation/", $name, ".txt"))).unwrap() };
     }
 
     #[test]
-    fn screen_of_the_ear() {
-        let s = read(&pane("● REC · tap to send", "corrige le bug\n  dans le middleware"));
-        assert_eq!((s.rec, s.busy, s.text.as_str()), (true, false, "corrige le bug dans le middleware"));
-        assert_eq!(read(&pane("● REC · tap to send", "")).text, "");
-        assert!(read(&pane("Transcribing…", "corrige")).busy);
-        let s = read(&pane("dictation stopped: lost the microphone", "Try \"fix lint errors\""));
-        assert_eq!((s.rec, s.busy, s.notice.as_str()), (false, false, "dictation stopped: lost the microphone"));
-        assert_eq!(read(&pane("ctrl+y to paste deleted text", "")).notice, "");
-        // What you say, or an older line of the conversation, is never taken for the state.
-        assert!(!read(&pane("", "● REC · tap to send")).rec);
-        assert_eq!(read(&format!("● REC\n{}\n❯\n", "─".repeat(2000))), Screen::default());
-        assert_eq!(read("shell gone"), Screen::default());
+    fn real_screens() {
+        let s = real!("recording");
+        assert_eq!((s.rec, s.busy, s.notice.as_str(), s.text.as_str()), (true, false, "", "lance les tests et"));
+        let s = real!("transcribing");
+        assert_eq!((s.rec, s.busy, s.notice.as_str(), s.text.as_str()), (false, true, "", "lance les tests et fait un commit."));
+        assert_eq!(real!("idle"), Screen::default()); // the example in the box is not something you said
+        let s = real!("message");
+        assert_eq!((s.rec, s.busy, s.notice.as_str(), s.text.as_str()), (false, false, "dictation stopped: lost the microphone", ""));
+        assert_eq!(real!("message-connection").notice.split(':').next(), Some("Voice stream error"));
+        let s = real!("hint"); // other hints show where the messages do; the words of a blocked prompt come back into the box
+        assert_eq!((s.rec, s.busy, s.notice.as_str(), s.text.as_str()), (false, false, "", "corrige le bug."));
+        let ask = include_str!("../../../tests/fixtures/dictation/trust.txt");
+        assert_eq!((read(ask), trust(ask)), (None, Some("Down")));
+        assert_eq!(trust(&ask.replace(" ❯ No", "   No").replace("   Yes", " ❯ Yes")), Some("Enter"));
+    }
+
+    #[test]
+    fn the_state_is_never_taken_from_what_you_say() {
+        let rule = "─".repeat(2000);
+        let s = read(&format!("{}\n{rule}\n❯\u{a0}● REC · tap to send\n  Transcribing…\n{rule}\n", " ".repeat(1998))).unwrap();
+        assert_eq!((s.rec, s.busy, s.text.as_str()), (false, false, "● REC · tap to send Transcribing…"));
+        assert_eq!(read(&format!("● REC\n{rule}\n❯\n")), Some(Screen::default())); // a line of the conversation
+        assert_eq!(read("shell gone"), None);
+    }
+
+    #[test]
+    fn only_a_claude_ai_account() {
+        assert!(signed_in(br#"{"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty"}"#));
+        for no in [r#"{"loggedIn": true, "authMethod": "api_key"}"#, r#"{"loggedIn": false, "authMethod": "none"}"#, ""] {
+            assert!(!signed_in(no.as_bytes()), "{no}");
+        }
     }
 }

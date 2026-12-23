@@ -112,7 +112,21 @@ pub struct Config {
     pub permission_tools: Vec<String>,
     /// Summarize on every Stop (one haiku run per turn end) and show its "current state" bullet as the Done subtitle. Off by default.
     pub auto_summary: bool,
+    /// Dictation into the reply box, through Claude Code: the voice goes to Anthropic. Off by default.
+    pub dictation: bool,
+    /// One of `LANGUAGES`.
+    pub dictation_language: &'static str,
     pub remote: Remote,
+}
+
+/// What Claude Code's dictation understands (code.claude.com/docs/en/voice-dictation). Any other language would silently become English.
+pub const LANGUAGES: [&str; 20] = [
+    "Czech", "Danish", "Dutch", "English", "French", "German", "Greek", "Hindi", "Indonesian", "Italian", "Japanese", "Korean", "Norwegian", "Polish", "Portuguese", "Russian", "Spanish", "Swedish",
+    "Turkish", "Ukrainian",
+];
+
+fn language(v: &str) -> Option<&'static str> {
+    LANGUAGES.into_iter().find(|l| l.eq_ignore_ascii_case(v))
 }
 
 /// Longest hook wait: a day, so a request stays answerable from the widget or phone until answered. The installer gives the hook 5 s more.
@@ -136,6 +150,8 @@ impl Default for Config {
             theme: Theme { bg: "#1a1a1a".into(), card: "#242424".into(), accent: "#d4f53c".into(), muted: "#a0a0a0".into(), working: "#e8e8e8".into(), done: "#2dd4bf".into(), idle: "#a0a0a0".into() },
             permission_tools: vec![],
             auto_summary: false,
+            dictation: false,
+            dictation_language: "English",
             remote: Remote::default(),
         }
     }
@@ -300,7 +316,7 @@ pub fn list_sounds(dirs: &[PathBuf]) -> Vec<(String, String)> {
 
 /// A settings-panel edit, validated and clamped like the parser: (table, key, TOML value). None: unknown key or bad value.
 pub fn setting(key: &str, v: &str) -> Option<(&'static str, &'static str, String)> {
-    let k = ["size", "scale", "sound", "sound_volume", "permission_timeout_secs", "question_timeout_secs", "auto_summary", "game_mode", "always_on_top", "accent", "width", "height"].into_iter().find(|k| *k == key)?;
+    let k = ["size", "scale", "sound", "sound_volume", "permission_timeout_secs", "question_timeout_secs", "auto_summary", "game_mode", "always_on_top", "dictation", "dictation_language", "accent", "width", "height"].into_iter().find(|k| *k == key)?;
     let num = |lo: f64, hi: f64| v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| n.clamp(lo, hi).to_string());
     let val = match k {
         "size" => format!("\"{}\"", Size::parse(v)?.name()),
@@ -309,6 +325,7 @@ pub fn setting(key: &str, v: &str) -> Option<(&'static str, &'static str, String
         "width" => v.parse::<f64>().ok().filter(|n| n.is_finite())?.clamp(MIN_SIZE.0, MAX_SIZE.0).round().to_string(),
         "height" => v.parse::<f64>().ok().filter(|n| n.is_finite())?.clamp(MIN_SIZE.1, MAX_SIZE.1).round().to_string(),
         "permission_timeout_secs" | "question_timeout_secs" => num(5.0, MAX_WAIT_SECS)?,
+        "dictation_language" => format!("\"{}\"", language(v)?),
         "accent" => format!("\"{}\"", color(&format!("\"{v}\""))?),
         _ => v.parse::<bool>().ok()?.to_string(),
     };
@@ -337,6 +354,8 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
                 ("", "scale") => v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|x| c.scale = x.clamp(0.75, 1.5)).is_some(),
                 ("", "sound") => v.parse().map(|x| c.sound = x).is_ok(),
                 ("", "auto_summary") => v.parse().map(|x| c.auto_summary = x).is_ok(),
+                ("", "dictation") => v.parse().map(|x| c.dictation = x).is_ok(),
+                ("", "dictation_language") => str_val(v).and_then(|x| language(&x)).map(|x| c.dictation_language = x).is_some(),
                 ("", "game_mode") => v.parse().map(|x| c.game_mode = x).is_ok(),
                 ("", "always_on_top") => v.parse().map(|x| c.always_on_top = x).is_ok(),
                 ("", "sound_volume") => v.parse::<f32>().map(|x| c.sound_volume = x.clamp(0.0, 1.0)).is_ok(),
@@ -465,6 +484,16 @@ mod tests {
         assert_eq!((c.sound_done.as_deref(), c.permission_tools), (Some("/a/b.oga"), vec!["Bash".into(), "Write".into()]));
         assert_eq!((c.theme.bg.as_str(), c.theme.accent.as_str(), c.theme.card.as_str()), ("#000", "#ff00aa", "#242424"));
         assert_eq!((c.theme.done.as_str(), c.theme.working.as_str()), ("#0f0", "#e8e8e8"));
+    }
+
+    #[test]
+    fn dictation_keys() {
+        assert_eq!((parse("").0.dictation, parse("").0.dictation_language), (false, "English"));
+        assert_eq!(parse("dictation = true\ndictation_language = \"french\"\n"), (Config { dictation: true, dictation_language: "French", ..Config::default() }, vec![]));
+        assert_eq!(parse("dictation = 1\ndictation_language = \"Klingon\"\n").1.len(), 2);
+        assert_eq!(setting("dictation", "true"), Some(("", "dictation", "true".into())));
+        assert_eq!(setting("dictation_language", "French"), Some(("", "dictation_language", "\"French\"".into())));
+        assert_eq!(setting("dictation_language", "Klingon"), None);
     }
 
     #[test]
