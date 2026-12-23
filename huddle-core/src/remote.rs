@@ -201,6 +201,11 @@ mod tests {
     }
 
     #[test]
+    fn the_web_page_reaches_no_dictation() {
+        assert!(!COMMANDS.iter().any(|c| c.starts_with("dictation") || *c == "set_setting"));
+    }
+
+    #[test]
     fn local_url_needs_a_valid_bind() {
         assert_eq!(local_url(Some("127.0.0.1:7879")).as_deref(), Some("http://localhost:7879"));
         assert_eq!(local_url(Some("0.0.0.0:7879")), None);

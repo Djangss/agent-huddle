@@ -45,11 +45,12 @@ fn read(pane: &str) -> Option<Screen> {
     let above = lines[..at].iter().rev().skip_while(rule).find(|l| !l.trim().is_empty());
     let below = lines[at..].iter().skip_while(|l| !rule(l));
     let states: Vec<&str> = above.into_iter().chain(below).filter_map(|l| l.trim_end().rsplit_once(&" ".repeat(100))).map(|(_, s)| s.trim()).collect();
-    let state = |begin: &str| states.iter().find(|s| s.starts_with(begin));
+    let shows = |begin: &str| states.iter().any(|s| s.starts_with(begin));
     Some(Screen {
-        rec: state("● REC").is_some(),
-        busy: state("Transcribing").is_some(),
-        notice: ABOUT.iter().find_map(|a| state(a)).map_or(String::new(), |s| s.to_string()),
+        rec: shows("● REC"),
+        busy: shows("Transcribing"),
+        // "text kept · enter to send · dictation stopped after 1m with no new words": only the last part is about us
+        notice: states.iter().flat_map(|s| s.split(" · ")).find(|p| ABOUT.iter().any(|a| p.starts_with(a))).unwrap_or_default().into(),
         text: if text.starts_with("Try \"") { String::new() } else { text.trim().into() }, // an empty box shows an example
     })
 }
@@ -369,6 +370,8 @@ mod tests {
         let s = real!("message");
         assert_eq!((s.rec, s.busy, s.notice.as_str(), s.text.as_str()), (false, false, "dictation stopped: lost the microphone", ""));
         assert_eq!(real!("message-connection").notice.split(':').next(), Some("Voice stream error"));
+        let s = real!("message-kept");
+        assert_eq!((s.rec, s.busy, s.notice.as_str(), s.text.as_str()), (false, false, "dictation stopped after 1m with no new words", "Lance les tests et fais un commit."));
         let s = real!("hint"); // other hints show where the messages do; the words of a blocked prompt come back into the box
         assert_eq!((s.rec, s.busy, s.notice.as_str(), s.text.as_str()), (false, false, "", "corrige le bug."));
         let ask = include_str!("../../../tests/fixtures/dictation/trust.txt");
