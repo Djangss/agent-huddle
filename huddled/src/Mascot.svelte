@@ -8,7 +8,7 @@
   import { solid } from "./icons";
   import { activity, cue, fidgetDelay, mood, motion, reaction, sleepAfter, slow, type Act } from "./mood";
   import { character } from "./names";
-  import "./tick";
+  import { inSight } from "./tick";
   import { untrack } from "svelte";
   import { quiet } from "./pop";
   import { ui } from "./ui.svelte";
@@ -219,6 +219,7 @@
   onanimationend={(e) => e.target === e.currentTarget && (anim = anim === "gulp" ? "stretch" : "")}
   onpointerenter={() => live && !blip && blink("wink", 700)}
   onclick={(e) => live && !e.currentTarget.closest(".card, .row, .irow") && (e.stopPropagation(), pet())}
+  {@attach inSight}
 >
   {#if live}
     <span class="w" style:animation-delay={act === "search" ? "0s" : `-${seed.phase}ms, -${seed.bob}ms, -${seed.phase + seed.bob}ms`}><Blobatar {@attach eyes} name={appearance} {size} animate="always" expression={face} background={false} /></span>
@@ -258,6 +259,7 @@
   .m.loop.act-web:not(.calm) > .w { animation: web calc(3s / var(--tempo)) ease-in-out infinite alternate; }
   .m.loop.act-delegate:not(.calm) > .w { animation: delegate calc(2s / var(--tempo)) ease-in-out infinite alternate; }
   .m.loop.act-think:not(.calm) > .w { animation: think calc(3.6s / var(--tempo)) ease-in-out infinite alternate; }
+  .m:global([data-away]) > .w { animation-play-state: paused !important; } /* tick.ts: out of sight */
   .dim { opacity: 0.45; }
   .asleep { opacity: 0.7; }
   .pet { cursor: pointer; }
