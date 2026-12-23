@@ -4,7 +4,7 @@
   import { pushable, pushOn, resendPush, setPush } from "./push";
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
-  type S = { size: string; width: number; height: number; scale: number; sound: boolean; sound_volume: number; permission_timeout_secs: number; question_timeout_secs: number; auto_summary: boolean; game_mode: boolean; always_on_top: boolean; accent: string; sound_attention: string | null; sound_done: string | null };
+  type S = { size: string; width: number; height: number; scale: number; sound: boolean; sound_volume: number; permission_timeout_secs: number; question_timeout_secs: number; auto_summary: boolean; dictation: boolean; dictation_language: string; dictation_languages: string[]; game_mode: boolean; always_on_top: boolean; accent: string; sound_attention: string | null; sound_done: string | null };
   let { fail }: { fail: (e: unknown) => void } = $props();
   let s = $state<S | null>(null);
   // The daemon re-sends the whole config after every write, so the tray, Ctrl+= and edge drags show up here too.
@@ -24,7 +24,7 @@
   const togglePush = (el: HTMLInputElement) => setPush(el.checked).catch((e) => (fail(e), pushOn())).then((v) => (el.checked = notif = v));
   const kind = (k: string, on: boolean) => { save({ push: KINDS.map((x) => x[0]).filter((x) => (x === k ? on : dev.push.includes(x))) }); resendPush().catch(fail); };
   let sounds = $state<[string, string][]>([]);
-  let open = $state<"" | "attention" | "done">("");
+  let open = $state<"" | "attention" | "done" | "language">("");
   const pick = (which: "attention" | "done", path: string | null) => { open = ""; invoke("set_sound", { attention: which === "attention", path }).catch(fail); };
   const toggleList = (which: "attention" | "done") => {
     open = open === which ? "" : which;
@@ -71,6 +71,20 @@
     {@render soundRow("Done sound", "done", s.sound_done)}
     {@render secs("Permission wait", "permission_timeout_secs", s.permission_timeout_secs)}
     {@render secs("Question wait", "question_timeout_secs", s.question_timeout_secs)}
+    <div class="item box">
+      <label class="head"><span class="name">Dictation</span><input type="checkbox" class="switch" checked={s.dictation} onchange={(e) => set("dictation", e.currentTarget.checked)} /></label>
+      <p class="note">A microphone in the reply box, here and on the web page. Your voice is sent to Anthropic. Needs tmux and Claude Code signed in to a claude.ai account.</p>
+      {#if s.dictation}
+        <span class="head"><span class="name">Language</span>
+          <button class="btn pick" aria-expanded={open === "language"} onclick={() => (open = open === "language" ? "" : "language")}>{s.dictation_language} <Icon name="chevron-down" size={12} /></button>
+        </span>
+        {#if open === "language"}
+          <ul class="sounds">
+            {#each s.dictation_languages as l (l)}<li class:on={l === s.dictation_language}><button class="opt" onclick={() => { open = ""; set("dictation_language", l); }}>{l}</button></li>{/each}
+          </ul>
+        {/if}
+      {/if}
+    </div>
     {@render toggle("Auto summary", s.auto_summary, (el) => set("auto_summary", el.checked))}
     {@render toggle("Always on top", s.always_on_top, (el) => set("always_on_top", el.checked))}
     {@render toggle("Game mode", s.game_mode, (el) => set("game_mode", el.checked))}

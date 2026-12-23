@@ -110,19 +110,23 @@ pub struct Config {
     pub theme: Theme,
     /// Empty = every tool that raises PermissionRequest.
     pub permission_tools: Vec<String>,
-    /// argv of the dictation toggle (`["whisrs", "toggle"]` when unset and whisrs exists); `[]` disables the mic button.
-    pub dictate_command: Option<Vec<String>>,
     /// Summarize on every Stop (one haiku run per turn end) and show its "current state" bullet as the Done subtitle. Off by default.
     pub auto_summary: bool,
+    /// Dictation into the reply box, through Claude Code: the voice goes to Anthropic. Off by default.
+    pub dictation: bool,
+    /// One of `LANGUAGES`.
+    pub dictation_language: &'static str,
     pub remote: Remote,
 }
 
-impl Config {
-    /// The dictation command to run, or None (button hidden): the configured one if its program exists, else whisrs.
-    pub fn dictate(&self, path: &str) -> Option<Vec<String>> {
-        let cmd = self.dictate_command.clone().unwrap_or_else(|| vec!["whisrs".into(), "toggle".into()]);
-        crate::act::which(path, cmd.first()?).map(|_| cmd)
-    }
+/// What Claude Code's dictation understands (code.claude.com/docs/en/voice-dictation). Any other language would silently become English.
+pub const LANGUAGES: [&str; 20] = [
+    "Czech", "Danish", "Dutch", "English", "French", "German", "Greek", "Hindi", "Indonesian", "Italian", "Japanese", "Korean", "Norwegian", "Polish", "Portuguese", "Russian", "Spanish", "Swedish",
+    "Turkish", "Ukrainian",
+];
+
+fn language(v: &str) -> Option<&'static str> {
+    LANGUAGES.into_iter().find(|l| l.eq_ignore_ascii_case(v))
 }
 
 /// Longest hook wait: a day, so a request stays answerable from the widget or phone until answered. The installer gives the hook 5 s more.
@@ -145,8 +149,9 @@ impl Default for Config {
             always_on_top: true,
             theme: Theme { bg: "#1a1a1a".into(), card: "#242424".into(), accent: "#d4f53c".into(), muted: "#a0a0a0".into(), working: "#e8e8e8".into(), done: "#2dd4bf".into(), idle: "#a0a0a0".into() },
             permission_tools: vec![],
-            dictate_command: None,
             auto_summary: false,
+            dictation: false,
+            dictation_language: "English",
             remote: Remote::default(),
         }
     }
@@ -311,7 +316,7 @@ pub fn list_sounds(dirs: &[PathBuf]) -> Vec<(String, String)> {
 
 /// A settings-panel edit, validated and clamped like the parser: (table, key, TOML value). None: unknown key or bad value.
 pub fn setting(key: &str, v: &str) -> Option<(&'static str, &'static str, String)> {
-    let k = ["size", "scale", "sound", "sound_volume", "permission_timeout_secs", "question_timeout_secs", "auto_summary", "game_mode", "always_on_top", "accent", "width", "height"].into_iter().find(|k| *k == key)?;
+    let k = ["size", "scale", "sound", "sound_volume", "permission_timeout_secs", "question_timeout_secs", "auto_summary", "game_mode", "always_on_top", "dictation", "dictation_language", "accent", "width", "height"].into_iter().find(|k| *k == key)?;
     let num = |lo: f64, hi: f64| v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| n.clamp(lo, hi).to_string());
     let val = match k {
         "size" => format!("\"{}\"", Size::parse(v)?.name()),
@@ -320,6 +325,7 @@ pub fn setting(key: &str, v: &str) -> Option<(&'static str, &'static str, String
         "width" => v.parse::<f64>().ok().filter(|n| n.is_finite())?.clamp(MIN_SIZE.0, MAX_SIZE.0).round().to_string(),
         "height" => v.parse::<f64>().ok().filter(|n| n.is_finite())?.clamp(MIN_SIZE.1, MAX_SIZE.1).round().to_string(),
         "permission_timeout_secs" | "question_timeout_secs" => num(5.0, MAX_WAIT_SECS)?,
+        "dictation_language" => format!("\"{}\"", language(v)?),
         "accent" => format!("\"{}\"", color(&format!("\"{v}\""))?),
         _ => v.parse::<bool>().ok()?.to_string(),
     };
@@ -348,13 +354,14 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
                 ("", "scale") => v.parse::<f64>().ok().filter(|n| n.is_finite()).map(|x| c.scale = x.clamp(0.75, 1.5)).is_some(),
                 ("", "sound") => v.parse().map(|x| c.sound = x).is_ok(),
                 ("", "auto_summary") => v.parse().map(|x| c.auto_summary = x).is_ok(),
+                ("", "dictation") => v.parse().map(|x| c.dictation = x).is_ok(),
+                ("", "dictation_language") => str_val(v).and_then(|x| language(&x)).map(|x| c.dictation_language = x).is_some(),
                 ("", "game_mode") => v.parse().map(|x| c.game_mode = x).is_ok(),
                 ("", "always_on_top") => v.parse().map(|x| c.always_on_top = x).is_ok(),
                 ("", "sound_volume") => v.parse::<f32>().map(|x| c.sound_volume = x.clamp(0.0, 1.0)).is_ok(),
                 ("", "sound_attention") => str_val(v).map(|x| c.sound_attention = Some(x)).is_some(),
                 ("", "sound_done") => str_val(v).map(|x| c.sound_done = Some(x)).is_some(),
                 ("", "permission_tools") => str_array(v).map(|x| c.permission_tools = x).is_some(),
-                ("", "dictate_command") => str_array(v).map(|x| c.dictate_command = Some(x)).is_some(),
                 ("remote", "enabled") => v.parse().map(|x| c.remote.enabled = x).is_ok(),
                 ("remote", "bind") => str_val(v).map(|x| c.remote.bind = x).is_some(),
                 ("remote", "force_bind") => v.parse().map(|x| c.remote.force_bind = x).is_ok(),
@@ -448,8 +455,8 @@ mod tests {
     fn set_value_with_quotes_and_hash() {
         // the old value holds a '#' inside quotes: the comment after it must survive, not be cut at the string's '#'
         assert_eq!(set_value(FILE, "theme", "bg", "\"#111\"").lines().nth(6), Some("bg = \"#111\" # dark # really"));
-        let t = set_value("dictate_command = [\"a\"]\n", "", "sound_done", "\"/x/a \\\"b\\\" #1.oga\"");
-        assert_eq!(t, "dictate_command = [\"a\"]\nsound_done = \"/x/a \\\"b\\\" #1.oga\"\n");
+        let t = set_value("permission_tools = [\"a\"]\n", "", "sound_done", "\"/x/a \\\"b\\\" #1.oga\"");
+        assert_eq!(t, "permission_tools = [\"a\"]\nsound_done = \"/x/a \\\"b\\\" #1.oga\"\n");
     }
 
     #[test]
@@ -480,6 +487,16 @@ mod tests {
     }
 
     #[test]
+    fn dictation_keys() {
+        assert_eq!((parse("").0.dictation, parse("").0.dictation_language), (false, "English"));
+        assert_eq!(parse("dictation = true\ndictation_language = \"french\"\n"), (Config { dictation: true, dictation_language: "French", ..Config::default() }, vec![]));
+        assert_eq!(parse("dictation = 1\ndictation_language = \"Klingon\"\n").1.len(), 2);
+        assert_eq!(setting("dictation", "true"), Some(("", "dictation", "true".into())));
+        assert_eq!(setting("dictation_language", "French"), Some(("", "dictation_language", "\"French\"".into())));
+        assert_eq!(setting("dictation_language", "Klingon"), None);
+    }
+
+    #[test]
     fn auto_summary_key() {
         assert!(!parse("").0.auto_summary);
         assert_eq!(parse("auto_summary = true\n"), (Config { auto_summary: true, ..Config::default() }, vec![]));
@@ -497,22 +514,6 @@ mod tests {
         assert!(parse("").0.always_on_top);
         assert_eq!(parse("always_on_top = false\n"), (Config { always_on_top: false, ..Config::default() }, vec![]));
         assert_eq!(setting("always_on_top", "false"), Some(("", "always_on_top", "false".into())));
-    }
-
-    #[test]
-    fn dictate_command_key() {
-        assert_eq!(parse("").0.dictate_command, None);
-        let (c, w) = parse("dictate_command = [\"nerd-dictation\", \"begin\"]\n");
-        assert!(w.is_empty(), "{w:?}");
-        assert_eq!(c.dictate_command, Some(vec!["nerd-dictation".into(), "begin".into()]));
-        assert_eq!(parse("dictate_command = []\n").0.dictate_command, Some(vec![]));
-        assert_eq!(parse("dictate_command = \"x\"\n").1.len(), 1);
-        // resolution: configured program must exist; unset falls back to whisrs on PATH; [] disables
-        assert_eq!(c.dictate("/usr/bin:/bin"), None);
-        let sh = Config { dictate_command: Some(vec!["sh".into(), "-c".into()]), ..Config::default() };
-        assert_eq!(sh.dictate("/bin:/usr/bin"), Some(vec!["sh".into(), "-c".into()]));
-        assert_eq!(Config { dictate_command: Some(vec![]), ..Config::default() }.dictate("/bin"), None);
-        assert_eq!(Config::default().dictate("/nonexistent"), None);
     }
 
     #[test]

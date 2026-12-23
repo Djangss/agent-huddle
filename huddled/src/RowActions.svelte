@@ -1,7 +1,6 @@
 <script lang="ts">
   import { invoke, web } from "./transport";
   import Icon from "./Icon.svelte";
-  import Mic from "./Mic.svelte";
   import type { Session } from "./types";
   // The buttons that end the first line of a card and of a row.
   let { s, fail }: { s: Session; fail: (e: unknown) => void } = $props();
@@ -21,11 +20,10 @@
   const menu = (e: MouseEvent) => (e.stopPropagation(), e.currentTarget!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: e.clientX, clientY: e.clientY })));
 </script>
 
-<Mic {s} {fail} />
 {#if web}<button class="ghost go" title="Actions" onclick={menu}><Icon name="ellipsis-horizontal" size={16} /></button>
 {:else}
-  <button class="ghost go" title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" size={16} /></button>
-  <button class="ghost go" class:danger={confirm} title={s.voice ? "Stop agent" : "Close session"} onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" size={16} />{/if}</button>
+  <button class="ghost go" title="Jump to terminal" onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" size={16} /></button>
+  <button class="ghost go" class:danger={confirm} title="Close session" onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" size={16} />{/if}</button>
 {/if}
 
 <style>

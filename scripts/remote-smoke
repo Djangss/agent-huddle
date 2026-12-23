@@ -45,6 +45,10 @@ else
   check "terminal: bad tab name 400" 400 "$(code -H "$H" -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/api/term?name=a:b")"
   check "terminal: other origin 403" 403 "$(code -H "$H" -H 'origin: https://evil.example.com' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$BASE/api/term?name=1")"
 fi
+ws=(-H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==')
+check "dictation without secret: 401" 401 "$(code "${ws[@]}" "$BASE/api/dictation?id=x&rate=16000")"
+check "dictation: other origin 403" 403 "$(code -H "$H" -H 'origin: https://evil.example.com' "${ws[@]}" "$BASE/api/dictation?id=x&rate=16000")"
+check "dictation: no origin 403" 403 "$(code -H "$H" "${ws[@]}" "$BASE/api/dictation?id=x&rate=16000")"
 check "frontend: index" 200 "$(code -H "$H" "$BASE/")"
 check "frontend: has the app div" yes "$(curl -s -H "$H" "$BASE/" | grep -q '<div id="app">' && echo yes)"
 check "frontend: a script of an older build: 404" 404 "$(code -H "$H" "$BASE/assets/gone-0000.js")"

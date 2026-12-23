@@ -6,14 +6,15 @@ import { entry } from "./fresh.ts";
 
 export const web = typeof window !== "undefined" && !("__TAURI_INTERNALS__" in window);
 
-/** Desktop-only getters: a browser has no window size, sound or microphone setting. */
-export const WEB_DEFAULTS: Record<string, unknown> = { get_size: "compact", get_muted: true, get_dictate: false };
+/** Desktop-only getters: a browser has no window size or sound setting. */
+export const WEB_DEFAULTS: Record<string, unknown> = { get_size: "compact", get_muted: true };
 
 /** Reconnect delay in ms after `attempt` failed tries. */
 export const backoff = (attempt: number) => Math.min(30000, 500 * 2 ** attempt);
 
 async function post<T>(cmd: string, body: BodyInit, type: string, extra: Record<string, string> = {}): Promise<T> {
-  const r = await fetch(`/api/${cmd}`, { method: "POST", credentials: "include", headers: { ...extra, "content-type": type }, body });
+  const keepalive = cmd === "set_draft" && String(body).length < 16000; // it still arrives when the page closes; a browser allows this for 64 KB
+  const r = await fetch(`/api/${cmd}`, { method: "POST", credentials: "include", keepalive, headers: { ...extra, "content-type": type }, body });
   const text = await r.text();
   let data: unknown = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* not JSON: a proxy page */ }

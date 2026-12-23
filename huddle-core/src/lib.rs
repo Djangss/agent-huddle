@@ -14,7 +14,6 @@ use std::collections::BTreeMap;
 pub mod switch;
 pub mod usage;
 pub use usage::{apply_codex_tail, apply_statusline, Limit, Usage};
-pub mod voice;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -258,7 +257,7 @@ pub struct Session {
     /// Tool calls of the current turn, oldest first, at most STEPS. Cleared by the next prompt.
     #[serde(default)]
     pub steps: Vec<Step>,
-    /// Unsent text per field ("reply", "answer"), shared by the widget and the phone. Empty text has no entry.
+    /// Unsent text per field ("reply", "ask"), shared by the widget and the phone. Empty text has no entry.
     #[serde(default)]
     pub drafts: BTreeMap<String, String>,
     #[serde(default)]
@@ -304,11 +303,6 @@ pub struct Session {
     /// First line of the last reply (Stop).
     #[serde(default)]
     pub reply: Option<String>,
-    /// whisrs voice agent name and its `claude attach` id (background session listed in whisrs' agents.json).
-    #[serde(default)]
-    pub voice: Option<String>,
-    #[serde(default)]
-    pub bg_id: Option<String>,
     /// Path of the session transcript (hook `transcript_path`); read for summaries.
     #[serde(default)]
     pub transcript: Option<String>,
@@ -715,7 +709,7 @@ impl Session {
     /// A message for this session waits for the turn's end instead of being typed now: in tmux and busy.
     /// Not after an API error: no turn end will come.
     pub fn can_queue(&self) -> bool {
-        self.tmux_pane.is_some() && self.voice.is_none() && !self.can_reply() && !matches!(self.state, State::Error | State::Ended)
+        self.tmux_pane.is_some() && !self.can_reply() && !matches!(self.state, State::Error | State::Ended)
     }
 
     pub fn enqueue(&mut self, text: String) -> Result<(), String> {
@@ -756,9 +750,6 @@ impl Session {
     }
 
     pub fn title(&self) -> String {
-        if let Some(v) = &self.voice {
-            return v.clone();
-        }
         self.task.as_ref().map_or_else(|| self.dir.clone(), |t| format!("{} · {t}", self.dir))
     }
 
@@ -786,7 +777,7 @@ impl Session {
             todos: vec![], last_tool: None, subtitle: String::new(), output: vec![], progress_label: String::new(),
             done: 0, total: 0, state: State::Idle, question: None, todo: vec![], pending: None, alert: None, chips: vec![], mode: String::new(),
             denied: 0, fails: 0, fail_tool: String::new(), fail_run: 0, tests: None, pushed: false, files: vec![], subs: vec![], queue: vec![], queued: vec![], asked: false, queue_sent: None, stopped: false, running: None, steps: vec![], drafts: BTreeMap::new(),
-            compacting: false, ctx_pct: None, model: None, effort: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, worktree_root: None, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, pr_watch: pr::Watch::default(), pr_more: vec![], reply: None, voice: None, bg_id: None, transcript: None, tmux_pane: None, term_program: None, ppid: None, agent: None,
+            compacting: false, ctx_pct: None, model: None, effort: None, ctx_exact_at: None, ctx_window: None, branch: None, worktree: false, worktree_root: None, repo: None, pr_url: None, exchanges: vec![], issue: None, pr: None, pr_watch: pr::Watch::default(), pr_more: vec![], reply: None, transcript: None, tmux_pane: None, term_program: None, ppid: None, agent: None,
             updated_at: now, ended_at: None,
         }
     }
@@ -812,7 +803,6 @@ impl Session {
             s if s != State::Working && self.alert.is_some() => self.alert.as_ref().map(|a| a.detail.clone()).unwrap_or_default(),
             State::Working if self.stopped => format!("{} subagent{} working", self.running(), if self.running() == 1 { "" } else { "s" }),
             State::Waiting => "Needs attention".into(),
-            State::Done if self.voice.is_some() => self.reply.clone().unwrap_or_else(|| "Done".into()),
             State::Done => "Done".into(),
             State::Idle if self.exchanges.is_empty() => spark(&self.id).into(),
             State::Idle => "Idle".into(),
@@ -918,7 +908,7 @@ impl Session {
         if !self.files.is_empty() {
             c.push(chip("pencil-square", format!("{} file{}", self.files.len(), if self.files.len() == 1 { "" } else { "s" }), ""));
         }
-        if let (State::Done, None, Some(r), None, true) = (self.state, &self.question, &self.reply, &self.voice, self.todo.is_empty()) {
+        if let (State::Done, None, Some(r), true) = (self.state, &self.question, &self.reply, self.todo.is_empty()) {
             c.push(status("check-circle", short(r, 40), "ok"));
         }
         c
@@ -996,10 +986,8 @@ pub fn sync_codex_trust(x: &mut Session, visible: bool) -> bool {
 pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     let Some(id) = s(ev, "session_id") else { return };
     let Some(name) = s(ev, "event").or_else(|| s(ev, "hook_event_name")) else { return };
-    // Background (`claude --bg`) sessions run with CLAUDE_CODE_SESSION_ATTENDED=0, which huddle-hook forwards as `attended`; they never show,
-    // unless the daemon tagged them as a whisrs voice agent (`voice`, `bg_id`; see voice::Voices::tag).
-    let voice = s(ev, "voice");
-    if (s(ev, "attended") == Some("0") && voice.is_none()) || name == "SessionEnd" {
+    // Background (`claude --bg`) sessions run with CLAUDE_CODE_SESSION_ATTENDED=0, which huddle-hook forwards as `attended`; they never show.
+    if s(ev, "attended") == Some("0") || name == "SessionEnd" {
         sessions.retain(|x| x.id != id);
         return;
     }
@@ -1018,9 +1006,6 @@ pub fn apply(sessions: &mut Vec<Session>, ev: &Value, now: u64) {
     });
     let x = &mut sessions[i];
     x.updated_at = now;
-    if let Some(v) = voice {
-        (x.voice, x.bg_id) = (Some(v.into()), s(ev, "bg_id").map(Into::into));
-    }
     if let Some(c) = s(ev, "cwd") {
         if s(ev, "agent") == Some("codex") && x.start_cwd.is_none() {
             x.start_cwd = Some(c.into());

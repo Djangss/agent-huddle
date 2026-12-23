@@ -418,9 +418,9 @@ pub fn due(sessions: &mut [Session], now: u64) -> Vec<String> {
     urls
 }
 
-/// Can a message for this session go through the queue: in tmux, not a voice agent, and a turn end or a prompt will come.
+/// Can a message for this session go through the queue: in tmux, and a turn end or a prompt will come.
 fn takes_queue(x: &Session) -> bool {
-    x.tmux_pane.is_some() && x.voice.is_none() && !matches!(x.state, State::Error | State::Ended)
+    x.tmux_pane.is_some() && !matches!(x.state, State::Error | State::Ended)
 }
 
 pub const NOT_ITS_PR: &str = "this PR is not one of the agent's";

@@ -55,7 +55,7 @@ Any program on the PC can reach it, under any user account. Use it on a personal
 3. **User allowlist** (optional). A second check on who your sign-in says you are, so another user of the same identity provider cannot get in.
 4. **Root.** `new_session` and `complete_path` only accept folders inside `root`, after resolving `..` and symlinks, also for `resume`. `clean_merged`, which deletes, needs the repo and every worktree folder inside it too. There is no flag to skip permission prompts.
 
-Only the commands the widget needs are served (`POST /api/<command>`); desktop-only ones (jump, open terminal, sounds, settings, voice) answer 404. Events arrive on the WebSocket `GET /api/events`. Pasted images are capped at 10 MiB; in the web page the paperclip next to Send picks photos or files. An image in another format (HEIC) or over the cap is re-encoded to JPEG first; any other file (`POST /api/save_upload`, up to 100 MiB) is saved under its own name in `~/.cache/agent-huddle/upload/<time>/`, and its path goes into the reply.
+Only the commands the widget needs are served (`POST /api/<command>`); desktop-only ones (jump, open terminal, sounds, settings) answer 404. Events arrive on the WebSocket `GET /api/events`. Pasted images are capped at 10 MiB; in the web page the paperclip next to Send picks photos or files. An image in another format (HEIC) or over the cap is re-encoded to JPEG first; any other file (`POST /api/save_upload`, up to 100 MiB) is saved under its own name in `~/.cache/agent-huddle/upload/<time>/`, and its path goes into the reply.
 
 In the detail view, tap the model name at the bottom to change the session's **model** or **effort** (`POST /api/set_model`, tmux sessions at their prompt only). The change is for that session: the default for new sessions is put back.
 
@@ -166,6 +166,20 @@ Open the HTTPS address, sign in, then **Add to Home Screen** (iOS Safari: Share;
 - **iOS:** sign-in in the installed app can bounce out to Safari. If the app opens to a sign-in loop, sign in once in Safari first, or use the page as a Safari bookmark.
 - The manifest is fetched with your sign-in cookie (`crossorigin="use-credentials"`), so a cookie-based proxy works.
 - While the PC is off or asleep the app shows "PC unreachable" and reconnects by itself.
+
+## Dictation
+
+With `dictation = true` on the PC ([CONFIG.md](CONFIG.md)) the reply box in the page has a microphone. **Your voice goes to the PC, and from there to Anthropic**: the page says so while it listens. It can be switched on only at the PC. How it works: [Dictation on the phone](HOW-IT-WORKS.md#dictation-on-the-phone).
+
+No button? The page must be open over HTTPS (or on localhost), and the PC needs `pw-cat`. "The microphone is blocked for this page" means that the browser or a proxy header refused it.
+
+`huddled` itself sends no header that blocks the microphone. Your proxy must:
+
+- pass the WebSocket `GET /api/dictation`, like `/api/events`, with the same secret and user headers;
+- if it sets `Permissions-Policy`, allow `microphone=(self)`;
+- if it sets a `Content-Security-Policy`, allow scripts from `'self'` and connections to `'self'` and to `wss://` on your own address.
+
+The socket has the locks above, and more: a request without an `Origin` is refused as well (403), an unknown session gets 404, a message over 16 KiB or more sound than real time ends the recording, one page records at a time, and nothing starts on the PC before all checks have passed.
 
 ## Notifications (Web Push)
 

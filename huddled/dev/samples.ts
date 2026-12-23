@@ -5,7 +5,7 @@ const now = Math.floor(Date.now() / 1000);
 const need = (icon: string, label: string, tone = "need"): Session["chips"] => [{ icon, label, tone, family: "need", url: null }];
 
 const session = (o: Partial<Session> & { id: string; dir: string }): Session => ({
-  cwd: `/home/dev/${o.dir}`, start_cwd: `/home/dev/${o.dir}`, repo: `/home/dev/${o.dir}`, branch: "main", ended_at: null, voice: null, task: null,
+  cwd: `/home/dev/${o.dir}`, start_cwd: `/home/dev/${o.dir}`, repo: `/home/dev/${o.dir}`, branch: "main", ended_at: null, task: null,
   subtitle: "", progress_label: "", done: 0, total: 0, state: "idle", question: null, todo: [], pending: null, chips: [], todos: [], output: [], steps: [],
   subs: [], exchanges: [], issue: null, pr: null, pr_watch: { view: null, auto: false }, ctx_pct: 32, ctx_exact_at: now, mode: "auto", model: "Opus 5.6",
   effort: "high", updated_at: now - 40, queued: [], tmux_pane: "%1", term_program: null, agent: null, ...o,

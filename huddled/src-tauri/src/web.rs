@@ -61,6 +61,7 @@ fn run(addr: std::net::SocketAddr, web: Web) {
         .route("/api/events", get(events))
         .route("/api/file", get(file))
         .route("/api/term", get(term))
+        .route("/api/dictation", get(dictate))
         // a static route wins over /api/{cmd}; its own body limit, bigger than a paste
         .route("/api/save_upload", post(upload).layer(DefaultBodyLimit::max(huddle_core::act::UPLOAD_MAX)))
         .route("/api/push_subscribe", post(push_subscribe))
@@ -254,11 +255,6 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
             set_filter(arg(a, "on")?);
             Ok(Value::Null)
         },
-        "get_flag" => ok(get_flag(arg(a, "name")?)),
-        "set_flag" => {
-            set_flag(arg(a, "name")?, arg(a, "on")?);
-            Ok(Value::Null)
-        },
         "answer" => {
             answer(app.clone(), arg(a, "id")?, arg(a, "choice")?);
             Ok(Value::Null)
@@ -285,6 +281,7 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
             push::unsubscribe(&arg::<String>(a, "endpoint")?);
             Ok(Value::Null)
         }
+        "dictation_ready" => ok(app.state::<dictation::Dictation>().page_ready.load(Ordering::Relaxed)),
         "term_enabled" => ok(conf(app).remote.terminal),
         "term_list" | "term_close" | "term_copy" if !conf(app).remote.terminal => Err("remote.terminal is off".into()),
         // Tabs are the tmux sessions with our prefix: they outlive the page, so a reload finds them again.
@@ -366,6 +363,66 @@ async fn file(State(w): State<Web>, Query(q): Query<FileQuery>) -> Response {
             (StatusCode::OK, h, bytes).into_response()
         }
         Err(e) => (StatusCode::NOT_FOUND, e).into_response(),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct DictateQuery {
+    id: String,
+    rate: u32,
+}
+
+/// The most sound in one frame; the page sends a tenth of a second at a time, under 10 KB.
+const SOUND_MAX: usize = 16 * 1024;
+
+/// One dictation recording: binary frames of the page's sound come in, the words go out on this socket and nowhere else.
+/// The auth layer ran before; nothing has started yet when a request is refused here.
+async fn dictate(State(w): State<Web>, Query(q): Query<DictateQuery>, h: HeaderMap, ws: WebSocketUpgrade) -> Response {
+    // The auth layer lets a request without Origin through, for curl. A browser always sends one here.
+    if !h.contains_key(header::ORIGIN) {
+        return (StatusCode::FORBIDDEN, "no Origin").into_response();
+    }
+    if !(8000..=48000).contains(&q.rate) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    if !w.app.state::<dictation::Dictation>().page_ready.load(Ordering::Relaxed) || find(&w.app, &q.id).is_err() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    ws.max_message_size(SOUND_MAX).max_frame_size(SOUND_MAX).on_upgrade(move |s| record(s, w.app, q.rate))
+}
+
+async fn record(mut s: WebSocket, app: AppHandle, rate: u32) {
+    use std::sync::mpsc::{sync_channel, TrySendError};
+    use std::time::Duration;
+    let one = app.state::<dictation::Dictation>().page.clone();
+    // The wait is for the page's own last recording, which may still be closing. A browser shows no body of a refused upgrade: say it here.
+    let Ok(Ok(turn)) = tokio::time::timeout(Duration::from_secs(3), one.acquire_owned()).await else {
+        let _ = s.send(Message::Text(json!({ "error": "Another device is dictating: only one can at a time" }).to_string().into())).await;
+        return;
+    };
+    let (sound, rx) = sync_channel(128); // full: a page that sends faster than it can talk
+    let (say, mut said) = tokio::sync::mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        dictation::page(&app, rate, rx, say);
+        drop(turn);
+    });
+    loop {
+        tokio::select! {
+            m = said.recv() => {
+                let Some(m) = m else { break };
+                let sent = tokio::time::timeout(Duration::from_secs(5), s.send(Message::Text(m.to_string().into()))).await;
+                if !matches!(sent, Ok(Ok(()))) { break }
+            }
+            m = s.recv() => {
+                let m = match m {
+                    Some(Ok(Message::Binary(b))) if b.len() % 2 == 0 => Some(b.to_vec()),
+                    Some(Ok(Message::Text(t))) if t.as_str() == "stop" => None,
+                    Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
+                    _ => break, // closed, broken, or not our page
+                };
+                if let Err(TrySendError::Full(_)) = sound.try_send(m) { break }
+            }
+        }
     }
 }
 

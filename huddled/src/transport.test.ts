@@ -9,5 +9,5 @@ test("backoff doubles then caps", () => {
 });
 
 test("desktop-only getters have web defaults", () => {
-  assert.deepEqual(Object.keys(WEB_DEFAULTS).sort(), ["get_dictate", "get_muted", "get_size"]);
+  assert.deepEqual(Object.keys(WEB_DEFAULTS).sort(), ["get_muted", "get_size"]);
 });

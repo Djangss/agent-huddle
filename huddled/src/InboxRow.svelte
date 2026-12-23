@@ -10,7 +10,7 @@
   // One agent in the list of the desktop web page: who, on what, and what matters now. Requests are answered in the detail.
   let { s, now, open, fresh = false, flash, selected = false, bye = false }: { s: Session; now: number; open: () => void; fresh?: boolean; flash?: string; selected?: boolean; bye?: boolean } = $props();
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
-  const task = $derived(s.voice ?? s.task ?? s.dir);
+  const task = $derived(s.task ?? s.dir);
   const kind = $derived(need && (s.pending ? { plan: "Plan", choice: "Choice", perm: "Permission", risky: "Permission" }[s.pending.kind] : need.label));
   const pr = $derived(s.pr_watch.view);
   // Working rows: goal + step; other rows keep gist (a done reply's first line says more).

@@ -469,20 +469,14 @@ fn internal_agents_are_ignored() {
 }
 
 #[test]
-fn background_sessions_drop_unless_voice_agent() {
+fn background_sessions_drop() {
     let mut v = vec![];
     apply(&mut v, &ev_s("bg", "UserPromptSubmit", serde_json::json!({"attended": "0", "prompt": "x"})), 1);
     assert!(v.is_empty());
-    let voice = serde_json::json!({"attended": "0", "voice": "claude", "bg_id": "b0000001", "cwd": "/home/u"});
-    apply(&mut v, &ev_s("vo", "UserPromptSubmit", voice.clone()), 2);
-    assert_eq!((v[0].voice.as_deref(), v[0].bg_id.as_deref(), v[0].title().as_str(), v[0].state), (Some("claude"), Some("b0000001"), "claude", State::Working));
-    apply(&mut v, &ev_s("vo", "Stop", serde_json::json!({"attended": "0", "voice": "claude", "last_assistant_message": "It is sunny.\nMore."})), 3);
-    assert_eq!((v[0].subtitle.as_str(), v[0].voice.as_deref()), ("It is sunny.", Some("claude")));
-    assert!(v[0].chips.iter().all(|c| c.icon != "check-circle"));
-    apply(&mut v, &ev_s("vo", "PermissionRequest", serde_json::json!({"tool_name": "Bash", "tool_input": {"command": "ls"}, "voice": "claude"})), 4);
-    assert_eq!((v[0].state, v[0].need().map(|c| c.icon.as_str())), (State::Waiting, Some("lock-closed")));
-    // an untagged background event (agent removed from agents.json) drops the card
-    apply(&mut v, &ev_s("vo", "PostToolUse", serde_json::json!({"attended": "0"})), 5);
+    // a shown session that goes to the background loses its card
+    apply(&mut v, &ev_s("fg", "UserPromptSubmit", serde_json::json!({"attended": "1", "prompt": "x"})), 2);
+    assert_eq!(v.len(), 1);
+    apply(&mut v, &ev_s("fg", "PostToolUse", serde_json::json!({"attended": "0"})), 3);
     assert!(v.is_empty());
 }
 

@@ -11,7 +11,8 @@ height = 560                   # custom only (160-3000)
 scale = 1.0                    # UI zoom, 0.75-1.5
 always_on_top = true           # keep the widget above other windows (KDE, X11); never applies to the web app
 game_mode = true               # no sound/notification while a fullscreen window is focused; one catch-up notice after
-# dictate_command = ["whisrs", "toggle"]       # mic button on terminal cards: argv of a tool that types at the cursor; [] hides it
+dictation = false              # a microphone in the reply box; your voice is sent to Anthropic (needs tmux and Claude Code signed in to claude.ai)
+dictation_language = "English" # the language you speak: Czech, French, German, Japanese... (list in docs/CONFIG.md)
 # sound_attention = "/path/to/attention.oga"   # default: the bundled thock.oga, for both
 # sound_done = "/path/to/done.oga"
 # permission_tools = ["Bash", "Write", "Edit"]   # only these tools raise permission cards; empty/absent = all

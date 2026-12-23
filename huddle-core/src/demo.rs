@@ -19,7 +19,7 @@ pub fn summary(cwd: &str) -> &'static str {
         Some("notes") => "Weekly digest drafted with this week's notes.\nFriday standup notes added.",
         Some("site") => "Docs pages rewritten and built.\nNo broken links left.",
         Some("api-gateway") => "Rate limiter added: 100 requests a minute per key.\nEnded before the load test.",
-        _ => "Listening for the next voice request.",
+        _ => "Nothing left to do here.",
     }
 }
 

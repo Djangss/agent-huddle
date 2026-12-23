@@ -2,8 +2,9 @@
   import { invoke, web } from "./transport";
   import Icon from "./Icon.svelte";
   import type { Session } from "./types";
-  import { ui, setDraft, history, pushHistory } from "./ui.svelte";
-  import { untrack } from "svelte";
+  import { spliced } from "./mic";
+  import { ui, setDraft, history, pushHistory, startMic, stopMic } from "./ui.svelte";
+  import { tick, untrack } from "svelte";
   let { s, fail, focus = false, hint = "Reply…", multi = false }: { s: Session; fail: (e: unknown) => void; focus?: boolean; hint?: string; multi?: boolean } = $props();
   // The draft lives in `ui` and huddled: switching sessions unmounts this field, a reload clears the page.
   let typed = $derived(ui.drafts[`${s.id}:reply`] ?? "");
@@ -20,7 +21,7 @@
   });
   $effect(() => {
     const id = s.id;
-    if (!typed.trim()) return;
+    if (!listening && !typed.trim()) return;
     ui.draft = id;
     return () => { if (ui.draft === id) ui.draft = null; };
   });
@@ -79,7 +80,7 @@
     return true;
   };
   const recall = (e: KeyboardEvent) => {
-    if (menu(e)) return true;
+    if (micKeys(e) || menu(e)) return true;
     const up = e.key === "ArrowUp" && (!typed || back >= 0), down = e.key === "ArrowDown" && back >= 0, h = history(s.id);
     if (!(up || down) || (up && !h.length)) return false;
     e.preventDefault();
@@ -89,14 +90,15 @@
   };
   // multi: grows to 8 lines, Enter sends, Shift+Enter starts a line.
   const keys = (e: KeyboardEvent) => {
-    if (menu(e)) return;
+    if (micKeys(e) || menu(e)) return;
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) e.preventDefault(), typed.trim() && send();
     else recall(e);
   };
   const grow = (el: HTMLTextAreaElement) => {
-    void typed;
+    void shown;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
+    if (mic) el.scrollTop = el.scrollHeight;
   };
   const send = () => {
     const text = typed;
@@ -150,6 +152,44 @@
     i.value = ""; // picking the same photo again still fires
     if (files.length) upload(files);
   };
+  // Dictation: what you say shows at the cursor, dim while you talk. It joins the draft when you stop, to read and fix before Send.
+  const mic = $derived(ui.mic?.id === s.id ? ui.mic : null);
+  const listening = $derived(!!mic);
+  const shown = $derived(mic ? spliced(mic).join("") : typed);
+  const me = Symbol(); // the field that opened the microphone closes it when it goes away
+  $effect(() => () => { if (ui.mic?.by === me) stopMic(fail); });
+  const finish = async (keep = true) => {
+    const at = await stopMic(fail, keep);
+    await tick();
+    if (at !== null) field?.setSelectionRange(at, at);
+    return at !== null;
+  };
+  const dictate = async () => {
+    if (mic) return finish();
+    const at = field?.selectionStart ?? typed.length, end = field?.selectionEnd ?? at;
+    if (!web || matchMedia("(hover: hover)").matches) field?.focus(); // on a touch screen the keyboard would open over the words
+    await startMic(s.id, typed.slice(0, at), typed.slice(end), me, fail);
+  };
+  // The dictation key (App): the field that listens stops, else the one it names starts.
+  $effect(() => {
+    const t = ui.talk;
+    if (t && (ui.mic ? ui.mic.by === me : t.id === s.id && t.open === !!multi)) (ui.talk = null), untrack(dictate);
+  });
+  // While it listens: Enter stops and sends, Esc throws the recording away, m stops. The field takes no typing meanwhile.
+  const micKeys = (e: KeyboardEvent) => {
+    const stop = e.key === "m" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey; // held down, it would stop what it just started
+    if (!mic || (e.key !== "Enter" && e.key !== "Escape" && !stop)) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "Enter") submit();
+    else finish(stop);
+    return true;
+  };
+  const submit = async () => {
+    const id = s.id;
+    if (mic && !(await finish())) return; // what went wrong is on screen: the words wait in the field
+    if (s.id === id && typed.trim()) send(); // another agent by now: the text waits in the first one's draft
+  };
   // Files dropped on this session's card (App routes the drop here).
   $effect(() => {
     const d = ui.drop;
@@ -158,11 +198,16 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
-<form class="reply" class:multi onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
-  {#if multi}<textarea bind:this={field} bind:value={typed} rows="1" onpaste={paste} onfocus={() => (focused = true)} onblur={() => ((focused = false), ui.reply === s.id && (ui.reply = null))} placeholder={hint} aria-label={hint} title="Enter sends, Shift+Enter starts a new line" onkeydown={keys} {@attach (el) => { if (focus) el.focus(); }} {@attach grow}></textarea>
-  {:else}<input class="field" bind:this={field} bind:value={typed} onpaste={paste} onfocus={() => (focused = true)} onblur={() => (focused = false)} placeholder={hint} title={hint} onkeydown={recall} {@attach (el) => { if (focus) el.focus(); }} />{/if}
+<form class="reply" class:multi onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), submit())}>
+  {#if multi}<textarea bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} class:listening rows="1" onpaste={paste} onfocus={() => (focused = true)} onblur={() => ((focused = false), ui.reply === s.id && (ui.reply = null))} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : hint} aria-label={hint} title="Enter sends, Shift+Enter starts a new line" onkeydown={keys} {@attach (el) => { if (focus) el.focus(); }} {@attach grow}></textarea>
+  {:else}<input class="field" class:listening bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} onpaste={paste} onfocus={() => (focused = true)} onblur={() => (focused = false)} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : hint} title={hint} onkeydown={recall} {@attach (el) => { if (focus) el.focus(); }} {@attach (el) => { void shown; if (listening) el.scrollLeft = el.scrollWidth; }} />{/if}
   {#if web}<label class="attach" title="Attach photos or files" aria-label="Attach photos or files"><Icon name="paper-clip" size={18} /><input type="file" multiple onchange={pick} /></label>{/if}
-  <button class="btn primary" disabled={!typed.trim()}>Send</button>
+  {#if ui.speech}<button type="button" class="ghost mic" class:on={listening} disabled={mic?.ending} aria-pressed={listening} title={listening ? "Stop (m), Esc discards" : "Dictate (m)"} aria-label={listening ? "Stop dictating" : "Dictate"} onmousedown={(e) => e.preventDefault()} onclick={dictate}><Icon name="microphone" size={16} /></button>{/if}
+  <button class="btn primary" disabled={!shown.trim()}>Send</button>
+  {#if web && mic}
+    <!-- A touch screen has no Esc, and shows no tooltip. -->
+    <div class="hears popup"><span role="status">{mic.ending ? "Writing the last words" : mic.seq ? "Listening" : "Starting: wait to speak"}. Your voice goes to Anthropic.</span><button type="button" class="btn" disabled={mic.ending} onclick={() => finish(false)}>Discard</button></div>
+  {/if}
   {#if open}
     <ul class="slash popup" role="listbox" aria-label="Commands" onmousedown={(e) => e.preventDefault()}>
       {#each matches as c, i (c.name)}
@@ -173,6 +218,8 @@
 </form>
 
 <style>
+  .hears { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+  @media (pointer: coarse) { .mic { min-width: 44px; min-height: 40px; } }
   .slash { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; z-index: 5; max-height: min(60vh, 260px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .slash li { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 6px; font-size: 12px; cursor: pointer; min-height: 20px; }
   .slash li.on { background: var(--btn); }
@@ -187,4 +234,9 @@
   .multi:focus-within { border-color: var(--lime-text); }
   textarea { flex: 1; min-width: 0; box-sizing: border-box; max-height: calc(8lh + 10px); resize: none; background: none; color: var(--text); border: 0; outline: 0; padding: 5px 8px; font: inherit; line-height: 1.45; scrollbar-width: thin; }
   .multi .attach { min-width: 32px; align-self: center; }
+  .listening { color: var(--muted); } /* not final yet */
+  .mic.on { position: relative; border-radius: 999px; background: color-mix(in srgb, var(--lime) 18%, transparent); }
+  .mic.on::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, var(--lime) 30%, transparent); animation: hear 1.6s ease-out infinite; pointer-events: none; }
+  @keyframes hear { from { transform: scale(1); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .mic.on::after { animation: none; } }
 </style>

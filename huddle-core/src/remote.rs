@@ -43,12 +43,12 @@ impl Default for Remote {
 }
 
 pub const COMMANDS: &[&str] = &[
-    "get_sessions", "get_usage", "codex_models", "get_theme", "get_recent", "demo_mode", "get_filter", "set_filter", "get_flag", "set_flag", "answer", "say", "summarize", "digest", "recent_dirs",
+    "get_sessions", "get_usage", "codex_models", "get_theme", "get_recent", "demo_mode", "get_filter", "set_filter", "answer", "say", "summarize", "digest", "recent_dirs",
     "complete_path", "new_session", "close_session", "save_paste", "home_dir",
     // The send-to-all panel (added after the spec); same power as `say`, kept for parity.
     "say_all", "broadcast_targets", "get_instruction", "set_instruction", "set_draft",
     // The web terminal's tabs (each a tmux session); they answer an error while `terminal` is off.
-    "term_enabled", "term_list", "term_close", "term_copy",
+    "dictation_ready", "term_enabled", "term_list", "term_close", "term_copy",
     // Web Push (#128); the subscription itself goes to POST /api/push_subscribe, which needs the Origin header.
     "push_key", "push_unsubscribe",
     // Model or effort of one session (#142): fixed names only, typed like `say`.
@@ -198,6 +198,11 @@ mod tests {
         assert!(check_bind("0.0.0.0:7878", true).is_ok());
         assert_eq!(check_bind("100.115.126.77:7878", false).unwrap().port(), 7878);
         assert!(check_bind("nope", false).is_err());
+    }
+
+    #[test]
+    fn the_web_page_neither_switches_dictation_on_nor_opens_the_pcs_microphone() {
+        assert!(!COMMANDS.iter().any(|c| (c.starts_with("dictation") && *c != "dictation_ready") || *c == "set_setting"));
     }
 
     #[test]

@@ -202,8 +202,6 @@ export interface Session {
   worktree_root?: string | null;
   /** set on Recent entries: when the session ended (unix s) */
   ended_at: number | null;
-  /** whisrs voice agent name */
-  voice: string | null;
   task: string | null;
   /** the first prompt's first line; missing from an older daemon */
   goal?: string | null;
@@ -230,7 +228,7 @@ export interface Session {
   /** set by `gh pr create` only, unlike `pr` */
   pr_url?: string | null;
   subs: Sub[];
-  /** Unsent text per field ("reply", "answer"), kept by huddled */
+  /** Unsent text per field ("reply", "ask"), kept by huddled */
   drafts?: Record<string, string>;
   exchanges: Exchange[];
   issue: Ref | null;
