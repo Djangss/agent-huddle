@@ -1,12 +1,16 @@
 //! Dictation into the reply box, written by Claude Code's own speech to text. A hidden Claude Code session with voice on ("the ear")
 //! records and transcribes; huddled presses its keys and reads its screen. No model turn ever runs there: a UserPromptSubmit hook
-//! writes what would be sent to `said` and blocks it. Desktop widget only: the web page has no route to these commands.
+//! writes what would be sent to `said` and blocks it. The widget's session stays open and hears the PC's microphone. The web page gets
+//! a second one for each recording, which hears only the sound the page sends.
 //! shortcut: it reads Claude Code's screen (checked on 2.1.357), an update can move things; replace it if Claude Code offers dictation to other programs.
 use super::*;
 use serde_json::json;
 use std::os::unix::fs::DirBuilderExt;
 use std::process::Child;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::time::Instant;
+use tokio::sync::{mpsc::UnboundedSender, Semaphore};
 
 const TICK: Duration = Duration::from_millis(50);
 const CLOSED: &str = "Claude's dictation has closed: click the microphone to start it again";
@@ -14,12 +18,30 @@ const CLOSED: &str = "Claude's dictation has closed: click the microphone to sta
 /// How Claude Code's messages about dictation begin. Its other hints show in the same place.
 const ABOUT: [&str; 6] = ["No audio", "No speech", "dictation stopped", "Dictation", "Voice", "Microphone"];
 
-#[derive(Default)]
+/// The folder of each hidden session. Always the same two: Claude Code remembers each folder it was told to trust.
+const WIDGET: &str = "agent-huddle-dictation";
+const PAGE: &str = "agent-huddle-dictation-page";
+
+/// A page that sends no sound for this long is gone, even if its connection never closed.
+const STALL: Duration = Duration::from_secs(5);
+/// Claude Code stops a recording after ten minutes; this holds if it ever does not.
+const LONGEST: Duration = Duration::from_secs(11 * 60);
+
 pub struct Dictation {
     /// On in the settings, and it can run here: the widget shows the microphone.
     ready: AtomicBool,
+    /// The same for the web page, which also needs PipeWire.
+    pub page_ready: AtomicBool,
+    /// One recording at a time for all web pages. Held until its session has closed.
+    pub page: Arc<Semaphore>,
     /// Held while the ear opens or closes and while a recording starts or stops: they never overlap.
     now: Mutex<Now>,
+}
+
+impl Default for Dictation {
+    fn default() -> Self {
+        Self { ready: Default::default(), page_ready: Default::default(), page: Arc::new(Semaphore::new(1)), now: Default::default() }
+    }
 }
 
 /// The last recording's number, and whether it still runs.
@@ -27,8 +49,8 @@ pub struct Dictation {
 struct Now { ear: Option<Ear>, seq: u64, live: bool }
 
 /// The hidden session: its folder, with the private tmux socket and `said`, and the process that ends it.
-/// `guard` waits on a pipe from huddled, so the session closes with huddled however huddled ends.
-struct Ear { dir: PathBuf, guard: Child }
+/// `guard` waits on a pipe from huddled, so the session closes with huddled however huddled ends. `mic`: where the page's sound goes.
+struct Ear { dir: PathBuf, guard: Child, mic: Option<fs::File> }
 
 /// What the ear's screen says.
 #[derive(Debug, Default, PartialEq)]
@@ -87,27 +109,42 @@ fn signed_in(status: &[u8]) -> bool {
     serde_json::from_slice(status).is_ok_and(|v: serde_json::Value| v["loggedIn"] == true && v["authMethod"] == "claude.ai")
 }
 
-/// Always the same folder: Claude Code remembers each folder it was told to trust. In memory (tmpfs), for this user only.
-fn dir() -> PathBuf {
-    PathBuf::from(env::var("XDG_RUNTIME_DIR").unwrap_or_default()).join("agent-huddle-dictation")
+/// In memory (tmpfs), for this user only.
+fn dir(name: &str) -> PathBuf {
+    PathBuf::from(env::var("XDG_RUNTIME_DIR").unwrap_or_default()).join(name)
 }
 
 /// Ends a session that a crash left behind.
-fn sweep() {
-    if dir().exists() {
-        let _ = Command::new("tmux").arg("-S").arg(dir().join("sock")).arg("kill-server").output();
-        let _ = fs::remove_dir_all(dir());
+fn sweep(name: &str) {
+    let dir = dir(name);
+    if dir.exists() {
+        let _ = Command::new("tmux").arg("-S").arg(dir.join("sock")).arg("kill-server").output();
+        let _ = fs::remove_dir_all(dir);
     }
+}
+
+/// The page's sound needs a pw-cat that reads raw sound.
+fn pipewire() -> bool {
+    Command::new("pw-cat").arg("--help").output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("--raw"))
 }
 
 /// Runs in the ear's folder. When the microphone goes away, the audio library fills stderr without end: that would ruin the
 /// screen, so it goes to a pipe that is always read, and the first line leaves the file `lost`.
 const RUN: &str = r#"mkfifo err; while grep -qm1 'Audio capture error'; do : > lost; done < err & exec "$@" 2> err"#;
 
+/// Ends the session when huddled closes the pipe. The trap: when systemd stops huddled it signals this process too, and the cleaning
+/// is still to be done. With a `sound` pipe, it also plays it as a private stream: no device, so no other program sees a microphone,
+/// and linked to nothing (`--target 0`) until Claude Code asks for it by name.
+const GUARD: &str = r#"trap '' INT TERM
+if [ -p "$0/sound" ]; then pw-cat -p --raw --format s16 --channels 1 --rate "$1" --target 0 -P "{ node.name = $2 node.dont-fallback = true node.dont-reconnect = true }" - < "$0/sound" & fi
+cat; tmux -S "$0/sock" kill-server; kill -KILL $!; rm -rf "$0""#;
+
 impl Ear {
-    fn open(language: &str) -> Result<Self, String> {
-        sweep();
-        let dir = dir();
+    /// `rate`: it hears `mic`, at this many samples a second, instead of the PC's microphone.
+    fn open(name: &str, language: &str, rate: Option<u32>) -> Result<Self, String> {
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+        sweep(name);
+        let dir = dir(name);
         let io = |e: std::io::Error| format!("Claude's dictation: {e}");
         fs::DirBuilder::new().mode(0o700).create(&dir).map_err(io)?;
         fs::write(dir.join("conf"), "set -g status off\nset -g focus-events on\nset -g remain-on-exit on\n").map_err(io)?;
@@ -116,11 +153,23 @@ impl Ear {
             "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "cat > said.tmp && mv said.tmp said; exit 2" }] }] },
         });
         fs::write(dir.join("settings.json"), settings.to_string()).map_err(io)?;
-        // The trap: when systemd stops huddled it signals this process too, and the cleaning is still to be done.
-        let guard = Command::new("sh").args(["-c", r#"trap '' INT TERM; cat; tmux -S "$0/sock" kill-server; rm -rf "$0""#]).arg(&dir).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(io)?;
-        let ear = Self { dir, guard };
+        let mut tmux = clean("tmux");
+        let stream = format!("{name}-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));
+        if rate.is_some() {
+            Command::new("mkfifo").arg(dir.join("sound")).output().map_err(io)?;
+            // Three locks against the PC's real microphone: this audio config knows no other device than PipeWire, PipeWire may only link
+            // our stream and fails without it, and PulseAudio is out of reach.
+            fs::write(dir.join("asound.conf"), "pcm.!default { type pipewire }\nctl.!default { type pipewire }\n").map_err(io)?;
+            tmux.env("ALSA_CONFIG_PATH", dir.join("asound.conf")).env("PULSE_SERVER", "unix:/nonexistent")
+                .env("PIPEWIRE_ALSA", format!(r#"{{ target.object = "{stream}" node.dont-fallback = true node.dont-reconnect = true }}"#));
+        }
+        let guard = Command::new("sh").args(["-c", GUARD]).arg(&dir).args([&rate.unwrap_or_default().to_string(), &stream]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(io)?;
+        let mut ear = Self { dir, guard, mic: None };
+        if rate.is_some() {
+            ear.mic = Some(fs::OpenOptions::new().write(true).open(ear.dir.join("sound")).map_err(io)?); // waits for the guard's end of it
+        }
         // The pane is wide so that the text does not wrap. Were the hook ever to fail: no tools, the smallest model.
-        let out = clean("tmux").env("CLAUDE_CODE_SKIP_PROMPT_HISTORY", "1").arg("-S").arg(ear.dir.join("sock")).arg("-f").arg(ear.dir.join("conf"))
+        let out = tmux.env("CLAUDE_CODE_SKIP_PROMPT_HISTORY", "1").arg("-S").arg(ear.dir.join("sock")).arg("-f").arg(ear.dir.join("conf"))
             .args(["new-session", "-d", "-s", "ear", "-x", "2000", "-y", "30", "-c"]).arg(&ear.dir)
             .args(["sh", "-c", RUN, "sh", "claude", "--setting-sources", "", "--settings", "settings.json", "--strict-mcp-config", "--tools", "", "--model", "haiku"])
             .output().map_err(io)?;
@@ -163,6 +212,10 @@ impl Ear {
     }
     fn key(&self, key: &str) -> Result<(), String> {
         self.tmux(&["send-keys", "-t", "ear", key]).map(drop)
+    }
+    /// The words so far; None once it has stopped by itself.
+    fn hears(&self) -> Option<String> {
+        self.screen().ok().filter(|s| s.rec && !self.lost()).map(|s| s.text)
     }
     fn lost(&self) -> bool {
         self.dir.join("lost").exists()
@@ -254,15 +307,17 @@ pub fn follow_settings(app: &AppHandle) {
         let why = if c.dictation { missing() } else { None };
         let on = c.dictation && why.is_none();
         d.ready.store(on, Ordering::Relaxed);
+        d.page_ready.store(on && pipewire(), Ordering::Relaxed);
         let _ = app.emit("dictation-ready", on);
         if std::mem::take(&mut now.live) {
             let _ = app.emit("dictation", json!({ "seq": now.seq, "over": true }));
         }
         now.ear = None;
+        sweep(PAGE); // a page that records now gets the words heard so far
         if !on {
-            sweep();
+            sweep(WIDGET);
         } else {
-            match Ear::open(&c.dictation_language) {
+            match Ear::open(WIDGET, c.dictation_language, None) {
                 Ok(ear) => now.ear = Some(ear),
                 Err(e) => eprintln!("huddled: {e}"), // the next click tries again
             }
@@ -294,7 +349,7 @@ pub async fn dictation_start(app: AppHandle, id: String) -> Result<u64, String> 
             Some(ear) if ear.pane().is_ok() => ear,
             old => {
                 drop(old);
-                Ear::open(&conf(&app).dictation_language)?
+                Ear::open(WIDGET, conf(&app).dictation_language, None)?
             }
         };
         if std::mem::take(&mut now.live) {
@@ -316,14 +371,10 @@ fn follow(app: &AppHandle, seq: u64) {
         let d = app.state::<Dictation>();
         let now = d.now.lock().unwrap();
         let Some(ear) = now.ear.as_ref().filter(|_| now.live && now.seq == seq) else { return };
-        match ear.screen() {
-            Ok(s) if s.rec && !ear.lost() => {
-                if s.text != last {
-                    let _ = app.emit("dictation", json!({ "seq": seq, "text": s.text }));
-                    last = s.text;
-                }
-            }
-            _ => return drop(app.emit("dictation", json!({ "seq": seq, "over": true }))),
+        let Some(text) = ear.hears() else { return drop(app.emit("dictation", json!({ "seq": seq, "over": true }))) };
+        if text != last {
+            let _ = app.emit("dictation", json!({ "seq": seq, "text": text }));
+            last = text;
         }
     }
 }
@@ -348,9 +399,96 @@ pub async fn dictation_stop(app: AppHandle, seq: u64, keep: bool) -> Result<(Str
     }).await.map_err(|e| e.to_string())?
 }
 
+/// One recording for a web page, in a session of its own that has closed when this returns. `sound`: 16-bit mono at `rate`, then None to
+/// stop and keep the words. `say` goes to that page only: `listening`, `text` as you talk, then `done` with what `dictation_stop`
+/// answers, or `error`. When nobody listens to `say` any more, the recording is thrown away.
+pub fn page(app: &AppHandle, rate: u32, sound: Receiver<Option<Vec<u8>>>, say: UnboundedSender<serde_json::Value>) {
+    let last = match record(app, rate, sound, &say) {
+        Ok(done) => json!({ "done": done }),
+        Err(e) => json!({ "error": e }),
+    };
+    let _ = say.send(last);
+}
+
+fn record(app: &AppHandle, rate: u32, sound: Receiver<Option<Vec<u8>>>, say: &UnboundedSender<serde_json::Value>) -> Result<(String, Option<String>), String> {
+    let on = || app.state::<Dictation>().page_ready.load(Ordering::Relaxed);
+    let mut ear = Ear::open(PAGE, conf(app).dictation_language, Some(rate))?;
+    if say.is_closed() || !on() {
+        return Err("Dictation is off".into());
+    }
+    ear.start()?;
+    let _ = say.send(json!({ "listening": true }));
+    let (over, fed) = channel();
+    let mic = ear.mic.take().ok_or(CLOSED)?;
+    thread::spawn(move || feed(mic, rate, sound, over));
+    let (began, mut last, mut told) = (Instant::now(), String::new(), Instant::now());
+    let mut why = None;
+    while began.elapsed() < LONGEST {
+        match fed.recv_timeout(TICK) {
+            Err(RecvTimeoutError::Timeout) => {}
+            end => {
+                why = end.ok();
+                break;
+            }
+        }
+        if say.is_closed() {
+            return Ok(Default::default());
+        }
+        if !on() {
+            return Ok((String::new(), Some("Dictation was switched off".into())));
+        }
+        let Some(text) = ear.hears() else { break };
+        // At least once a second: that is how the page knows that the connection still works.
+        if text != last || told.elapsed() > Duration::from_secs(1) {
+            let _ = say.send(json!({ "text": text }));
+            (last, told) = (text, Instant::now());
+        }
+    }
+    let (text, note) = ear.finish()?;
+    Ok((text, note.or(why)))
+}
+
+/// Plays the page's sound to Claude, and returns once the last of it was heard. Says why if the sound stopped coming.
+fn feed(mut mic: impl std::io::Write, rate: u32, sound: Receiver<Option<Vec<u8>>>, over: Sender<String>) {
+    let long = |bytes: usize| Duration::from_secs_f64(bytes as f64 / 2.0 / rate as f64);
+    let cushion = vec![0; rate as usize * 2 * 3 / 10]; // 0.3 s
+    let mut ends = Instant::now();
+    loop {
+        match sound.recv_timeout(STALL) {
+            Ok(Some(s)) => {
+                // Silence first, at the start and after a gap: then sound that comes a little late leaves no hole in a word.
+                if ends <= Instant::now() {
+                    if mic.write_all(&cushion).is_err() { return }
+                    ends = Instant::now() + long(cushion.len());
+                }
+                if mic.write_all(&s).is_err() { return }
+                ends += long(s.len());
+            }
+            Err(RecvTimeoutError::Timeout) => return drop(over.send("No more sound came from this device: what was heard so far is kept".into())),
+            _ => break,
+        }
+    }
+    thread::sleep(ends.saturating_duration_since(Instant::now()) + TICK * 5);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pages_sound_is_played_to_its_end() {
+        let (tx, rx) = channel();
+        let (over, fed) = channel();
+        let mut out = Vec::new();
+        for s in [Some(vec![1; 1600]), Some(vec![2; 1600]), None] {
+            tx.send(s).unwrap();
+        }
+        let began = Instant::now();
+        feed(&mut out, 16000, rx, over);
+        assert!(began.elapsed() >= Duration::from_millis(400)); // the cushion and both pieces
+        assert_eq!((out.len(), out[9599], out[9600], out[12799]), (9600 + 3200, 0, 1, 2));
+        assert!(fed.recv().is_err()); // nothing to complain about
+    }
 
     /// The bottom of real screens of Claude Code 2.1.357, taken from the hidden session (2000 columns).
     macro_rules! real {

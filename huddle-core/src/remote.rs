@@ -48,7 +48,7 @@ pub const COMMANDS: &[&str] = &[
     // The send-to-all panel (added after the spec); same power as `say`, kept for parity.
     "say_all", "broadcast_targets", "get_instruction", "set_instruction", "set_draft",
     // The web terminal's tabs (each a tmux session); they answer an error while `terminal` is off.
-    "term_enabled", "term_list", "term_close", "term_copy",
+    "dictation_ready", "term_enabled", "term_list", "term_close", "term_copy",
     // Web Push (#128); the subscription itself goes to POST /api/push_subscribe, which needs the Origin header.
     "push_key", "push_unsubscribe",
     // Model or effort of one session (#142): fixed names only, typed like `say`.
@@ -201,8 +201,8 @@ mod tests {
     }
 
     #[test]
-    fn the_web_page_reaches_no_dictation() {
-        assert!(!COMMANDS.iter().any(|c| c.starts_with("dictation") || *c == "set_setting"));
+    fn the_web_page_neither_switches_dictation_on_nor_opens_the_pcs_microphone() {
+        assert!(!COMMANDS.iter().any(|c| (c.starts_with("dictation") && *c != "dictation_ready") || *c == "set_setting"));
     }
 
     #[test]
