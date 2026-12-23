@@ -347,7 +347,7 @@
     else return;
     e.preventDefault();
   }
-  let toast = $state("");
+  let toast = $state(""), toasted = 0;
   let down = $state(false); // web: the events socket to the PC is down
   /** A shell in the session's folder: a web terminal tab in the browser, a terminal window on the desktop. */
   function termHere(id: string) {
@@ -356,7 +356,8 @@
   }
   function fail(e: unknown) {
     toast = String(e);
-    setTimeout(() => (toast = ""), 3000);
+    clearTimeout(toasted); // an older message must not take this one away
+    toasted = window.setTimeout(() => (toast = ""), 3000);
   }
 
   // Files dropped on a card, row or detail open that session's Reply with their paths in it.

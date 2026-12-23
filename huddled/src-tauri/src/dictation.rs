@@ -423,7 +423,7 @@ fn record(app: &AppHandle, rate: u32, sound: Receiver<Option<Vec<u8>>>, say: &Un
     thread::spawn(move || feed(mic, rate, sound, over));
     let (began, mut last, mut told) = (Instant::now(), String::new(), Instant::now());
     let mut why = None;
-    while began.elapsed() < LONGEST {
+    while on() && began.elapsed() < LONGEST {
         match fed.recv_timeout(TICK) {
             Err(RecvTimeoutError::Timeout) => {}
             end => {
@@ -434,15 +434,15 @@ fn record(app: &AppHandle, rate: u32, sound: Receiver<Option<Vec<u8>>>, say: &Un
         if say.is_closed() {
             return Ok(Default::default());
         }
-        if !on() {
-            return Ok((String::new(), Some("Dictation was switched off".into())));
-        }
         let Some(text) = ear.hears() else { break };
         // At least once a second: that is how the page knows that the connection still works.
         if text != last || told.elapsed() > Duration::from_secs(1) {
             let _ = say.send(json!({ "text": text }));
             (last, told) = (text, Instant::now());
         }
+    }
+    if !on() {
+        return Ok((String::new(), Some("Dictation was switched off".into()))); // its session may be closed already
     }
     let (text, note) = ear.finish()?;
     Ok((text, note.or(why)))
