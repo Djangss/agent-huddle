@@ -38,8 +38,11 @@ body {
   font-size: 13px;
   color: var(--text);
   color-scheme: dark; /* native radios, checkboxes and scrollbars; not on the root: the widget's window is transparent */
+  accent-color: var(--lime);
+  caret-color: var(--lime-text);
   user-select: none;
 }
+::selection { background: color-mix(in srgb, var(--lime) 35%, transparent); }
 .panel {
   margin: 8px;
   background: var(--bg);
@@ -73,17 +76,9 @@ header { position: relative;
 .title { font-weight: 600; }
 .count, .muted { color: var(--muted); }
 .need-count { color: var(--lime-text); font-size: 12px; font-weight: 600; }
-header button.need-count { color: var(--lime-text); font-size: 12px; font-weight: 600; padding: 0; cursor: pointer; }
-header button.need-count.pill { padding: 1px 8px; background: color-mix(in srgb, var(--lime) 18%, transparent); border-radius: 999px; cursor: pointer; }
+button.need-count { background: none; border: 0; border-radius: 6px; padding: 0; font-family: inherit; cursor: pointer; }
+button.need-count.pill { padding: 1px 8px; background: color-mix(in srgb, var(--lime) 18%, transparent); border-radius: 999px; }
 .spacer { flex: 1; }
-header button {
-  background: none; border: 0; color: var(--muted); cursor: pointer;
-  font-size: 14px; padding: 2px 4px; border-radius: 6px;
-  transition: color 150ms ease-out, background 150ms ease-out;
-}
-header button { display: inline-flex; align-items: center; }
-header button:hover { color: var(--text); background: var(--card); }
-header button.on { color: var(--lime-text); }
 .list, .detail { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .list:hover, .detail:hover { scrollbar-color: var(--lime) transparent; }
 .list { display: flex; flex-direction: column; gap: 8px; padding: 0 8px; }
@@ -116,6 +111,42 @@ header button.on { color: var(--lime-text); }
 .main > .detail { flex: 1; min-width: 0; border-left: 1px solid var(--line); padding-top: 4px; }
 :root[data-size="compact"] .chip, :root:is([data-size="wide"], [data-size="big"], [data-size="huge"]) .chip { overflow: visible; white-space: normal; }
 :root:is([data-size="wide"], [data-size="big"], [data-size="huge"]) body { font-size: 15px; }
+
+/* Shared controls: one look on the widget, the phone and the desktop page. A component only adds where they sit.
+   A pill tells you something (a state, a request); a rounded rectangle does something. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+  background: var(--btn); color: var(--text); border: 0; border-radius: 8px; padding: 4px 12px;
+  font: inherit; font-size: 12px; line-height: 16px; white-space: nowrap; cursor: pointer; transition: filter 150ms ease-out;
+}
+:root:is(.web, [data-size="wide"], [data-size="big"], [data-size="huge"]) .btn { padding: 6px 14px; font-size: 14px; line-height: 18px; }
+.btn:hover:not(:disabled) { filter: brightness(1.25); }
+.btn:active:not(:disabled) { filter: brightness(0.9); }
+.btn.primary { background: var(--lime); color: var(--on-lime); font-weight: 600; } /* the main action, or the one selected in a group */
+.btn.danger { background: var(--danger); color: #fff; font-weight: 600; }
+.btn.armed { box-shadow: 0 0 0 2px #fff3; } /* the second click does it */
+/* A button without a box: icons, copy, hide. */
+.ghost {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+  background: none; color: var(--muted); border: 0; border-radius: 6px; padding: 2px 5px;
+  font: inherit; cursor: pointer; transition: color 150ms ease-out, background 150ms ease-out;
+}
+.ghost:hover:where(:not(:disabled)) { color: var(--text); background: var(--btn); }
+.ghost.on { color: var(--lime-text); }
+.ghost.danger { color: #fff; background: var(--danger); }
+:is(.btn, .ghost):disabled { opacity: 0.4; cursor: default; }
+.field { background: var(--well); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 12px; }
+.field:focus { outline: 0; border-color: var(--lime-text); }
+::placeholder { color: var(--muted); opacity: 1; }
+kbd { font: 11px "JetBrains Mono", ui-monospace, monospace; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 4px; padding: 0 4px; }
+:focus-visible { outline: 2px solid var(--lime-text); outline-offset: 1px; } /* the keyboard is here */
+/* A box on the page: a setting, a pull request, an ended session. */
+.box { background: var(--card); border-radius: 10px; padding: 8px 10px; }
+/* Menus, lists and tips that float over the page. */
+.popup { background: var(--lift); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.popup > button { display: flex; align-items: center; gap: 10px; background: none; color: inherit; border: 0; border-radius: 8px; padding: 8px 10px; font: inherit; text-align: left; cursor: pointer; }
+.popup > button:hover { background: var(--btn); }
+.popup > button.on { color: var(--lime-text); }
 
 /* Rendered agent markdown (md.ts), wherever it is shown. */
 .md :is(p, ul, ol, pre, table) { margin: 0 0 6px; }

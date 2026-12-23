@@ -24,10 +24,10 @@
 
 <svelte:window onclick={() => (open = false)} />
 <div class="menu">
-  <button title="Menu" class:on={open} onclick={(e) => (e.stopPropagation(), (open = !open))}><Icon name="ellipsis-horizontal" /></button>
+  <button class="ghost" title="Menu" class:on={open} onclick={(e) => (e.stopPropagation(), (open = !open))}><Icon name="ellipsis-horizontal" /></button>
   {#if open}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="pop" class:up {@attach fit} onclick={(e) => e.stopPropagation()}>
+    <div class="pop popup" class:up {@attach fit} onclick={(e) => e.stopPropagation()}>
       <button title="New session" onclick={run(onNew)}><Icon name="plus" size={14} /> New session</button>
       <button title="Recent sessions" onclick={run(onRecent)}><Icon name="clock" size={14} /> Recent</button>
       <button title="Summarize all" onclick={run(onDigest)}><Icon name="queue-list" size={14} /> Summarize all</button>
@@ -43,9 +43,9 @@
       <div class="size">
         <span><Icon name="arrows-pointing-out" size={14} /> Size</span>
         <span class="spacer"></span>
-        <button title="Smaller" onclick={() => onSize(-1)}><Icon name="minus" size={14} /></button>
+        <button class="ghost" title="Smaller" onclick={() => onSize(-1)}><Icon name="minus" size={14} /></button>
         <b>{sizes[ui.size] ?? ui.size}</b>
-        <button title="Larger" onclick={() => onSize(1)}><Icon name="plus" size={14} /></button>
+        <button class="ghost" title="Larger" onclick={() => onSize(1)}><Icon name="plus" size={14} /></button>
       </div>
       {/if}
     </div>
@@ -54,16 +54,11 @@
 
 <style>
   .menu { position: relative; display: inline-flex; }
-  .pop { position: absolute; right: 0; top: 100%; z-index: 20; margin-top: 4px; min-width: 170px; background: var(--card); border-radius: 10px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; max-height: calc(100vh - 64px); overflow-y: auto; overscroll-behavior: contain; }
+  .pop { position: absolute; right: 0; top: 100%; z-index: 20; margin-top: 4px; min-width: 180px; display: flex; flex-direction: column; max-height: calc(100vh - 64px); overflow-y: auto; overscroll-behavior: contain; }
   .pop.up { position: fixed; top: 8px; right: 8px; margin: 0; max-height: calc(100vh - 16px); }
-  .pop { scrollbar-width: thin; scrollbar-color: var(--lime) transparent; }
   .pop > * { flex: none; } /* short window: the menu scrolls instead of squeezing its rows */
-  .pop button { display: flex; align-items: center; gap: 8px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
-  .pop button:hover { background: var(--btn); }
-  .pop button.on { color: var(--lime-text); }
-  .size { display: flex; align-items: center; gap: 6px; padding: 2px 8px; color: var(--text); }
-  .size span:first-child { display: inline-flex; align-items: center; gap: 8px; }
+  .size { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; }
+  .size span:first-child { display: inline-flex; align-items: center; gap: 10px; }
   .size .spacer { flex: 1; }
-  .size button { padding: 3px; }
   .size b { min-width: 26px; text-align: center; font-weight: 600; }
 </style>

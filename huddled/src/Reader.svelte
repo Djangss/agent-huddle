@@ -42,9 +42,9 @@
 <div class="reader" role="dialog" aria-modal="true" aria-label={name} data-session={r.id} transition:fly={{ y: 40, duration: quiet() ? 0 : 150, easing: cubicOut }}>
   <header>
     <b title={r.title}>{name}</b>
-    {#if r.text == null}<button onclick={() => save().catch(fail)}>Download</button>{/if}
+    {#if r.text == null}<button class="btn" onclick={() => save().catch(fail)}>Download</button>{/if}
     <!-- svelte-ignore a11y_autofocus -->
-    <button class="x" aria-label="Close" autofocus onclick={done}><Icon name="x-mark" size={20} /></button>
+    <button class="ghost" aria-label="Close" autofocus onclick={done}><Icon name="x-mark" size={20} /></button>
   </header>
   <div class="body">
     {#if text == null}<p class="note" role="status">{note}</p>
@@ -57,8 +57,6 @@
   .reader { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
   header { display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px 16px; border-bottom: 1px solid var(--line); }
   header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
-  button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--btn); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
-  .x { width: 40px; padding: 0; display: grid; place-items: center; }
   .body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px)); user-select: text; }
   .md { max-width: 72ch; margin: 0 auto; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
   .md :global(.run) { display: none; } /* a command in a file is not one the agent asked the user to run */

@@ -73,8 +73,8 @@
   </div>
   <div class="btns">
     <Mic {s} {fail} />
-    {#if !web}<button title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" /></button>{/if}
-    {#if web}<button title="Actions" onclick={(e) => (e.stopPropagation(), e.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: e.clientX, clientY: e.clientY })))}><Icon name="ellipsis-horizontal" /></button>{:else}<button title={s.voice ? "Stop agent" : "Close session"} class:danger={confirm} onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" />{/if}</button>{/if}
+    {#if !web}<button class="ghost" title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" /></button>{/if}
+    {#if web}<button class="ghost" title="Actions" onclick={(e) => (e.stopPropagation(), e.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: e.clientX, clientY: e.clientY })))}><Icon name="ellipsis-horizontal" /></button>{:else}<button class="ghost" title={s.voice ? "Stop agent" : "Close session"} class:danger={confirm} onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" />{/if}</button>{/if}
   </div>
 </div>
 
@@ -108,12 +108,6 @@
   .bar { height: 3px; background: var(--btn); border-radius: 2px; margin-top: 5px; overflow: hidden; }
   .fill { height: 100%; background: var(--lime); transition: width 400ms ease-out; }
   .btns { display: flex; gap: 2px; }
-  .btns button {
-    display: inline-flex; align-items: center; font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px;
-    transition: color 150ms ease-out, background 150ms ease-out;
-  }
-  .btns button:hover { color: var(--text); background: var(--btn); }
-  .btns button.danger { color: #fff; background: var(--danger); }
   @keyframes slide { from { opacity: 0; transform: translateX(24px); } }
   @keyframes bye { to { opacity: 0; transform: scale(0.92); } }
   @media (prefers-reduced-motion: reduce) { .card, .card.bye { animation: none; } }

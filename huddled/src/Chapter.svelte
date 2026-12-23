@@ -103,7 +103,7 @@
   .ev.sub.fin::before { background: var(--done); }
   .who { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .who .mdl { flex: none; font-weight: 400; font-size: 12px; border-radius: 4px; padding: 0 5px; color: var(--muted); border: 1px solid var(--line); }
-  .who .mdl.set { color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--lime) 40%, var(--well)); border-color: var(--lime); }
+  .who .mdl.set { color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--lime) 25%, transparent); border-color: var(--lime); }
   .who .kind { flex: none; font-weight: 400; font-size: 11px; background: var(--btn); border-radius: 4px; padding: 0 5px; }
   .who .desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
   .ev.sub .st { text-decoration: none; white-space: nowrap; }

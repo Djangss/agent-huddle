@@ -27,13 +27,13 @@
 
 <div class="recent">
   {#each list as s (s.id)}
-    <div class="row">
+    <div class="box">
       <div class="t" title={s.cwd}><Mascot id={s.id} {s} state="done" size={18} /><AgentName {s}>{nick(s)}</AgentName> · {s.task ? `${s.dir} · ${s.task}` : s.dir}</div>
       <div class="age">{age(s.ended_at)}</div>
       {#if sums[s.id]}<div class="sum md">{@html md(sums[s.id])}</div>{/if}
       <div class="btns">
-        <button disabled={busy[s.id]} onclick={() => summarize(s.id)}><Icon name={busy[s.id] ? "arrow-path" : "sparkles"} size={14} /> Summarize</button>
-        <button onclick={() => resume(s)}><Icon name="arrow-path" size={14} /> Resume</button>
+        <button class="btn" disabled={busy[s.id]} onclick={() => summarize(s.id)}><Icon name={busy[s.id] ? "arrow-path" : "sparkles"} size={14} /> Summarize</button>
+        <button class="btn" onclick={() => resume(s)}><Icon name="arrow-path" size={14} /> Resume</button>
       </div>
     </div>
   {:else}
@@ -43,14 +43,10 @@
 
 <style>
   .recent { display: flex; flex-direction: column; gap: 8px; padding: 0 12px; min-height: 0; overflow-y: auto; scrollbar-width: thin; user-select: text; }
-  .row { background: var(--well); border-radius: 8px; padding: 6px 10px; }
   .t { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .t :global(svg) { vertical-align: middle; margin-right: 4px; }
   .age { color: var(--muted); }
   .sum { margin-top: 4px; }
   .btns { display: flex; gap: 6px; margin-top: 6px; }
-  .btns button { display: inline-flex; align-items: center; gap: 6px; background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 4px 10px; font: inherit; cursor: pointer; }
-  .btns button:hover:not(:disabled) { color: var(--lime-text); }
-  .btns button:disabled { color: var(--muted); cursor: default; }
   .empty { color: var(--muted); text-align: center; padding: 24px 0; }
 </style>

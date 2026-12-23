@@ -34,8 +34,7 @@
   .irow:hover { background: var(--card); }
   .irow.selected { background: var(--lift); }
   .irow.bye { opacity: 0; transition: opacity 400ms; pointer-events: none; }
-  .open { position: absolute; inset: 0; width: 100%; background: none; border: 0; border-radius: inherit; cursor: pointer; }
-  .open:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; }
+  .open { position: absolute; inset: 0; width: 100%; background: none; border: 0; border-radius: inherit; outline-offset: -2px; cursor: pointer; }
   .irow > :global(.m) { grid-row: span 2; }
   .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .t { color: var(--soft); }
@@ -43,7 +42,6 @@
   .fresh .t, .fresh .t b { color: var(--text); font-weight: 700; }
   .l { color: var(--muted); font-size: 13px; }
   .goal { color: var(--text); font-weight: 600; }
-  .minis { display: inline-flex; gap: 2px; margin-right: 6px; vertical-align: -3px; }
   .minis { pointer-events: none; display: inline-flex; gap: 2px; margin-right: 6px; vertical-align: -3px; }
   .fresh .l { color: var(--text); }
   .age { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: var(--muted); font-size: 12px; }

@@ -57,25 +57,24 @@
           {#if cards && q === keyed && i < 9}<kbd>{i + 1}</kbd>{/if}
         </label>
       {/each}
-      <input class="other" placeholder="Other…" bind:value={() => other[q.question] ?? "", (v) => setOther(q.question, v)} />
+      <input class="field other" placeholder="Other…" bind:value={() => other[q.question] ?? "", (v) => setOther(q.question, v)} />
     {/each}
     <div class="pills">
-      <button class="send" disabled={!ready} onclick={send}>{#if cards}Send answer<kbd>Enter</kbd>{:else}Send{/if}</button>
-      {#if !web}<button onclick={(e) => { e.stopPropagation(); answer(s.id, "terminal"); }}>Type in terminal</button>{/if}
+      <button class="btn primary send" disabled={!ready} onclick={send}>{#if cards}Send answer<kbd>Enter</kbd>{:else}Send{/if}</button>
+      {#if !web}<button class="btn" onclick={(e) => { e.stopPropagation(); answer(s.id, "terminal"); }}>Type in terminal</button>{/if}
     </div>
   </div>
 {/if}
 
 <style>
   .ask { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
-  .tag { align-self: flex-start; margin-top: 4px; padding: 1px 7px; border-radius: 4px; background: var(--lime); color: var(--on-lime); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .tag { margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
   .q { font-weight: 600; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--line); } /* separates the question from its choices */
   label { display: flex; gap: 6px; align-items: center; font-size: 12.5px; cursor: pointer; }
   label.full { align-items: flex-start; padding: 3px 0; }
   label.full span { min-width: 0; overflow-wrap: anywhere; }
   label small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
-  input { accent-color: var(--lime); margin: 0; }
-  input.other { background: var(--well); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
+  input { margin: 0; }
   .cards { margin: 0; gap: 8px; }
   .cards .q { border: 0; padding: 0; margin: 0 0 2px; font-size: 15px; }
   .cards label { gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; line-height: 1.5; }
@@ -83,16 +82,7 @@
   .cards label:hover { background: var(--lift); }
   .cards label.on { border-color: var(--lime); background: color-mix(in srgb, var(--lime) 11%, var(--well)); }
   .cards label small { font-size: 13px; color: var(--muted); }
-  .cards input.other { padding: 8px 12px; border-radius: 8px; }
-  .cards button { font-size: 14px; padding: 6px 14px; border-radius: 8px; }
-  kbd { font: 11px "JetBrains Mono", monospace; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; opacity: 0.65; margin-left: auto; }
-  button kbd { margin-left: 6px; }
+  .cards .other { padding: 8px 12px; }
+  label kbd { margin-left: auto; }
   .pills { display: flex; gap: 6px; margin-top: 6px; }
-  button {
-    background: var(--btn); color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px;
-    font: inherit; font-size: 12px; cursor: pointer; transition: filter 150ms ease-out;
-  }
-  button:hover:not(:disabled) { filter: brightness(1.25); }
-  button:disabled { opacity: 0.4; cursor: default; }
-  .send { background: var(--lime); color: var(--on-lime); font-weight: 600; }
 </style>

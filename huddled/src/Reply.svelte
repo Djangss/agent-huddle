@@ -160,11 +160,11 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
 <form class="reply" class:multi onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
   {#if multi}<textarea bind:this={field} bind:value={typed} rows="1" onpaste={paste} onfocus={() => (focused = true)} onblur={() => ((focused = false), ui.reply === s.id && (ui.reply = null))} placeholder={hint} aria-label={hint} title="Enter sends, Shift+Enter starts a new line" onkeydown={keys} {@attach (el) => { if (focus) el.focus(); }} {@attach grow}></textarea>
-  {:else}<input bind:this={field} bind:value={typed} onpaste={paste} onfocus={() => (focused = true)} onblur={() => (focused = false)} placeholder={hint} title={hint} onkeydown={recall} {@attach (el) => { if (focus) el.focus(); }} />{/if}
+  {:else}<input class="field" bind:this={field} bind:value={typed} onpaste={paste} onfocus={() => (focused = true)} onblur={() => (focused = false)} placeholder={hint} title={hint} onkeydown={recall} {@attach (el) => { if (focus) el.focus(); }} />{/if}
   {#if web}<label class="attach" title="Attach photos or files" aria-label="Attach photos or files"><Icon name="paper-clip" size={18} /><input type="file" multiple onchange={pick} /></label>{/if}
-  <button disabled={!typed.trim()}>Send</button>
+  <button class="btn primary" disabled={!typed.trim()}>Send</button>
   {#if open}
-    <ul class="slash" role="listbox" aria-label="Commands" onmousedown={(e) => e.preventDefault()}>
+    <ul class="slash popup" role="listbox" aria-label="Commands" onmousedown={(e) => e.preventDefault()}>
       {#each matches as c, i (c.name)}
         <li role="option" aria-selected={i === active} class:on={i === active} title={c.route === "terminal" ? "Opens a menu: use it in the session's terminal" : undefined} {@attach (el) => { if (i === active) el.scrollIntoView({ block: "nearest" }); }} onmousedown={(e) => (e.preventDefault(), choose(c))}><b>{c.name}</b><span>{c.description}</span>{#if c.route === "terminal"}<i>terminal</i>{:else if c.route === "args"}<i>pick</i>{/if}</li>
       {/each}
@@ -173,21 +173,18 @@
 </form>
 
 <style>
-  .slash { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; z-index: 5; max-height: min(60vh, 260px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; background: var(--card); border: 1px solid var(--line); box-shadow: 0 6px 20px #000c; border-radius: 10px; }
+  .slash { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; z-index: 5; max-height: min(60vh, 260px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .slash li { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 6px; font-size: 12px; cursor: pointer; min-height: 20px; }
-  .slash li.on { background: var(--lift); outline: 1px solid var(--lime); }
+  .slash li.on { background: var(--btn); }
   .slash b { color: var(--lime-text); font-weight: 600; white-space: nowrap; }
   .slash span { flex: 1; color: var(--soft); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .slash i { font-style: normal; font-size: 10px; color: var(--soft); background: var(--btn); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
   .reply { position: relative; display: flex; gap: 6px; margin-top: 8px; }
-  input { flex: 1; min-width: 0; background: var(--well); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
-  button { background: var(--lime); color: var(--on-lime); border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  input { flex: 1; min-width: 0; }
   .attach { display: grid; place-items: center; min-width: 44px; color: var(--text); cursor: pointer; }
   .attach input { display: none; }
   .multi { margin: 0; align-items: flex-end; background: var(--well); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
-  .multi:focus-within { border-color: var(--lime); }
+  .multi:focus-within { border-color: var(--lime-text); }
   textarea { flex: 1; min-width: 0; box-sizing: border-box; max-height: calc(8lh + 10px); resize: none; background: none; color: var(--text); border: 0; outline: 0; padding: 5px 8px; font: inherit; line-height: 1.45; scrollbar-width: thin; }
-  .multi button { border-radius: 8px; padding: 6px 14px; font-size: 14px; }
   .multi .attach { min-width: 32px; align-self: center; }
-  button:disabled { opacity: 0.4; cursor: default; }
 </style>

@@ -402,7 +402,7 @@
   <div class="col">
   {#if !desk || panel}<header data-tauri-drag-region>
     {#if cur || triage || picking || digestIds || recent || settings || telling || (ui.term.open && !desk)}
-      <button title="Back" onclick={() => (ui.term.open && !desk ? (ui.term.open = false) : 0, (picking = false), (triage = null), (sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false))}><Icon name="arrow-left" /></button>
+      <button class="ghost" title="Back" onclick={() => (ui.term.open && !desk ? (ui.term.open = false) : 0, (picking = false), (triage = null), (sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false))}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
@@ -412,7 +412,7 @@
     <span class="spacer" data-tauri-drag-region></span>
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
     {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (mascotId(x))}<Mascot id={x.id} s={x} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
-    {#if webUrl}<button title="Open in the browser" aria-label="Open in the browser" onclick={() => invoke("open_url", { url: webUrl }).catch(fail)}><Icon name="arrow-top-right-on-square" /></button>{/if}
+    {#if webUrl}<button class="ghost" title="Open in the browser" aria-label="Open in the browser" onclick={() => invoke("open_url", { url: webUrl }).catch(fail)}><Icon name="arrow-top-right-on-square" /></button>{/if}
     {#if !desk}<Menu
       {fail}
       {muted}
@@ -427,8 +427,8 @@
       onMute={() => invoke("toggle_mute")}
       onSize={(d) => invoke("size_step", { d })}
     />
-    <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>{/if}
-    {#if !web}<button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>{/if}
+    <button class="ghost" title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>{/if}
+    {#if !web}<button class="ghost" title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>{/if}
   </header>{/if}
   <!-- An expired proxy sign-in looks the same as a PC that is off; only a reload reaches the sign-in page. -->
   {#if down}<button class="down" onclick={() => location.reload()}>PC unreachable · tap to reload</button>{/if}
@@ -533,9 +533,9 @@
 
 {#snippet tools()}
   <span class="tools">
-    {#if !focus}<button title="{slimList ? "Expand" : "Compact"} the agents list (l)" aria-label="{slimList ? "Expand" : "Compact"} the agents list" aria-expanded={!slimList} onclick={() => (slimList = keep("slimList", !slimList))}><Icon name={slimList ? "chevron-double-right" : "chevron-double-left"} /></button>{/if}
-    <button title={focus ? "Leave focus (z or Esc)" : "Focus on this agent (z)"} aria-label={focus ? "Leave focus" : "Focus on this agent"} aria-pressed={focus} class:on={focus} onclick={() => (zoom = !zoom)}><Icon name={focus ? "arrows-pointing-in" : "arrows-pointing-out"} /></button>
-    <button title="Actions" aria-label="Actions" onclick={(e) => e.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: e.clientX, clientY: e.clientY }))}><Icon name="ellipsis-horizontal" /></button>
+    {#if !focus}<button class="ghost" title="{slimList ? "Expand" : "Compact"} the agents list (l)" aria-label="{slimList ? "Expand" : "Compact"} the agents list" aria-expanded={!slimList} onclick={() => (slimList = keep("slimList", !slimList))}><Icon name={slimList ? "chevron-double-right" : "chevron-double-left"} /></button>{/if}
+    <button class="ghost" title={focus ? "Leave focus (z or Esc)" : "Focus on this agent (z)"} aria-label={focus ? "Leave focus" : "Focus on this agent"} aria-pressed={focus} class:on={focus} onclick={() => (zoom = !zoom)}><Icon name={focus ? "arrows-pointing-in" : "arrows-pointing-out"} /></button>
+    <button class="ghost" title="Actions" aria-label="Actions" onclick={(e) => e.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: e.clientX, clientY: e.clientY }))}><Icon name="ellipsis-horizontal" /></button>
   </span>
 {/snippet}
 
@@ -565,9 +565,7 @@
   .side .count { margin-left: auto; color: var(--muted); font-size: 12px; }
   .side .spacer { flex: 1; }
   .tools { flex: none; display: flex; gap: 2px; }
-  .tools button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; background: none; border: 0; border-radius: 7px; color: var(--muted); cursor: pointer; }
-  .tools button:hover { background: var(--lift); color: var(--text); }
-  .tools .on { color: var(--lime-text); }
+  .tools button { width: 30px; height: 30px; padding: 0; }
   .side.slim { width: 64px; }
   .side.slim .lbl { display: none; }
   .side.slim .brand { justify-content: center; }

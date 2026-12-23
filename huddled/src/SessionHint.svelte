@@ -49,16 +49,14 @@
     e.stopPropagation();
     if (visible && (touch || !e.detail)) hide(); else show();
   }}>{@render children()}</button>
-<span class="tip" popover="manual" bind:this={tip} aria-hidden="true">{@render content()}</span>
+<span class="tip popup" popover="manual" bind:this={tip} aria-hidden="true">{@render content()}</span>
 
 <style>
-  button { position: relative; background: none; color: inherit; border: 0; padding: 0; font: inherit; cursor: help; border-radius: 4px; }
+  button { position: relative; background: none; color: inherit; border: 0; padding: 0; font: inherit; cursor: help; border-radius: 4px; outline-offset: -2px; /* inside: the name around it is clipped */ }
   .through { cursor: inherit; }
-  button:focus-visible { outline: 1px solid var(--lime); }
   .tip {
     position: fixed; inset: auto; margin: 0; max-width: calc(100vw - 8px); box-sizing: border-box;
-    white-space: normal; overflow-wrap: anywhere; pointer-events: none; padding: 6px 9px;
-    color: var(--text); background: var(--lift); border: 1px solid var(--line); border-radius: 9px;
-    font: 500 12px/1.45 Inter, system-ui, sans-serif; text-align: left; box-shadow: 0 6px 20px #0008;
+    white-space: normal; overflow-wrap: anywhere; pointer-events: none; padding: 6px 9px; border-radius: 8px;
+    font: 500 12px/1.45 Inter, system-ui, sans-serif; text-align: left;
   }
 </style>

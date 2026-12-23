@@ -39,27 +39,27 @@
     {#if pushable}
       {@render toggle("Notifications", notif, togglePush)}
       {#if notif}
-        <div class="item kinds">
+        <div class="item box kinds">
           {#each KINDS as [k, name] (k)}<label class="kind"><span>{name}</span><input type="checkbox" class="switch" checked={dev.push.includes(k)} onchange={(e) => kind(k, e.currentTarget.checked)} /></label>{/each}
         </div>
       {/if}
     {:else}
-      <p class="item note">Notifications need the app on the Home Screen.</p>
+      <p class="item box note">Notifications need the app on the Home Screen.</p>
     {/if}
     {#if touch}{@render slider("Text size", dev.text, 85, 150, 5, `${dev.text} %`, (v) => save({ text: Number(v) }))}{/if}
-    <div class="item row"><span class="name">Accent color</span>
-      <span class="own">{#if dev.accent}<button class="pick" onclick={() => save({ accent: "" })}>Same as PC</button>{/if}<input type="color" aria-label="Accent color" value={accent} onchange={(e) => save({ accent: e.currentTarget.value })} /></span>
+    <div class="item box row"><span class="name">Accent color</span>
+      <span class="own">{#if dev.accent}<button class="btn" onclick={() => save({ accent: "" })}>Same as PC</button>{/if}<input type="color" aria-label="Accent color" value={accent} onchange={(e) => save({ accent: e.currentTarget.value })} /></span>
     </div>
   </div>
 {:else if s}
   <div class="settings">
-    <div class="item">
+    <div class="item box">
       <span class="name">Size</span>
-      <div class="seg">{#each sizes as z}<button class:on={s.size === z} onclick={() => set("size", z)}>{z[0].toUpperCase() + z.slice(1)}</button>{/each}</div>
+      <div class="seg">{#each sizes as z}<button class="btn" class:primary={s.size === z} aria-pressed={s.size === z} onclick={() => set("size", z)}>{z[0].toUpperCase() + z.slice(1)}</button>{/each}</div>
       {#if s.size === "custom"}
         <div class="dims">
-          <label>W <input type="number" min="240" max="2000" value={Math.round(s.width)} onchange={(e) => set("width", e.currentTarget.value)} /></label>
-          <label>H <input type="number" min="160" max="3000" value={Math.round(s.height)} onchange={(e) => set("height", e.currentTarget.value)} /></label>
+          <label>W <input class="field" type="number" min="240" max="2000" value={Math.round(s.width)} onchange={(e) => set("width", e.currentTarget.value)} /></label>
+          <label>H <input class="field" type="number" min="160" max="3000" value={Math.round(s.height)} onchange={(e) => set("height", e.currentTarget.value)} /></label>
           <span class="unit">px</span>
         </div>
       {/if}
@@ -74,22 +74,22 @@
     {@render toggle("Auto summary", s.auto_summary, (el) => set("auto_summary", el.checked))}
     {@render toggle("Always on top", s.always_on_top, (el) => set("always_on_top", el.checked))}
     {@render toggle("Game mode", s.game_mode, (el) => set("game_mode", el.checked))}
-    <label class="item row"><span class="name">Accent color</span><input type="color" value={s.accent} onchange={(e) => set("accent", e.currentTarget.value)} /></label>
-    <button class="edit" onclick={() => invoke("open_config").catch(fail)}><Icon name="pencil-square" size={14} /> Edit config file</button>
+    <label class="item box row"><span class="name">Accent color</span><input type="color" value={s.accent} onchange={(e) => set("accent", e.currentTarget.value)} /></label>
+    <button class="btn edit" onclick={() => invoke("open_config").catch(fail)}><Icon name="pencil-square" size={14} /> Edit config file</button>
   </div>
 {/if}
 
 {#snippet slider(name: string, v: number, min: number, max: number, step: number, shown: string, put: (v: string) => void)}
-  <label class="item">
+  <label class="item box">
     <span class="head"><span class="name">{name}</span><span class="val">{shown}</span></span>
     <input type="range" {min} {max} {step} value={v} style:--p="{((v - min) / (max - min)) * 100}%" onchange={(e) => put(e.currentTarget.value)} />
   </label>
 {/snippet}
 
 {#snippet soundRow(name: string, which: "attention" | "done", cur: string | null)}
-  <div class="item">
+  <div class="item box">
     <span class="head"><span class="name">{name}</span>
-      <button class="pick" onclick={() => toggleList(which)}>{cur ? (sounds.find((x) => x[1] === cur)?.[0] ?? cur.split("/").pop()?.replace(/\.[^.]+$/, "")) : "Default (thock)"} <Icon name="chevron-down" size={12} /></button>
+      <button class="btn pick" onclick={() => toggleList(which)}>{cur ? (sounds.find((x) => x[1] === cur)?.[0] ?? cur.split("/").pop()?.replace(/\.[^.]+$/, "")) : "Default (thock)"} <Icon name="chevron-down" size={12} /></button>
     </span>
     {#if open === which}
       <ul class="sounds">
@@ -97,7 +97,7 @@
         {#each sounds as [n, p]}
           <li class:on={p === cur}>
             <button class="opt" onclick={() => pick(which, p)}>{n}</button>
-            <button class="play" aria-label="Play {n}" onclick={() => invoke("preview_sound", { path: p }).catch(fail)}><Icon name="play" size={12} /></button>
+            <button class="ghost" aria-label="Play {n}" onclick={() => invoke("preview_sound", { path: p }).catch(fail)}><Icon name="play" size={12} /></button>
           </li>
         {/each}
       </ul>
@@ -106,43 +106,38 @@
 {/snippet}
 
 {#snippet secs(name: string, key: string, v: number)}
-  <label class="item row"><span class="name">{name}</span><span class="num"><input type="number" min="5" max="86400" value={Math.round(v)} onchange={(e) => set(key, e.currentTarget.value)} /> s</span></label>
+  <label class="item box row"><span class="name">{name}</span><span class="num"><input class="field" type="number" min="5" max="86400" value={Math.round(v)} onchange={(e) => set(key, e.currentTarget.value)} /> s</span></label>
 {/snippet}
 
 {#snippet toggle(name: string, on: boolean, put: (el: HTMLInputElement) => void)}
-  <label class="item row"><span class="name">{name}</span><input type="checkbox" class="switch" checked={on} onchange={(e) => put(e.currentTarget)} /></label>
+  <label class="item box row"><span class="name">{name}</span><input type="checkbox" class="switch" checked={on} onchange={(e) => put(e.currentTarget)} /></label>
 {/snippet}
 
 <style>
   .settings { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 8px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   .note { margin: 0; color: var(--muted); font-size: 12px; }
   .own { display: flex; align-items: center; gap: 8px; }
-  .own .pick { max-width: none; }
   .kinds { gap: 0; }
   .kind { display: flex; align-items: center; justify-content: space-between; min-height: 36px; }
-  .item { display: flex; flex-direction: column; gap: 6px; background: var(--well); border-radius: 8px; padding: 8px 10px; }
+  .item { display: flex; flex-direction: column; gap: 6px; }
   .item.row { flex-direction: row; align-items: center; justify-content: space-between; }
   .head { display: flex; justify-content: space-between; align-items: baseline; }
   .val { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-  /* size: segmented pills instead of a native <select> (unreadable with some GTK themes) */
+  /* size: a group of buttons instead of a native <select> (unreadable with some GTK themes) */
   .seg { display: flex; flex-wrap: wrap; gap: 4px; }
-  .seg button { flex: 1; background: var(--card); color: var(--text); border: 0; border-radius: 999px; padding: 4px 8px; font: inherit; font-size: 12px; cursor: pointer; }
-  .seg button:hover { filter: brightness(1.25); }
-  .seg button.on { background: var(--lime); color: var(--on-lime); font-weight: 600; }
+  .seg button { flex: 1; padding-inline: 8px; }
   .dims { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
   .dims label { display: flex; align-items: center; gap: 4px; }
-  .dims input, .num input { width: 64px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; appearance: textfield; }
+  .dims input, .num input { width: 64px; appearance: textfield; }
   .dims input::-webkit-inner-spin-button, .num input::-webkit-inner-spin-button { appearance: none; }
   .num { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
-  .pick { display: inline-flex; align-items: center; gap: 4px; max-width: 60%; background: var(--card); color: var(--text); border: 0; border-radius: 999px; padding: 3px 8px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pick:hover, .play:hover { filter: brightness(1.25); }
+  .pick { flex: 0 1 auto; max-width: 60%; overflow: hidden; }
   /* gutter + right padding: the (overlay) scrollbar must not cover the play buttons */
   .sounds { list-style: none; margin: 0; padding: 0 10px 0 0; max-height: 180px; overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 2px; }
   .sounds li { display: flex; align-items: center; border-radius: 6px; }
-  .sounds li.on { background: var(--card); color: var(--lime-text); }
+  .sounds li.on { background: var(--lift); color: var(--lime-text); }
   .opt { flex: 1; text-align: left; background: none; color: inherit; border: 0; padding: 4px 6px; font: inherit; font-size: 12px; cursor: pointer; }
   .opt:hover { color: var(--lime-text); }
-  .play { background: none; color: var(--muted); border: 0; padding: 4px 6px; cursor: pointer; }
   /* range: thin track filled up to the value, round thumb */
   input[type="range"] { appearance: none; width: 100%; height: 16px; margin: 0; background: none; cursor: pointer; }
   input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--lime) var(--p), var(--btn) var(--p)); }
@@ -155,7 +150,6 @@
   .switch:checked { background: var(--lime); }
   .switch:checked::after { transform: translateX(13px); background: var(--on-lime); }
   input[type="color"] { width: 36px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; }
-  .edit { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 4px 10px; font: inherit; cursor: pointer; }
-  .edit:hover { color: var(--lime-text); }
+  .edit { align-self: flex-start; }
   @media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
 </style>

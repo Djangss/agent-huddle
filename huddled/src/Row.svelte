@@ -43,8 +43,8 @@
       <StatePill {s} />
       {#if tag}<Chips chips={[tag]} {fail} />{/if}
       <Mic {s} {fail} />
-      {#if !web}<button class="go" title="Jump to terminal" onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" size={16} /></button>{/if}
-      {#if web}<button class="go" title="Actions" onclick={(e) => (e.stopPropagation(), e.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: e.clientX, clientY: e.clientY })))}><Icon name="ellipsis-horizontal" size={16} /></button>{:else}<button class="go" class:danger={confirm} title={s.voice ? "Stop agent" : "Close session"} onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" size={16} />{/if}</button>{/if}
+      {#if !web}<button class="ghost go" title="Jump to terminal" onclick={(e) => (e.stopPropagation(), invoke("jump", { id: s.id }).catch(fail))}><Icon name="arrow-top-right-on-square" size={16} /></button>{/if}
+      {#if web}<button class="ghost go" title="Actions" onclick={(e) => (e.stopPropagation(), e.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: e.clientX, clientY: e.clientY })))}><Icon name="ellipsis-horizontal" size={16} /></button>{:else}<button class="ghost go" class:danger={confirm} title={s.voice ? "Stop agent" : "Close session"} onclick={close}>{#if confirm}Close{:else}<Icon name="x-mark" size={16} />{/if}</button>{/if}
     </div>
     {#if live.length}<div class="subs">{#each live.slice(0, 4) as g (g.id)}<span title="{g.kind}: {g.desc}" in:pop out:hop><Mascot id={g.id} state="working" size={16} /></span>{/each}</div>{/if}
     <Queued {s} {fail} />
@@ -67,9 +67,8 @@
     :global(.web) .line.long { flex-wrap: wrap; row-gap: 0; }
     :global(.web) .line.long :global(.chips) { order: 1; flex-basis: 100%; }
   }
-  .go { display: inline-flex; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; flex: none; }
-  .go.danger { color: #fff; background: var(--danger); font: inherit; font-size: 12px; padding: 0 6px; }
-  .go:hover { color: var(--text); background: var(--btn); }
+  .go { padding: 2px; }
+  .go.danger { padding: 0 6px; font-size: 12px; }
   .subs { display: flex; gap: 3px; margin-top: 3px; }
   @keyframes slide { from { opacity: 0; transform: translateX(24px); } }
   @keyframes bye { to { opacity: 0; transform: scale(0.92); } }

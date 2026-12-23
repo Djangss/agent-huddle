@@ -22,7 +22,7 @@
     {/if}
     {#if mode}<span class:bypass={s.mode === "bypassPermissions"}>{mode}</span>{/if}
     {#if (web || s.agent === "codex") && !refs && s.tmux_pane && !s.voice}
-      <span><button class="uses" aria-haspopup="dialog" title="Change model or effort" onclick={() => (sheet = true)}>{uses || "Model"}</button></span>
+      <span><button class="ghost uses" aria-haspopup="dialog" title="Change model or effort" onclick={() => (sheet = true)}>{uses || "Model"}</button></span>
     {/if}
   </span>
 </div>
@@ -39,6 +39,6 @@
   .gauge b:last-of-type { margin-right: 4px; }
   .gauge.hot { color: var(--warn); }
   .gauge.hot b.on { background: var(--warn); }
-  .uses { min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+  .uses { margin: -2px -5px; } /* text, until the pointer is on it */
   .bypass { color: var(--bad-text); }
 </style>

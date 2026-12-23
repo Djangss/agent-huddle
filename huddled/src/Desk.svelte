@@ -340,7 +340,7 @@
   .request { scroll-margin-top: 60px; }
   .note { margin: 0; color: var(--muted); overflow-wrap: anywhere; user-select: text; }
   .note.bad { color: var(--bad-text); }
-  .box { border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; }
+  .box { padding: 8px 14px; }
   .box summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .box summary :is(span, em) { color: var(--muted); font-style: normal; margin-left: 6px; }
   .box :is(ul, .md) { margin: 8px 0 4px; padding: 0; list-style: none; overflow-wrap: anywhere; user-select: text; }

@@ -13,7 +13,7 @@
   <div class="keys" role="dialog" tabindex="-1" aria-modal="true" aria-label="Keys" onclick={(e) => e.stopPropagation()}>
     <h2>Keys</h2>
     <dl>{#each keys as [k, what]}<dt><kbd>{k}</kbd></dt><dd>{what}</dd>{/each}</dl>
-    <button onclick={done} {@attach (el) => el.focus()}>Close</button>
+    <button class="btn" onclick={done} {@attach (el) => el.focus()}>Close</button>
   </div>
 </div>
 
@@ -23,6 +23,4 @@
   h2 { margin: 0 0 10px; font-size: 16px; }
   dl { display: grid; grid-template-columns: 80px 1fr; gap: 8px; margin: 0 0 16px; }
   dd { margin: 0; }
-  kbd { font: 12px "JetBrains Mono", monospace; border: 1px solid var(--muted); border-radius: 4px; padding: 1px 5px; }
-  button { background: var(--btn); color: var(--text); border: 0; border-radius: 8px; padding: 6px 14px; font: inherit; cursor: pointer; }
 </style>
