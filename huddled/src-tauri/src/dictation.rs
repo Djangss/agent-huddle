@@ -24,6 +24,8 @@ const PAGE: &str = "agent-huddle-dictation-page";
 
 /// A page that sends no sound for this long is gone, even if its connection never closed.
 const STALL: Duration = Duration::from_secs(5);
+/// One tenth of a second of sound takes this long to play only when PipeWire stands still.
+const STUCK: Duration = Duration::from_secs(3);
 /// Claude Code stops a recording after ten minutes; this holds if it ever does not.
 const LONGEST: Duration = Duration::from_secs(11 * 60);
 
@@ -420,11 +422,18 @@ fn record(app: &AppHandle, rate: u32, sound: Receiver<Option<Vec<u8>>>, say: &Un
     let _ = say.send(json!({ "listening": true }));
     let (over, fed) = channel();
     let mic = ear.mic.take().ok_or(CLOSED)?;
-    thread::spawn(move || feed(mic, rate, sound, over));
+    let writing = Arc::new(Mutex::new(None));
+    let since = writing.clone();
+    thread::spawn(move || feed(mic, rate, sound, over, &since));
     let (began, mut last, mut told) = (Instant::now(), String::new(), Instant::now());
     let mut why = None;
     while on() && began.elapsed() < LONGEST {
         match fed.recv_timeout(TICK) {
+            // The pipe is full and nobody reads: PipeWire's clock is a sound device, and all of its sound stops if that device hangs.
+            Err(RecvTimeoutError::Timeout) if writing.lock().unwrap().is_some_and(|t: Instant| t.elapsed() > STUCK) => {
+                why = Some("The PC's sound system hangs: check its sound devices, then try again".into());
+                break;
+            }
             Err(RecvTimeoutError::Timeout) => {}
             end => {
                 why = end.ok();
@@ -445,23 +454,29 @@ fn record(app: &AppHandle, rate: u32, sound: Receiver<Option<Vec<u8>>>, say: &Un
         return Ok((String::new(), Some("Dictation was switched off".into()))); // its session may be closed already
     }
     let (text, note) = ear.finish()?;
-    Ok((text, note.or(why)))
+    Ok((text, why.or(note)))
 }
 
 /// Plays the page's sound to Claude, and returns once the last of it was heard. Says why if the sound stopped coming.
-fn feed(mut mic: impl std::io::Write, rate: u32, sound: Receiver<Option<Vec<u8>>>, over: Sender<String>) {
+fn feed(mut mic: impl std::io::Write, rate: u32, sound: Receiver<Option<Vec<u8>>>, over: Sender<String>, writing: &Mutex<Option<Instant>>) {
     let long = |bytes: usize| Duration::from_secs_f64(bytes as f64 / 2.0 / rate as f64);
     let cushion = vec![0; rate as usize * 2 * 3 / 10]; // 0.3 s
     let mut ends = Instant::now();
+    let mut play = |s: &[u8]| {
+        *writing.lock().unwrap() = Some(Instant::now());
+        let played = mic.write_all(s).is_ok();
+        *writing.lock().unwrap() = None;
+        played
+    };
     loop {
         match sound.recv_timeout(STALL) {
             Ok(Some(s)) => {
                 // Silence first, at the start and after a gap: then sound that comes a little late leaves no hole in a word.
                 if ends <= Instant::now() {
-                    if mic.write_all(&cushion).is_err() { return }
+                    if !play(&cushion) { return }
                     ends = Instant::now() + long(cushion.len());
                 }
-                if mic.write_all(&s).is_err() { return }
+                if !play(&s) { return }
                 ends += long(s.len());
             }
             Err(RecvTimeoutError::Timeout) => return drop(over.send("No more sound came from this device: what was heard so far is kept".into())),
@@ -484,7 +499,7 @@ mod tests {
             tx.send(s).unwrap();
         }
         let began = Instant::now();
-        feed(&mut out, 16000, rx, over);
+        feed(&mut out, 16000, rx, over, &Mutex::new(None));
         assert!(began.elapsed() >= Duration::from_millis(400)); // the cushion and both pieces
         assert_eq!((out.len(), out[9599], out[9600], out[12799]), (9600 + 3200, 0, 1, 2));
         assert!(fed.recv().is_err()); // nothing to complain about
