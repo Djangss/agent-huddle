@@ -30,7 +30,7 @@
 }
 /* The accent is the user's choice. As text, a dark one is raised to a lightness that reads on every surface here (4.5:1 on a card,
    even for pure red or blue), and the text on it turns white. Fills and rings keep the exact colour. */
-@supports (color: oklch(from red l c h)) { :root { --lime-text: oklch(from var(--lime) max(l, 0.78) c h); } }
+@supports (color: oklch(from red l c h)) { :root { --lime-text: oklch(from var(--lime) max(l, 0.79) min(c, 0.21) h); } }
 @supports (color: contrast-color(red)) { :root { --on-lime: contrast-color(var(--lime)); } }
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; } /* full height: a short panel must not clip the ⋯ menu */
 body {

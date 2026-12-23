@@ -330,7 +330,7 @@
   .column { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   .column > :global(*) { flex: none; min-width: 0; }
   /* Found at first sight: the accent, lightened first so that a dark one shows as well. On this reply only. */
-  .last { --hl: color-mix(in oklab, var(--lime) 55%, white); background: color-mix(in oklab, var(--hl) 15%, var(--bg)); border: 1.5px solid color-mix(in oklab, var(--hl) 70%, var(--bg)); border-radius: 10px; padding: 10px 14px 12px; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; scroll-margin-top: 120px; }
+  .last { --hl: color-mix(in oklab, var(--lime-text) 55%, white); background: color-mix(in oklab, var(--hl) 15%, var(--bg)); border: 1.5px solid color-mix(in oklab, var(--hl) 70%, var(--bg)); border-radius: 10px; padding: 10px 14px 12px; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; scroll-margin-top: 120px; }
   .tag { margin-bottom: 4px; color: var(--hl); font-size: 12px; font-weight: 600; }
   .hist { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: none; border: 1px dashed var(--line); border-radius: 12px; font: inherit; font-weight: 600; color: var(--text); text-align: left; cursor: pointer; }
   .hist:hover { background: var(--card); }
