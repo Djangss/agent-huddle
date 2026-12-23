@@ -2,7 +2,7 @@
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::Mutex;
-use std::{env, io::{BufRead, BufReader, Write}, os::unix::net::UnixStream, thread, thread::sleep, time::Duration};
+use std::{env, io::{BufRead, BufReader, Read, Write}, net::Shutdown, os::unix::net::UnixStream, thread, thread::sleep, time::Duration};
 
 // Any other event from a session would supersede its open dialog, so the loops pause it (sim-0: permission, sim-1 / demo sim-2: question).
 static ASKING: [AtomicBool; 3] = [AtomicBool::new(false), AtomicBool::new(false), AtomicBool::new(false)];
@@ -44,10 +44,15 @@ fn sock() -> String {
     env::var("HUDDLE_SIM_SOCKET").unwrap_or_else(|_| format!("{}/huddle.sock", env::var("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR")))
 }
 
+/// Returns once the daemon is done with the event: it reads each connection on its own thread, so two sent at once could land swapped.
 fn send(ev: &str, k: usize, extra: Value) {
     let m = msg(ev, k, extra);
-    match UnixStream::connect(sock()).and_then(|mut s| writeln!(s, "{m}")) {
-        Ok(()) => {}
+    match UnixStream::connect(sock()).and_then(|mut s| {
+        writeln!(s, "{m}")?;
+        s.shutdown(Shutdown::Write)?;
+        s.read_to_end(&mut vec![])
+    }) {
+        Ok(_) => {}
         Err(e) => eprintln!("{}: {e} (is huddled running?)", sock()),
     }
 }
