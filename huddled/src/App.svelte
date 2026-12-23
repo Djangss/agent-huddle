@@ -130,7 +130,7 @@
     if (desk) return void openAgent(waiting(sessions)[0]?.id ?? null);
     const q = syncQueue([], sessions);
     if (!q.length) return;
-    (sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (handled = 0), (triage = q);
+    home(), (handled = 0), (triage = q);
   }
   // Answered elsewhere or new requests: the queue follows the sessions.
   $effect(() => {
@@ -164,7 +164,7 @@
   let telling = $state(false); // the "Tell all agents" panel
   let digestIds = $state<string[] | null>(null);
   const needy = (x: Session) => (isNeed(x) ? 0 : 1);
-  const openDigest = () => ((sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
+  const openDigest = () => (home(), (digestIds = [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
   $effect(() => void (document.documentElement.dataset.size = ui.size));
   // The web page on a computer (>= 900 px): a sidebar instead of the menu, the full list beside the detail.
   const wideWeb = new MediaQuery("min-width: 900px");
@@ -195,7 +195,8 @@
     return () => clearInterval(t);
   });
   $effect(() => { if (desk && triage) { const id = triage[0] ?? sel; (triage = null), (sel = id); } }); // the window got wider in the middle of the queue
-  const home = () => ((sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (triage = null));
+  // Closes whatever is open. The terminal too where it covers the page (widget, phone): the next view would open behind it.
+  const home = () => { (sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (triage = null); if (!desk) ui.term.open = false; };
   const split = $derived((desk || ui.size === "wide" || ui.size === "big" || ui.size === "huge") && !!cur); // wide, big, huge: detail beside the list
   // On a computer: the sidebar shrinks to icons and the list to the mascot rail (remembered), or one agent takes the page.
   const kept = (k: string) => { try { return localStorage.getItem(k) === "1"; } catch { return false; } };
@@ -235,7 +236,7 @@
     const typing = (e.target as HTMLElement).closest?.<HTMLElement>("input:not([type=radio], [type=checkbox]), textarea, select");
     if (desk && e.key === "Escape" && typing) return void typing.blur(); // the draft stays
     if (e.key === "Escape" && focus) return void ((ui.reply = null), (zoom = false)); // the next Esc closes the agent
-    if (e.key === "Escape") return void ((ui.reply = null), (triage = null), (sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false), (telling = false));
+    if (e.key === "Escape") return void ((ui.reply = null), home());
     if (!web && e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
     const el = e.target as HTMLElement;
     if (e.ctrlKey || e.altKey || e.metaKey || (desk ? typing : el.closest("input, textarea, select, [contenteditable]")) || picking || digestIds || recent || settings || telling) return;
@@ -363,7 +364,7 @@
       // Opened from a Web Push notification: show that agent.
       const q = new URLSearchParams(location.search).get("s");
       if (q) (sel = q), history.replaceState(null, "", "/");
-      navigator.serviceWorker?.addEventListener("message", (e) => e.data?.open && (sel = e.data.open));
+      navigator.serviceWorker?.addEventListener("message", (e) => openAgent(e.data?.open ?? null));
       syncPush();
     }
     const off = web ? watchOnline((up) => ((down = !up), up && termCheck())) : () => {};
@@ -391,7 +392,7 @@
       <button title="Needs you" class:on={!!triage} class:need={needN > 0} disabled={!needN} onclick={openTriage}><Icon name="bell" size={16} /> <span class="lbl">Needs you</span> <span class="count">{needN}</span></button>
       <button title="New session" class:on={picking} onclick={() => configure()}><Icon name="plus" size={16} /> <span class="lbl">New session</span></button>
       <button title="Recent" class:on={recent} onclick={() => (home(), (recent = true))}><Icon name="clock" size={16} /> <span class="lbl">Recent</span></button>
-      <button title="Summarize all" class:on={!!digestIds} onclick={() => (home(), openDigest())}><Icon name="queue-list" size={16} /> <span class="lbl">Summarize all</span></button>
+      <button title="Summarize all" class:on={!!digestIds} onclick={openDigest}><Icon name="queue-list" size={16} /> <span class="lbl">Summarize all</span></button>
       <button title="Tell all agents" class:on={telling} onclick={() => (home(), (telling = true))}><Icon name="user-group" size={16} /> <span class="lbl">Tell all agents</span></button>
       {#if ui.term.on}<button title="Terminal (t)" class:on={ui.term.open} onclick={() => (ui.term.open = !ui.term.open)}><Icon name="command-line" size={16} /> <span class="lbl">Terminal</span></button>{/if}
       <span class="spacer"></span>
@@ -410,7 +411,7 @@
       <span class="dot" data-tauri-drag-region></span>
     {/if}
     <span class="title" data-tauri-drag-region>{title}</span>
-    {#if needN && !desk}<button class="need-count" title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}><span>{needN} need{needN === 1 ? "s" : ""} you</span></button>{/if}
+    {#if needN && !desk}<button class="need-count" title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : openAgent(sessions.find(isNeed)?.id ?? null))}><span>{needN} need{needN === 1 ? "s" : ""} you</span></button>{/if}
     <span class="spacer" data-tauri-drag-region></span>
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU). Each keeps its place; a click opens the agent. -->
     {#if family.length}<span class="family">{#each family as x (mascotId(x))}<button tabindex="-1" class:on={x.id === cur?.id} title={`${nick(x)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} onclick={() => openAgent(x.id)}><Mascot id={x.id} s={x} state={x.state} size={x.state === "working" ? 21 : 18} /></button>{/each}</span><span class="spacer" data-tauri-drag-region></span>{/if}
@@ -419,11 +420,11 @@
       {fail}
       {muted}
       {needsOnly}
-      onNew={() => ((projectDir = ""), (sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false), (picking = !picking))}
-      onRecent={() => ((sel = null), (digestIds = null), (picking = false), (settings = false), (telling = false), (recent = !recent))}
-      onTell={() => ((sel = null), (digestIds = null), (picking = false), (recent = false), (settings = false), (telling = !telling))}
+      onNew={() => configure()}
+      onRecent={() => (home(), (recent = true))}
+      onTell={() => (home(), (telling = true))}
       onTerm={ui.term.on ? () => (ui.term.open = true) : undefined}
-      onSettings={() => ((sel = null), (digestIds = null), (picking = false), (recent = false), (telling = false), (settings = !settings))}
+      onSettings={() => (home(), (settings = true))}
       onDigest={openDigest}
       onNeeds={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}
       onMute={() => invoke("toggle_mute")}
