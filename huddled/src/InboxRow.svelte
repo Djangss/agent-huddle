@@ -19,10 +19,11 @@
   const status = $derived(s.state === "error" ? "Error" : pr?.state === "open" && pr.ci ? ciWord({ ...pr, failed: [] }) : s.pr ? `PR ${s.pr.state ?? `#${s.pr.number}`}` : "");
 </script>
 
-<div class="irow" class:selected class:bye class:fresh data-sid={need ? s.id : undefined} data-drop={s.id} data-menu={s.id} data-state={s.state} data-need={need?.icon}>
-  <button class="open" aria-current={selected || undefined} aria-label={`Open ${nick(s)} · ${task}`} onclick={open}></button>
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the button inside is what the keyboard reaches) -->
+<div class="irow" class:selected class:bye class:fresh data-sid={need ? s.id : undefined} data-drop={s.id} data-menu={s.id} data-state={s.state} data-need={need?.icon} onclick={open}>
+  <button class="open" aria-current={selected || undefined} aria-label={`Open ${nick(s)} · ${task}`}></button>
   <Mascot id={s.id} state={s.state} need={need?.icon} size={44} {s} {flash} {bye} title={`${nick(s)} · ${task}`} />
-  <span class="t cut"><AgentName {s}><b>{nick(s)}</b></AgentName> {#if s.drafts?.reply?.trim()}<span class="draft" title="Unsent draft"><Icon name="pencil-square" size={12} /></span>{/if} {task}</span>
+  <span class="t cut"><AgentName {s} row><b>{nick(s)}</b></AgentName> {#if s.drafts?.reply?.trim()}<span class="draft" title="Unsent draft"><Icon name="pencil-square" size={12} /></span>{/if} {task}</span>
   <span class="age">{#if fresh}<i class="new" role="img" aria-label="New reply" title="New reply"></i>{:else if s.state === "working"}<i class="busy" role="img" aria-label="Working" title="Working"></i>{/if}{age(s.updated_at, now)}</span>
   <span class="l cut">{#if !flash && live.length}<span class="minis">{#each live.slice(0, 4) as g (g.id)}<Mascot id={g.id} state="working" size={16} />{/each}</span>{/if}{#if !flash && line}<b class="goal">{line.goal}</b> {line.rest}{:else}{flash ?? gist(s)}{/if}</span>
   {#if kind}<span class="kind">{kind}</span>{:else if status}<span class="st {s.state === 'error' ? 'failed' : (pr?.state === 'open' && pr.ci) || ''}">{status}</span>{/if}

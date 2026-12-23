@@ -39,7 +39,7 @@
   <Mascot id={s.id} state={s.state} size={44} {s} {flash} {bye} {title} />
   <div class="body">
     <div class="line" class:long={tag && tag.label.length > 16}>
-      <span class="name"><AgentName {s}><b class="nick">{nick(s)}</b></AgentName> {#if s.drafts?.reply?.trim()}<span class="draft" title="Unsent draft"><Icon name="pencil-square" size={12} /></span>{/if} <span class="where">{where}</span></span>
+      <span class="name"><AgentName {s} row><b class="nick">{nick(s)}</b></AgentName> {#if s.drafts?.reply?.trim()}<span class="draft" title="Unsent draft"><Icon name="pencil-square" size={12} /></span>{/if} <span class="where">{where}</span></span>
       <StatePill {s} />
       {#if tag}<Chips chips={[tag]} {fail} />{/if}
       <Mic {s} {fail} />

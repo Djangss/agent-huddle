@@ -47,7 +47,7 @@
 <div class="card" class:attn={!!need} class:selected class:bye data-sid={s.id} data-drop={s.id} data-menu={s.id} data-state={s.state} data-need={need?.icon} onclick={open} onpointerenter={(e) => ((hover = true), hoverCard(s.id, e.currentTarget))} onpointerleave={() => ((hover = false), ui.hover === s.id && (ui.hover = null))}>
   <Mascot id={s.id} state={s.state} need={need?.icon} size={web ? 44 : 64} {s} {flash} {bye} {title} />
   <div class="body">
-    <div class="head"><span class="name"><AgentName {s}><b class="nick">{nick(s)}</b></AgentName> {#if s.drafts?.reply?.trim()}<span class="draft" title="Unsent draft"><Icon name="pencil-square" size={12} /></span>{/if} <span class="where">{where}</span></span>{#if s.state !== "waiting"}<StatePill {s} />{/if}</div>
+    <div class="head"><span class="name"><AgentName {s} row><b class="nick">{nick(s)}</b></AgentName> {#if s.drafts?.reply?.trim()}<span class="draft" title="Unsent draft"><Icon name="pencil-square" size={12} /></span>{/if} <span class="where">{where}</span></span>{#if s.state !== "waiting"}<StatePill {s} />{/if}</div>
     <Chips chips={tags} {fail} />
     {#if live.length && wide}
       <div class="subrows">
