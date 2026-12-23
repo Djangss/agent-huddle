@@ -40,12 +40,16 @@ fn read(pane: &str) -> Option<Screen> {
     let at = lines.iter().rposition(|l| l.starts_with('❯'))?;
     let rule = |l: &&&str| l.starts_with("──");
     let text = lines[at..].iter().take_while(|l| !rule(l)).map(|l| l.trim_start_matches('❯').trim()).collect::<Vec<_>>().join(" ");
-    // The state sits at the far right, just above the box; the conversation starts at the left.
-    let above = lines[..at].iter().rev().skip_while(rule).find(|l| !l.trim().is_empty()).filter(|l| l.starts_with(&" ".repeat(100))).map_or("", |l| l.trim());
+    // The state sits at the far right: just above the box, or in the lines below it while Claude Code has something else to tell.
+    // What you say is inside the box, and the conversation starts at the left.
+    let above = lines[..at].iter().rev().skip_while(rule).find(|l| !l.trim().is_empty());
+    let below = lines[at..].iter().skip_while(|l| !rule(l));
+    let states: Vec<&str> = above.into_iter().chain(below).filter_map(|l| l.trim_end().rsplit_once(&" ".repeat(100))).map(|(_, s)| s.trim()).collect();
+    let state = |begin: &str| states.iter().find(|s| s.starts_with(begin));
     Some(Screen {
-        rec: above.starts_with("● REC"),
-        busy: above.starts_with("Transcribing"),
-        notice: if ABOUT.iter().any(|a| above.starts_with(a)) { above.into() } else { String::new() },
+        rec: state("● REC").is_some(),
+        busy: state("Transcribing").is_some(),
+        notice: ABOUT.iter().find_map(|a| state(a)).map_or(String::new(), |s| s.to_string()),
         text: if text.starts_with("Try \"") { String::new() } else { text.trim().into() }, // an empty box shows an example
     })
 }
@@ -190,13 +194,25 @@ impl Ear {
         }
         Err(if s.notice.is_empty() { "Claude's dictation did not start: try again".into() } else { s.notice })
     }
+    /// Ends the recording: Space submits it, Escape throws it away. Claude does not hear a key in the first 150 ms or so of a
+    /// recording, and the microphone would stay open: so again until it stops. Never in an idle session, where a second Escape opens a menu.
+    fn halt(&self, key: &str) -> Result<(), String> {
+        for i in 0..60 {
+            if !self.screen()?.rec {
+                return Ok(());
+            }
+            if i % 5 == 0 {
+                self.key(key)?;
+            }
+            thread::sleep(TICK);
+        }
+        Err("Claude's dictation did not stop: it was closed".into())
+    }
     /// All that was said, and Claude's message if the recording went wrong. Claude submits three words or more by itself. Fewer, or
     /// a recording that ended by itself, stay in the box and are read there: Enter would submit "exit", which closes the session.
     fn finish(&self) -> Result<(String, Option<String>), String> {
         let mut note = self.lost().then(|| "The microphone was lost: what was heard so far is kept".to_string());
-        if self.screen()?.rec {
-            self.key("Space")?;
-        }
+        self.halt("Space")?;
         let mut idle = 0;
         for _ in 0..200 {
             thread::sleep(TICK);
@@ -280,9 +296,8 @@ pub async fn dictation_start(app: AppHandle, id: String) -> Result<u64, String> 
                 Ear::open(&conf(&app).dictation_language)?
             }
         };
-        if std::mem::take(&mut now.live) && ear.screen()?.rec {
-            ear.key("Escape")?; // one microphone
-            thread::sleep(TICK);
+        if std::mem::take(&mut now.live) {
+            ear.halt("Escape")?; // one microphone
         }
         ear.start()?; // on an error the ear closes here, and the next click opens a new one
         *now = Now { ear: Some(ear), seq: now.seq + 1, live: true };
@@ -324,13 +339,11 @@ pub async fn dictation_stop(app: AppHandle, seq: u64, keep: bool) -> Result<(Str
         }
         now.live = false;
         let Some(ear) = &now.ear else { return Ok(Default::default()) };
-        if keep {
-            return ear.finish();
+        let done = if keep { ear.finish() } else { ear.halt("Escape").map(|()| Default::default()) };
+        if done.is_err() {
+            now.ear = None; // the microphone must not stay open; the next click opens a new session
         }
-        if ear.screen()?.rec {
-            ear.key("Escape")?; // never in an idle session: twice opens a menu there
-        }
-        Ok(Default::default())
+        done
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -350,6 +363,9 @@ mod tests {
         let s = real!("transcribing");
         assert_eq!((s.rec, s.busy, s.notice.as_str(), s.text.as_str()), (false, true, "", "lance les tests et fait un commit."));
         assert_eq!(real!("idle"), Screen::default()); // the example in the box is not something you said
+        for (s, rec) in [(real!("recording-footer"), true), (real!("transcribing-footer"), false)] {
+            assert_eq!((s.rec, s.busy, s.notice.as_str(), s.text.as_str()), (rec, !rec, "", "Lance les tests et fais un commit."));
+        }
         let s = real!("message");
         assert_eq!((s.rec, s.busy, s.notice.as_str(), s.text.as_str()), (false, false, "dictation stopped: lost the microphone", ""));
         assert_eq!(real!("message-connection").notice.split(':').next(), Some("Voice stream error"));
