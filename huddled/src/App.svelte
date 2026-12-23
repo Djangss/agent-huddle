@@ -33,7 +33,7 @@
   import type { LooseView, Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
   import { land, landed, skip, syncQueue, type Landings } from "./triage";
-  import { hoverCard, syncDrafts, ui } from "./ui.svelte";
+  import { hoverCard, stopMic, syncDrafts, ui } from "./ui.svelte";
 
   let sessions = $state<Session[]>([]);
   // A removed session lingers 400 ms at its old slot so its mascot can say goodbye; counts use `sessions` only.
@@ -412,6 +412,12 @@
     }
     const off = web ? watchOnline((up) => ((down = !up), up && termCheck())) : () => {};
     const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string>("toast", (e) => fail(e.payload)), listen("triage", openTriage), ...(web ? [] : [getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && dropped(e.payload.paths, e.payload.position))])];
+    // Not on the web page: dictation is for the PC's own microphone.
+    if (!web) un.push(listen<boolean>("dictation-ready", (e) => (ui.speech = e.payload)), listen<{ seq: number; text?: string; over?: boolean }>("dictation", ({ payload: p }) => {
+      if (ui.mic?.seq !== p.seq) return;
+      if (p.over) stopMic(fail); // it stopped by itself: a minute without a word, ten in all, no connection, or no microphone
+      else if (p.text) ui.mic.text = p.text;
+    }));
     return () => (off(), un.forEach((p) => void p.then((f) => f())));
   });
 </script>

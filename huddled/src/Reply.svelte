@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { invoke, listen, web } from "./transport";
+  import { invoke, web } from "./transport";
   import Icon from "./Icon.svelte";
   import type { Session } from "./types";
-  import { ui, setDraft, history, pushHistory } from "./ui.svelte";
+  import { spliced } from "./mic";
+  import { ui, setDraft, history, pushHistory, startMic, stopMic } from "./ui.svelte";
   import { tick, untrack } from "svelte";
   let { s, fail, focus = false, hint = "Reply…", multi = false }: { s: Session; fail: (e: unknown) => void; focus?: boolean; hint?: string; multi?: boolean } = $props();
   // The draft lives in `ui` and huddled: switching sessions unmounts this field, a reload clears the page.
@@ -20,7 +21,7 @@
   });
   $effect(() => {
     const id = s.id;
-    if (!typed.trim()) return;
+    if (!listening && !typed.trim()) return;
     ui.draft = id;
     return () => { if (ui.draft === id) ui.draft = null; };
   });
@@ -151,68 +152,23 @@
     i.value = ""; // picking the same photo again still fires
     if (files.length) upload(files);
   };
-  // Dictation (demo): what you say shows at the cursor, dim while you talk. It joins the draft when you stop, to read and fix before Send.
-  type Mic = { id: string; seq: number; pre: string; post: string; text: string; ending: boolean };
-  let mic = $state<Mic | null>(null);
-  const spliced = (m: Mic) => {
-    const pre = m.text && m.pre && !/\s$/.test(m.pre) ? `${m.pre} ` : m.pre;
-    return [pre + m.text, (m.text && m.post && !/^\s/.test(m.post) ? " " : "") + m.post];
-  };
-  const shown = $derived(mic ? spliced(mic).join("") : typed);
+  // Dictation: what you say shows at the cursor, dim while you talk. It joins the draft when you stop, to read and fix before Send.
+  const mic = $derived(ui.mic?.id === s.id ? ui.mic : null);
   const listening = $derived(!!mic);
-  $effect(() => {
-    if (!listening) return;
-    const un = listen<{ seq: number; text?: string; over?: boolean }>("dictation", ({ payload: p }) => {
-      if (!mic || p.seq !== mic.seq) return;
-      if (p.text) mic.text = p.text;
-      else if (p.over) finish(); // it stopped by itself: a minute without a word, ten in all, or no connection
-    });
-    return () => void un.then((f) => f());
-  });
-  // Leaving the agent closes the microphone, dictating to another one takes it over: what was heard stays in this one's draft.
-  $effect(() => {
-    if (!mic || mic.ending || ui.mic === mic.id) return;
-    setDraft(mic.id, "reply", spliced(mic).join(""));
-    mic = null;
-  });
-  $effect(() => () => {
-    const m = untrack(() => mic);
-    if (!m || m.ending) return;
-    if (ui.mic === m.id) ui.mic = null;
-    setDraft(m.id, "reply", spliced(m).join(""));
-    invoke("dictation_stop", { seq: m.seq, keep: false }).catch(() => {});
-  });
-  let closing: Promise<void> | null = null; // Enter right after a click on the microphone waits for the same last words
-  const finish = (keep = true) => (closing ??= close(keep).finally(() => (closing = null)));
-  const close = async (keep: boolean) => {
-    const m = mic;
-    if (!m) return;
-    m.ending = true;
-    // Claude's session is gone, or another agent took the microphone: the words already on screen are kept.
-    const got = await invoke<string>("dictation_stop", { seq: m.seq, keep }).catch((e) => (fail(e), null));
-    mic = null;
-    if (ui.mic === m.id) ui.mic = null;
-    if (!keep) return;
-    const text = got || m.text;
-    if (!text) return got === null ? undefined : fail("Nothing heard: is the right microphone on?");
-    const [before, after] = spliced({ ...m, text });
-    setDraft(m.id, "reply", before + after); // not `typed`: this field may be gone by now
+  const shown = $derived(mic ? spliced(mic).join("") : typed);
+  const me = Symbol(); // the field that opened the microphone closes it when it goes away
+  $effect(() => () => { if (ui.mic?.by === me) stopMic(fail); });
+  const finish = async (keep = true) => {
+    const at = await stopMic(fail, keep);
     await tick();
-    field?.setSelectionRange(before.length, before.length);
+    if (at !== null) field?.setSelectionRange(at, at);
+    return at !== null;
   };
   const dictate = async () => {
     if (mic) return finish();
     const at = field?.selectionStart ?? typed.length, end = field?.selectionEnd ?? at;
-    mic = { id: s.id, seq: 0, pre: typed.slice(0, at), post: typed.slice(end), text: "", ending: false };
-    ui.mic = s.id;
     field?.focus();
-    try {
-      const seq = await invoke<number>("dictation_start", { id: s.id });
-      if (mic) mic.seq = seq;
-    } catch (e) {
-      mic = ui.mic = null;
-      fail(e);
-    }
+    await startMic(s.id, typed.slice(0, at), typed.slice(end), me, fail);
   };
   // While it listens: Enter stops and sends, Esc throws the recording away. The field takes no typing meanwhile.
   const micKeys = (e: KeyboardEvent) => {
@@ -225,7 +181,7 @@
   };
   const submit = async () => {
     const id = s.id;
-    if (mic) await finish();
+    if (mic && !(await finish())) return; // what went wrong is on screen: the words wait in the field
     if (s.id === id && typed.trim()) send(); // another agent by now: the text waits in the first one's draft
   };
   // Files dropped on this session's card (App routes the drop here).
@@ -237,8 +193,8 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
 <form class="reply" class:multi onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), submit())}>
-  {#if multi}<textarea bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} class:listening rows="1" onpaste={paste} onfocus={() => (focused = true)} onblur={() => ((focused = false), ui.reply === s.id && (ui.reply = null))} placeholder={listening ? "Listening…" : hint} aria-label={hint} title="Enter sends, Shift+Enter starts a new line" onkeydown={keys} {@attach (el) => { if (focus) el.focus(); }} {@attach grow}></textarea>
-  {:else}<input class="field" class:listening bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} onpaste={paste} onfocus={() => (focused = true)} onblur={() => (focused = false)} placeholder={listening ? "Listening…" : hint} title={hint} onkeydown={recall} {@attach (el) => { if (focus) el.focus(); }} {@attach (el) => { void shown; if (listening) el.scrollLeft = el.scrollWidth; }} />{/if}
+  {#if multi}<textarea bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} class:listening rows="1" onpaste={paste} onfocus={() => (focused = true)} onblur={() => ((focused = false), ui.reply === s.id && (ui.reply = null))} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : hint} aria-label={hint} title="Enter sends, Shift+Enter starts a new line" onkeydown={keys} {@attach (el) => { if (focus) el.focus(); }} {@attach grow}></textarea>
+  {:else}<input class="field" class:listening bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} onpaste={paste} onfocus={() => (focused = true)} onblur={() => (focused = false)} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : hint} title={hint} onkeydown={recall} {@attach (el) => { if (focus) el.focus(); }} {@attach (el) => { void shown; if (listening) el.scrollLeft = el.scrollWidth; }} />{/if}
   {#if web}<label class="attach" title="Attach photos or files" aria-label="Attach photos or files"><Icon name="paper-clip" size={18} /><input type="file" multiple onchange={pick} /></label>{/if}
   {#if ui.speech}<button type="button" class="ghost mic" class:on={listening} disabled={mic?.ending} aria-pressed={listening} title={listening ? "Stop (Esc discards)" : "Dictate"} aria-label={listening ? "Stop dictating" : "Dictate"} onmousedown={(e) => e.preventDefault()} onclick={dictate}><Icon name="microphone" size={16} /></button>{/if}
   <button class="btn primary" disabled={!shown.trim()}>Send</button>

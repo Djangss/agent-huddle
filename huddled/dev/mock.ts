@@ -8,10 +8,12 @@ import { changes, recent, sessions as samples, stories, usage } from "./samples.
 const q = new URLSearchParams(location.search);
 const accent = q.get("accent") ?? "#d4f53c";
 let size = q.get("size") ?? "compact";
+let dictation = false;
 let sessions = samples;
 
 const settings = () => ({
   size, width: 440, height: 680, scale: 1, sound: true, sound_volume: 0.7, permission_timeout_secs: 120, question_timeout_secs: 120, auto_summary: false,
+  dictation, dictation_language: "English", dictation_languages: ["English", "French", "German"],
   game_mode: false, always_on_top: true, accent, sound_attention: null, sound_done: null, web_url: null,
 });
 
@@ -43,6 +45,7 @@ function run(cmd: string, a: Record<string, any> = {}): unknown {
     case "close_session": return (sessions = sessions.filter((s) => s.id !== a.id)), void setTimeout(() => emit("sessions", sessions), 300);
     case "set_setting":
       if (a.key === "size") (size = a.value), emit("size", size);
+      if (a.key === "dictation") (dictation = a.value === "true"), emit("dictation-ready", dictation);
       return emit("config", settings());
     default: return null;
   }

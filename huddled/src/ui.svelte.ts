@@ -1,4 +1,5 @@
 import { invoke } from "./transport";
+import { spliced, type Mic } from "./mic";
 import type { Session } from "./types";
 
 /** What the reader shows: a plan (`text`), or the file at path `title` of session `id`. */
@@ -12,7 +13,7 @@ export type Reading = { id: string; title: string; text?: string };
 // `term`: the web terminal (remote.terminal); `on` when the PC allows it.
 // `attn` is the oldest needs-you session (the others look at its card); `rest` ticks when nothing needs you any more (everyone yawns).
 export const ui = $state({ size: "compact",
-  speech: false, mic: null as string | null, // demo: speech to text runs on this PC, and the session whose Reply field is listening
+  speech: false, mic: null as Mic | null, // desktop only: dictation can run on this PC, and the recording that runs
   attn: null as string | null, rest: 0, reply: null as string | null,
   hover: null as string | null, ask: { seq: 0, n: 0, id: "" }, last: "", sent: null as { id: string; queued: boolean } | null,
   drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]>,
@@ -35,6 +36,36 @@ export function setDraft(id: string, field: "reply" | "ask", text: string) {
   touched[k] = Date.now();
   clearTimeout(timers[k]);
   timers[k] = setTimeout(() => invoke("set_draft", { id, field, text }).catch(() => (touched[k] = Infinity)), 300); // not stored: huddled's older value must not replace it
+}
+
+let starting: Promise<unknown> = Promise.resolve();
+/** Opens the microphone for a Reply field: the words go between `pre` and `post`. One at a time: another recording ends first, its words stay in its draft. */
+export async function startMic(id: string, pre: string, post: string, by: symbol, fail: (e: unknown) => void) {
+  await stopMic(fail);
+  ui.mic = { id, seq: 0, pre, post, text: "", by, ending: false };
+  const m = ui.mic;
+  starting = invoke<number>("dictation_start", { id }).then((seq) => (m.seq = seq), (e) => ((ui.mic = null), fail(e)));
+  await starting;
+}
+
+let stopping: Promise<number | null> | null = null; // two reasons to stop at once wait for the same last words
+/** Ends the recording; what was heard goes into its agent's draft, unless it is thrown away (`keep` false). Answers where the cursor goes, or null when nothing came or something went wrong. */
+export const stopMic = (fail: (e: unknown) => void, keep = true) => (stopping ??= stop(fail, keep).finally(() => (stopping = null)));
+async function stop(fail: (e: unknown) => void, keep: boolean) {
+  const m = ui.mic;
+  if (!m) return null;
+  m.ending = true;
+  await starting;
+  if (ui.mic !== m) return null; // it never started
+  // Claude's session may be gone: the words already on screen are kept.
+  const [got, note] = await invoke<[string, string | null]>("dictation_stop", { seq: m.seq, keep }).catch((e) => ["", e] as const);
+  ui.mic = null;
+  if (!keep) return null;
+  const text = got || m.text;
+  const [before, after] = spliced({ ...m, text });
+  if (text) setDraft(m.id, "reply", before + after);
+  if (note || !text) fail(note ?? "Nothing heard: is the right microphone on?");
+  return note || !text ? null : before.length;
 }
 
 /** Takes huddled's drafts, except a field typed in the last 2 s: the echo of an older write must not eat what is being typed. */
