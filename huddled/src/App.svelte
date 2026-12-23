@@ -34,7 +34,6 @@
   import { oldestNeed, settled } from "./mood";
   import { land, landed, skip, syncQueue, type Landings } from "./triage";
   import { hoverCard, syncDrafts, ui } from "./ui.svelte";
-  import { canMic } from "./voice";
 
   let sessions = $state<Session[]>([]);
   // A removed session lingers 400 ms at its old slot so its mascot can say goodbye; counts use `sessions` only.
@@ -125,9 +124,8 @@
   let usage = $state<Usage | null>(null);
   const isNeed = (x: Session) => x.chips[0]?.family === "need";
   const shownSessions = $derived(needsOnly ? view.filter(isNeed) : view);
-  const terminals = $derived(shownSessions.filter((x) => !x.voice));
   // One section per project, even a single one; a folded one still shows what needs you.
-  const groups = $derived(byProject(terminals, isNeed));
+  const groups = $derived(byProject(shownSessions, isNeed));
   // Work left behind per repo: asked when a project appears and when one of its agents starts or ends a turn (the daemon caches 30 s).
   let loose = $state<Record<string, LooseView>>({});
   let looseOpen = $state<string | null>(null);
@@ -168,9 +166,6 @@
     const t = setTimeout(() => (triage = null), 1500);
     return () => clearTimeout(t);
   });
-  const voices = $derived(sessions.filter((x) => x.voice));
-  const shownVoices = $derived(shownSessions.filter((x) => x.voice));
-  let voiceOff = $state(false);
   const family = $derived(web ? [] : [...sessions].sort((a, b) => (mascotId(a) < mascotId(b) ? -1 : 1))); // the widget only: too small for a thumb
   let picking = $state(false);
   let projectDir = $state("");
@@ -245,10 +240,9 @@
   $effect(() => { if (!cur) zoom = false; }); // the next agent opens beside the list again
   // Keyboard: `hi` is the card the arrows move over (shown as selected); the open detail, when any, is the target.
   let hi = $state<string | null>(null);
-  // The desktop list: projects and agents keep their place; a folded project or the folded voice section still shows what needs you.
-  const projects = $derived(byProject(terminals, () => false).map((g) => ({ ...g, n: g.rest.length, rest: shut(g.key) ? g.rest.filter(isNeed) : g.rest })));
-  const deskVoices = $derived(voiceOff ? shownVoices.filter(isNeed) : shownVoices);
-  const order = $derived(desk ? [...projects.flatMap((g) => g.rest), ...deskVoices] : [...groups.flatMap((g) => [...g.need, ...(shut(g.key) ? [] : g.rest)]), ...(voiceOff ? [] : shownVoices)]);
+  // The desktop list: projects and agents keep their place; a folded project still shows what needs you.
+  const projects = $derived(byProject(shownSessions, () => false).map((g) => ({ ...g, n: g.rest.length, rest: shut(g.key) ? g.rest.filter(isNeed) : g.rest })));
+  const order = $derived(desk ? projects.flatMap((g) => g.rest) : groups.flatMap((g) => [...g.need, ...(shut(g.key) ? [] : g.rest)]));
   // Risky allow and close need the key twice within 3 s, like the buttons.
   let armed = "";
   let armTimer: ReturnType<typeof setTimeout>;
@@ -346,9 +340,8 @@
     else if (k === "Enter" && !cur) openAgent(s.id);
     else if ((k === "a" || k === "d") && s.pending && !q) decide(k, s);
     else if (k === "A" && s.pending?.rule) answer(s.id, "always");
-    else if (k === "r" && s.tmux_pane && !s.voice && (cur || !s.pending)) ui.reply = s.id; // the daemon queues it behind a request
+    else if (k === "r" && s.tmux_pane && (cur || !s.pending)) ui.reply = s.id; // the daemon queues it behind a request
     else if (k === "t") (invoke("jump", { id: s.id }).catch(fail), (triage = null));
-    else if (k === "m" && !web && canMic(ui.dictate, s)) invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail);
     else if (k === "x") { if (twice("x", s.id, "Press x again to close")) invoke("close_session", { id: s.id }).catch(fail); }
     else return;
     e.preventDefault();
@@ -371,7 +364,7 @@
     const el = box(window.devicePixelRatio) ?? box(1); // physical px, but some GTK builds report logical
     const s = sessions.find((x) => x.id === el?.dataset.drop);
     if (!s || !paths.length) return;
-    if (s.pending || !(s.tmux_pane || (s.question && s.voice))) return fail("This session can't take a reply now: drop the file in its terminal");
+    if (s.pending || !s.tmux_pane) return fail("This session can't take a reply now: drop the file in its terminal");
     ui.drop = { id: s.id, paths };
     ui.reply = s.id;
   }
@@ -402,11 +395,9 @@
     invoke<Record<string, string>>("get_theme").then(theme);
     invoke<boolean>("demo_mode").then((d) => void (d && import("./demo").then((m) => m.runDemo())));
     invoke<string>("get_size").then((z) => (ui.size = z));
-    invoke<boolean>("get_dictate").then((d) => (ui.dictate = d));
     if (!web) invoke<boolean>("dictation_ready").then((d) => (ui.speech = d));
     invoke<boolean>("get_muted").then((m) => (muted = m));
     if (!web) invoke<{ web_url: string | null }>("get_settings").then((c) => (webUrl = c.web_url));
-    invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
     invoke<Usage>("get_usage").then((u) => (usage = u));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
     // Asked again each time the PC is back: a page opened while huddled restarted (or before the setting changed) catches up.
@@ -420,7 +411,7 @@
       syncPush();
     }
     const off = web ? watchOnline((up) => ((down = !up), up && termCheck())) : () => {};
-    const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string | null>("recording", (e) => (ui.rec = e.payload)), listen<string>("toast", (e) => fail(e.payload)), listen("triage", openTriage), ...(web ? [] : [getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && dropped(e.payload.paths, e.payload.position))])];
+    const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string>("toast", (e) => fail(e.payload)), listen("triage", openTriage), ...(web ? [] : [getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && dropped(e.payload.paths, e.payload.position))])];
     return () => (off(), un.forEach((p) => void p.then((f) => f())));
   });
 </script>
@@ -490,14 +481,9 @@
           {@render projectHead(g, g.n, false)}
           {#each g.rest as s (mascotId(s))}{@render irow(s)}{/each}
         {/each}
-        {#if !projects.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No active sessions"}</div>{/if}
-        {#if shownVoices.length}
-          {@render voiceHead()}
-          {#each deskVoices as s (mascotId(s))}{@render irow(s)}{/each}
-        {/if}
+        {#if !projects.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No active sessions"}</div>{/if}
       </div>
-      {#if cur?.voice}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />
-      {:else if cur}{#key cur.id}<Desk s={cur} {answer} {fail} flash={flash[cur.id]} {tools} />{/key}
+      {#if cur}{#key cur.id}<Desk s={cur} {answer} {fail} flash={flash[cur.id]} {tools} />{/key}
       {:else}<div class="pick">Pick an agent on the left, or use ↑ ↓ and Enter</div>{/if}
     </div>
   {:else if !collapsed && cur && !split}
@@ -518,19 +504,7 @@
           {/each}
         {/if}
       {/each}
-      {#if !groups.length && !shownVoices.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No active sessions"}</div>{/if}
-      {#if voices.length}
-        {@render voiceHead()}
-        {#if !voiceOff}
-          {#each shownVoices as s (mascotId(s))}
-            {#if isNeed(s)}
-              <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={s.id === target?.id} />
-            {:else}
-              <Row {s} {fail} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={s.id === target?.id} />
-            {/if}
-          {/each}
-        {/if}
-      {/if}
+      {#if !groups.length}<div class="empty">{needsOnly && sessions.length ? "Nothing needs you" : "No active sessions"}</div>{/if}
     </div>
     {#if split && cur}{#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}{:else if desk}<div class="pick">Pick an agent on the left, or use ↑ ↓ and Enter</div>{/if}
     </div>
@@ -567,16 +541,9 @@
     </button>
     {#if ends.length || left?.hidden || left?.merged.length}<button class="sec-act ends" aria-label="Loose ends" title="Work left behind: uncommitted, not pushed, without a PR, or merged and not cleaned up" aria-expanded={looseOpen === g.key} onclick={() => ((looseOpen = looseOpen === g.key ? null : g.key), looseOpen && readLoose(g.key, true).catch(fail))}><Icon name="link-slash" size={14} /> <span>{#if ends.length}{ends.length}<span class="words">{ends.length === 1 ? " loose end" : " loose ends"}</span>{/if}{ends.length && left?.merged.length ? " · " : ""}{left?.merged.length ? `${left.merged.length} merged` : ""}</span></button>{/if}
     <ProjectLaunch dir={g.key} name={g.name} {configure} {fail} />
-    {#if !web || ui.term.on}<button class="sec-act" title="Terminal here" aria-label="Terminal here" onclick={() => termHere(terminals.find((x) => (x.repo ?? x.cwd) === g.key)!.id)}><Icon name="command-line" size={14} /></button>{/if}
+    {#if !web || ui.term.on}<button class="sec-act" title="Terminal here" aria-label="Terminal here" onclick={() => termHere(shownSessions.find((x) => (x.repo ?? x.cwd) === g.key)!.id)}><Icon name="command-line" size={14} /></button>{/if}
   </div>
 {#if left && (ends.length || left.hidden || left.merged.length) && looseOpen === g.key && !(split && (!desk || slimList))}<Loose view={left} hide={(item) => invoke("hide_loose", { repo: g.key, item }).then(() => readLoose(g.key)).catch(fail)} clean={(items) => invoke("clean_merged", { repo: g.key, items }).catch(fail).then(() => readLoose(g.key, true)).catch(fail)} />{/if}
-{/snippet}
-
-{#snippet voiceHead()}
-  <button class="section" onclick={() => invoke("set_flag", { name: "voice_collapsed", on: (voiceOff = !voiceOff) })}>
-    <Icon name="microphone" size={14} /> Voice agents <span class="count">{voices.length}</span>
-    <span class="spacer"></span><Icon name={voiceOff ? "chevron-down" : "chevron-up"} size={14} />
-  </button>
 {/snippet}
 
 {#snippet irow(s: Session)}

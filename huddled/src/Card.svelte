@@ -20,7 +20,7 @@
   import { ui } from "./ui.svelte";
   let { s, open, answer, flash, fail, selected = false, bye = false }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string; selected?: boolean; bye?: boolean } = $props();
   const wide = $derived(ui.size !== "custom");
-  const where = $derived(s.voice ?? s.task ?? s.dir); // the heading above names the project
+  const where = $derived(s.task ?? s.dir); // the heading above names the project
   const title = $derived(`${nick(s)} · ${where}`);
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
   const tags = $derived(s.chips.filter((c) => c.family !== "info").slice(0, 3));

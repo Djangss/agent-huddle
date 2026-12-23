@@ -110,19 +110,9 @@ pub struct Config {
     pub theme: Theme,
     /// Empty = every tool that raises PermissionRequest.
     pub permission_tools: Vec<String>,
-    /// argv of the dictation toggle (`["whisrs", "toggle"]` when unset and whisrs exists); `[]` disables the mic button.
-    pub dictate_command: Option<Vec<String>>,
     /// Summarize on every Stop (one haiku run per turn end) and show its "current state" bullet as the Done subtitle. Off by default.
     pub auto_summary: bool,
     pub remote: Remote,
-}
-
-impl Config {
-    /// The dictation command to run, or None (button hidden): the configured one if its program exists, else whisrs.
-    pub fn dictate(&self, path: &str) -> Option<Vec<String>> {
-        let cmd = self.dictate_command.clone().unwrap_or_else(|| vec!["whisrs".into(), "toggle".into()]);
-        crate::act::which(path, cmd.first()?).map(|_| cmd)
-    }
 }
 
 /// Longest hook wait: a day, so a request stays answerable from the widget or phone until answered. The installer gives the hook 5 s more.
@@ -145,7 +135,6 @@ impl Default for Config {
             always_on_top: true,
             theme: Theme { bg: "#1a1a1a".into(), card: "#242424".into(), accent: "#d4f53c".into(), muted: "#a0a0a0".into(), working: "#e8e8e8".into(), done: "#2dd4bf".into(), idle: "#a0a0a0".into() },
             permission_tools: vec![],
-            dictate_command: None,
             auto_summary: false,
             remote: Remote::default(),
         }
@@ -354,7 +343,6 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
                 ("", "sound_attention") => str_val(v).map(|x| c.sound_attention = Some(x)).is_some(),
                 ("", "sound_done") => str_val(v).map(|x| c.sound_done = Some(x)).is_some(),
                 ("", "permission_tools") => str_array(v).map(|x| c.permission_tools = x).is_some(),
-                ("", "dictate_command") => str_array(v).map(|x| c.dictate_command = Some(x)).is_some(),
                 ("remote", "enabled") => v.parse().map(|x| c.remote.enabled = x).is_ok(),
                 ("remote", "bind") => str_val(v).map(|x| c.remote.bind = x).is_some(),
                 ("remote", "force_bind") => v.parse().map(|x| c.remote.force_bind = x).is_ok(),
@@ -448,8 +436,8 @@ mod tests {
     fn set_value_with_quotes_and_hash() {
         // the old value holds a '#' inside quotes: the comment after it must survive, not be cut at the string's '#'
         assert_eq!(set_value(FILE, "theme", "bg", "\"#111\"").lines().nth(6), Some("bg = \"#111\" # dark # really"));
-        let t = set_value("dictate_command = [\"a\"]\n", "", "sound_done", "\"/x/a \\\"b\\\" #1.oga\"");
-        assert_eq!(t, "dictate_command = [\"a\"]\nsound_done = \"/x/a \\\"b\\\" #1.oga\"\n");
+        let t = set_value("permission_tools = [\"a\"]\n", "", "sound_done", "\"/x/a \\\"b\\\" #1.oga\"");
+        assert_eq!(t, "permission_tools = [\"a\"]\nsound_done = \"/x/a \\\"b\\\" #1.oga\"\n");
     }
 
     #[test]
@@ -497,22 +485,6 @@ mod tests {
         assert!(parse("").0.always_on_top);
         assert_eq!(parse("always_on_top = false\n"), (Config { always_on_top: false, ..Config::default() }, vec![]));
         assert_eq!(setting("always_on_top", "false"), Some(("", "always_on_top", "false".into())));
-    }
-
-    #[test]
-    fn dictate_command_key() {
-        assert_eq!(parse("").0.dictate_command, None);
-        let (c, w) = parse("dictate_command = [\"nerd-dictation\", \"begin\"]\n");
-        assert!(w.is_empty(), "{w:?}");
-        assert_eq!(c.dictate_command, Some(vec!["nerd-dictation".into(), "begin".into()]));
-        assert_eq!(parse("dictate_command = []\n").0.dictate_command, Some(vec![]));
-        assert_eq!(parse("dictate_command = \"x\"\n").1.len(), 1);
-        // resolution: configured program must exist; unset falls back to whisrs on PATH; [] disables
-        assert_eq!(c.dictate("/usr/bin:/bin"), None);
-        let sh = Config { dictate_command: Some(vec!["sh".into(), "-c".into()]), ..Config::default() };
-        assert_eq!(sh.dictate("/bin:/usr/bin"), Some(vec!["sh".into(), "-c".into()]));
-        assert_eq!(Config { dictate_command: Some(vec![]), ..Config::default() }.dictate("/bin"), None);
-        assert_eq!(Config::default().dictate("/nonexistent"), None);
     }
 
     #[test]

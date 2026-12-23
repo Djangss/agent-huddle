@@ -254,11 +254,6 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
             set_filter(arg(a, "on")?);
             Ok(Value::Null)
         },
-        "get_flag" => ok(get_flag(arg(a, "name")?)),
-        "set_flag" => {
-            set_flag(arg(a, "name")?, arg(a, "on")?);
-            Ok(Value::Null)
-        },
         "answer" => {
             answer(app.clone(), arg(a, "id")?, arg(a, "choice")?);
             Ok(Value::Null)

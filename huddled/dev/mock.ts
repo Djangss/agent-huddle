@@ -27,7 +27,7 @@ function run(cmd: string, a: Record<string, any> = {}): unknown {
     case "get_size": return size;
     case "get_settings": return settings();
     case "get_usage": return usage;
-    case "get_flag": case "get_filter": case "get_dictate": case "get_muted": case "demo_mode": return false;
+    case "get_filter": case "get_muted": case "demo_mode": return false;
     case "term_enabled": return true;
     case "story": return stories[a.id] ?? [];
     case "changes": return changes;

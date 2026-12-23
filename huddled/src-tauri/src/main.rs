@@ -7,7 +7,6 @@ use huddle_core::launch;
 use huddle_core::pr;
 use huddle_core::story::{self, Stories};
 use huddle_core::summarize::{self, Cache};
-use huddle_core::voice::{self, agents_path, Voices};
 use huddle_core::{push_recent, write_atomic, add_placeholder, apply, apply_codex_tail, apply_statusline, Usage, PLACEHOLDER, clear_pending, end_session, holds, prune, set_git, set_refs, set_usage, tail_codex_model, tail_effort, tail_usage, tail_version, newer_than_checked, tick, Session, State};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -52,9 +51,9 @@ fn recent_file() -> PathBuf {
     state_file().with_file_name("recent.json")
 }
 
-/// Remember a session that just ended. Skips what cannot be resumed: no transcript, voice agents, launcher placeholders.
+/// Remember a session that just ended. Skips what cannot be resumed: no transcript, launcher placeholders.
 fn record_ended(app: &AppHandle, x: Session) {
-    if x.transcript.is_none() || x.voice.is_some() || x.id.starts_with(PLACEHOLDER) {
+    if x.transcript.is_none() || x.id.starts_with(PLACEHOLDER) {
         return;
     }
     let r = app.state::<Recents>();
@@ -294,29 +293,6 @@ fn flag_file(name: &str) -> PathBuf {
     state_file().with_file_name(name)
 }
 
-/// UI flags persisted like mute: the existence of a file in the state dir. Only known names.
-const FLAGS: [&str; 1] = ["voice_collapsed"];
-
-#[tauri::command]
-fn get_flag(name: String) -> bool {
-    FLAGS.contains(&name.as_str()) && flag_file(&name).exists()
-}
-
-#[tauri::command]
-fn set_flag(name: String, on: bool) {
-    if !FLAGS.contains(&name.as_str()) {
-        return;
-    }
-    if on {
-        if let Some(d) = flag_file(&name).parent() {
-            let _ = fs::create_dir_all(d);
-        }
-        let _ = fs::write(flag_file(&name), "");
-    } else {
-        let _ = fs::remove_file(flag_file(&name));
-    }
-}
-
 /// Open web links from messages and chips in the default browser.
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
@@ -540,9 +516,6 @@ fn shortcut(app: &AppHandle, action: &str) {
 }
 
 fn jump_to(x: &Session) -> Result<(), String> {
-    if let (Some(n), Some(b)) = (&x.voice, &x.bg_id) {
-        return act::jump_voice(n, b);
-    }
     match act::target(x) {
         Target::Tmux(p) => act::jump_tmux(&p),
         Target::Vscode(cwd) => act::run(Command::new("code").args(["--reuse-window", &cwd])).map(drop),
@@ -555,37 +528,11 @@ fn jump(s: tauri::State<Shared>, id: String) -> Result<(), String> {
     jump_to(&s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?)
 }
 
-/// Session whose voice turn or dictation is being recorded (one mic). Cleared by the next prompt that session
-/// receives, so a silence auto-stop never leaves the button pulsing; no polling.
-struct Rec(Mutex<Option<String>>);
-
-fn set_rec(app: &AppHandle, id: Option<String>) {
-    *app.state::<Rec>().0.lock().unwrap() = id.clone();
-    let _ = app.emit("recording", id);
-}
-
-/// The mic buttons do nothing while a fullscreen window is focused.
+/// Nothing is typed or recorded while a fullscreen window is focused.
 fn gate(app: &AppHandle) -> Result<(), String> {
     if conf(app).game_mode && act::fullscreen_active().is_some_and(|g| g.0) {
         return Err("Game mode: fullscreen window focused".into());
     }
-    Ok(())
-}
-
-/// One click on a mic: stop if recording (`whisrs status` decides for whisrs, else our own toggle), else run `before` then start.
-fn toggle_rec(app: &AppHandle, id: &str, argv: &[String], before: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-    let status = voice::is_whisrs(&argv[0]).then(|| act::run(Command::new(&argv[0]).arg("status")).ok()).flatten();
-    // Our own toggle only counts for the clicked session: a stale one elsewhere must not turn every click into a stop.
-    let stop = voice::stopping(app.state::<Rec>().0.lock().unwrap().as_deref() == Some(id), &argv[0], status.as_deref());
-    let argv: Vec<String> = if stop {
-        argv.iter().filter(|a| *a != "--new").cloned().collect() // stopping sends the turn; --new would start another
-    } else {
-        gate(app)?; // a fullscreen window blocks starting, never stopping
-        before()?;
-        argv.to_vec()
-    };
-    act::spawn_wait(&argv, 3000)?;
-    set_rec(app, (!stop).then(|| id.to_string()));
     Ok(())
 }
 
@@ -603,34 +550,6 @@ fn slash_commands(app: AppHandle, id: String) -> Result<Vec<huddle_core::command
     Ok(huddle_core::commands::list(std::path::Path::new(&env::var("HOME").unwrap_or_default()), std::path::Path::new(&x.cwd)))
 }
 
-#[tauri::command]
-fn get_dictate(app: AppHandle) -> bool {
-    conf(&app).dictate(&env::var("PATH").unwrap_or_default()).is_some()
-}
-
-/// Terminal-session mic: jump to its pane, then toggle the dictation tool (it types at the cursor).
-#[tauri::command]
-async fn dictate(app: AppHandle, id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let x = find(&app, &id)?;
-        let argv = conf(&app).dictate(&env::var("PATH").unwrap_or_default()).ok_or("no dictation tool")?;
-        if x.voice.is_some() || matches!(act::target(&x), Target::Unknown) {
-            return Err("can't locate terminal".into());
-        }
-        toggle_rec(&app, &id, &argv, || jump_to(&x))
-    }).await.map_err(|e| e.to_string())?
-}
-
-/// Voice-agent Talk: `whisrs agent <name>` (again to stop and send); `fresh` adds `--new`.
-#[tauri::command]
-async fn talk(app: AppHandle, id: String, fresh: bool) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let name = find(&app, &id)?.voice.ok_or("not a voice agent")?;
-        toggle_rec(&app, &id, &voice::agent_argv(&name, fresh, None)?, || Ok(()))
-    }).await.map_err(|e| e.to_string())?
-}
-
-/// Typed message: a voice agent gets it through whisrs, a tmux session as its next prompt (only when it is not busy).
 /// A pasted image (raw body, `x-mime` header) saved to the cache; returns its path for the Reply text.
 #[tauri::command]
 fn save_paste(req: tauri::ipc::Request) -> Result<String, String> {
@@ -652,6 +571,7 @@ async fn open_shell(app: AppHandle, id: Option<String>, cmd: Option<String>, go:
     }).await.map_err(|e| e.to_string())?
 }
 
+/// Typed message: the session's next prompt (only when it is not busy).
 #[tauri::command]
 async fn say(app: AppHandle, id: String, text: String) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -667,10 +587,7 @@ async fn say(app: AppHandle, id: String, text: String) -> Result<bool, String> {
             return Ok(true);
         }
         gate(&app)?;
-        if let Some(name) = &x.voice {
-            return act::spawn_wait(&voice::agent_argv(name, false, Some(&text))?, 3000).map(|_| false);
-        }
-        let pane = x.tmux_pane.as_deref().ok_or("not a tmux session or voice agent")?;
+        let pane = x.tmux_pane.as_deref().ok_or("not a tmux session")?;
         if !x.can_reply() {
             return Err("session is busy or waiting on a dialog: answer it or wait".into());
         }
@@ -969,7 +886,7 @@ fn switch_session_model(app: &AppHandle, id: &str, model: Option<&str>, effort: 
     let codex = x.agent.as_deref() == Some("codex");
     let cmd = if codex { String::new() } else { huddle_core::switch::command(model, effort)? };
     gate(app)?;
-    let pane = x.tmux_pane.as_deref().filter(|_| x.voice.is_none()).ok_or("not a tmux session")?;
+    let pane = x.tmux_pane.as_deref().ok_or("not a tmux session")?;
     if !x.can_reply() {
         return Err("session is busy or waiting on a dialog: answer it or wait".into());
     }
@@ -1221,9 +1138,7 @@ fn new_session(app: AppHandle, sh: tauri::State<Shared>, dir: String, model: Str
 #[tauri::command]
 fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waiting>, id: String) -> Result<(), String> {
     let x = s.lock().unwrap().iter().find(|x| x.id == id).cloned().ok_or("unknown session")?;
-    if let Some(n) = x.voice.as_deref().filter(|n| !n.starts_with('-')) {
-        act::run(Command::new("whisrs").args(["agent", n, "--stop"]))?;
-    } else if act::close_codex_launcher(&x, act::tmux)? {
+    if act::close_codex_launcher(&x, act::tmux)? {
         // No SessionEnd hook yet. Fall through to the same card cleanup as a normal close.
     } else if let Some(p) = &x.tmux_pane {
         // Stop the agent only. A widget-launched pane runs the agent itself (no shell), so its session dies with it: send the
@@ -1248,14 +1163,14 @@ fn close_session(app: AppHandle, s: tauri::State<Shared>, w: tauri::State<Waitin
     Ok(())
 }
 
-fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voices>>, listener: UnixListener) {
+fn serve(app: AppHandle, shared: Shared, waiting: Waiting, listener: UnixListener) {
     for conn in listener.incoming().flatten() {
-        let (app, shared, waiting, voices) = (app.clone(), shared.clone(), waiting.clone(), voices.clone());
+        let (app, shared, waiting) = (app.clone(), shared.clone(), waiting.clone());
         thread::spawn(move || {
             let mut mine: Option<(String, String)> = None; // (session, request) of a blocking hook held open here
             let clone = conn.try_clone();
             for line in BufReader::new(conn).lines().map_while(Result::ok) {
-                let Ok(mut ev) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+                let Ok(ev) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
                 if ev["event"] == "PrStatus" {
                     // Not a hook event: huddle-sim's stand-in for GitHub's answer.
                     if let Some(v) = ev["url"].as_str().and_then(|u| pr::parse(&[u.to_string()], &ev["answer"].to_string())) {
@@ -1281,7 +1196,6 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                     }
                     continue;
                 }
-                voices.lock().unwrap().tag(&mut ev);
                 let (sid, name) = (ev["session_id"].as_str().unwrap_or(""), ev["event"].as_str().unwrap_or(""));
                 // Same rule as the reducer: subagent events and Notification do not answer the dialog.
                 if !holds(&ev) && name != "PermissionRequest" && name != "Notification" && ev.get("agent_id").is_none() {
@@ -1328,9 +1242,6 @@ fn serve(app: AppHandle, shared: Shared, waiting: Waiting, voices: Arc<Mutex<Voi
                     check_version(&app, &v);
                 }
                 let git = (main_turn && matches!(name, "Stop" | "SessionStart")).then(|| ev["cwd"].as_str().map(act::git_head)).flatten();
-                if name == "UserPromptSubmit" && app.state::<Rec>().0.lock().unwrap().as_deref() == Some(sid) {
-                    set_rec(&app, None);
-                }
                 let mut s = shared.lock().unwrap();
                 let before = s.iter().find(|x| x.id == sid).map_or((None, false), mark);
                 let ended = (name == "SessionEnd" && main_turn).then(|| s.iter().find(|x| x.id == sid).cloned()).flatten();
@@ -1566,7 +1477,6 @@ fn main() {
         .manage(recents)
         .manage(Live(Mutex::new(cfg)))
         .manage(Mutex::new(Game::default()))
-        .manage(Rec(Mutex::new(None)))
         .manage(dictation::Dictation::default())
         .manage(StoryState(Mutex::new(Stories::new(state_file().with_file_name("story")))))
         .manage(LooseCache(Mutex::new(HashMap::new())))
@@ -1588,7 +1498,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, set_draft, codex_models, set_model, slash_commands, get_usage, answer, jump, get_dictate, dictate, dictation::dictation_ready, dictation::dictation_start, dictation::dictation_stop, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
+        .invoke_handler(tauri::generate_handler![get_sessions, set_draft, codex_models, set_model, slash_commands, get_usage, answer, jump, dictation::dictation_ready, dictation::dictation_start, dictation::dictation_stop, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;
@@ -1639,8 +1549,7 @@ fn main() {
                 });
             }
             let (h2, s2) = (h.clone(), shared.clone());
-            let voices = Arc::new(Mutex::new(Voices::new(agents_path())));
-            thread::spawn(move || serve(h2, s2, waiting, voices, listener));
+            thread::spawn(move || serve(h2, s2, waiting, listener));
             for card in shared.lock().unwrap().iter().filter(|x| x.id.starts_with(PLACEHOLDER) && x.agent.as_deref() == Some("codex")) {
                 if let Some(pane) = &card.tmux_pane {
                     watch_codex_trust(h.clone(), card.id.clone(), pane.clone());

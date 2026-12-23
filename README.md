@@ -75,7 +75,6 @@ The same keys work in the widget, on the desktop page and on a phone with a keyb
 | r | Reply. ↑ in the field recalls your last message |
 | t | Widget: jump to its terminal. Browser: show or hide the [web terminal](docs/REMOTE.md#terminal-terminal--true) |
 | x | Close the session (twice within 3 s) |
-| m | Widget: dictate into the session, or talk to a voice agent |
 | Ctrl+= / Ctrl+- | Widget: next / previous size |
 
 The desktop page has [three more](docs/REMOTE.md#on-a-computer) for its layout.

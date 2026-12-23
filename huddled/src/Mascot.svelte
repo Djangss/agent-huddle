@@ -203,7 +203,7 @@
   class="m {anim} {live && st === "working" ? `act-${act}` : ""}"
   class:long
   class:writing={live && writing}
-  class:listening={live && ui.rec === id}
+  class:listening={live && ui.mic === id}
   {title}
   class:dim={st === "ended"}
   class:bye

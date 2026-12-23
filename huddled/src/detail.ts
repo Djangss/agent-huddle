@@ -7,17 +7,15 @@ export type DetailView = {
   context: string | null; // waiting: last reply before the request; reply: subtitle caption; else null
   text: string; // reply: last reply; step: subtitle; request: "" (Perm/Ask render it)
   reply: boolean; // show the Reply field
-  voice: boolean; // show the voice form
 };
 
 export function detailView(s: Session): DetailView {
-  const voice = !!s.voice;
   const said = s.exchanges.at(-1)?.reply ?? null;
   // Reply: always there in tmux; the daemon queues it while the agent works or a dialog is open. Ended never gets it.
-  const reply = !s.voice && !!s.tmux_pane && s.state !== "ended";
-  if (s.state === "waiting") return { bubble: "request", context: said ?? s.subtitle, text: "", reply, voice };
-  if (s.state === "working" || !said) return { bubble: "step", context: null, text: s.subtitle, reply, voice };
-  return { bubble: "reply", context: s.subtitle, text: said, reply, voice };
+  const reply = !!s.tmux_pane && s.state !== "ended";
+  if (s.state === "waiting") return { bubble: "request", context: said ?? s.subtitle, text: "", reply };
+  if (s.state === "working" || !said) return { bubble: "step", context: null, text: s.subtitle, reply };
+  return { bubble: "reply", context: s.subtitle, text: said, reply };
 }
 
 /** What a finished turn did, one line per step sentence (repeats merged), edited files on one line, failures marked. */

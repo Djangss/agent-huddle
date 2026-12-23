@@ -6,8 +6,8 @@ import { entry } from "./fresh.ts";
 
 export const web = typeof window !== "undefined" && !("__TAURI_INTERNALS__" in window);
 
-/** Desktop-only getters: a browser has no window size, sound or microphone setting. */
-export const WEB_DEFAULTS: Record<string, unknown> = { get_size: "compact", get_muted: true, get_dictate: false };
+/** Desktop-only getters: a browser has no window size or sound setting. */
+export const WEB_DEFAULTS: Record<string, unknown> = { get_size: "compact", get_muted: true };
 
 /** Reconnect delay in ms after `attempt` failed tries. */
 export const backoff = (attempt: number) => Math.min(30000, 500 * 2 ** attempt);

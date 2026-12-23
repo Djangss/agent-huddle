@@ -7,7 +7,6 @@
   import { detailView, pickSub, recap, splitTodo, SUBS_SHOWN } from "./detail";
   import { md, plain } from "./md";
   import Icon from "./Icon.svelte";
-  import Mic from "./Mic.svelte";
   import Mascot from "./Mascot.svelte";
   import Ring from "./Ring.svelte";
   import { hop, pop, quiet } from "./pop";
@@ -23,10 +22,10 @@
   import { nick } from "./names";
   import AgentName from "./AgentName.svelte";
   import type { Session, State } from "./types";
-  import { ui, setDraft } from "./ui.svelte";
+  import { ui } from "./ui.svelte";
   let { s, answer, flash, fail }: { s: Session; answer: (id: string, choice: string) => void; flash?: string; fail?: (e: unknown) => void } = $props();
   const need = $derived(s.chips[0]?.family === "need" ? s.chips[0] : null);
-  const where = $derived(s.voice ?? (s.task ? `${s.dir} · ${s.task}` : s.dir));
+  const where = $derived(s.task ? `${s.dir} · ${s.task}` : s.dir);
   const title = $derived(`${nick(s)} · ${where}`);
   const v = $derived(detailView(s));
   // The last exchange's reply is in the main area only on the reply bubble.
@@ -50,13 +49,6 @@
     return () => clearInterval(t);
   });
   const fmt = (n: number) => `${Math.floor(Math.max(n, 0) / 60)}:${String(Math.max(n, 0) % 60).padStart(2, "0")}`;
-  let typed = $derived(ui.drafts[`${s.id}:answer`] ?? ""); // kept per session, like the Reply field
-  $effect(() => setDraft(s.id, "answer", typed));
-  const send = () => {
-    const text = typed;
-    typed = ""; // cleared before the call so Enter + Send cannot send it twice
-    invoke("say", { id: s.id, text }).catch((e) => ((typed = text), fail?.(e)));
-  };
   const copy = (text: string) => navigator.clipboard.writeText(text).catch((e) => fail?.(e));
   // Kind guessed from the todo text: terminal, edit, else file.
   const kind = (t: string) => (/\b(run|test|build|render|install|deploy|export|compile|lint|upload|start)/i.test(t) ? "command-line" : /\b(write|edit|add|fix|update|create|implement|change|rename|refactor|polish)/i.test(t) ? "pencil-square" : "document");
@@ -71,7 +63,7 @@
     <span class="hero" onclickcapture={() => (picked = null)}>
       {#key s.id}<Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} shy size={96} />{/key}
     </span>
-    {#if !web}<button class="ghost jump" title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={() => invoke("jump", { id: s.id }).catch((e) => fail?.(e))}><Icon name="arrow-top-right-on-square" /></button>{/if}
+    {#if !web}<button class="ghost jump" title="Jump to terminal" onclick={() => invoke("jump", { id: s.id }).catch((e) => fail?.(e))}><Icon name="arrow-top-right-on-square" /></button>{/if}
   </div>
   <div class="mid">
     {#if flash}<div class="flash">{flash}</div>{/if}
@@ -105,14 +97,6 @@
     </div>
     {#if s.todo.length && !parts}{@render todo()}{/if}
     {#key s.id}<Prs {s} {fail} />{/key}
-    {#if v.voice}
-      <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
-        <Mic {s} fail={(e) => fail?.(e)} />
-        {#if !web}<button type="button" class="btn" title="Start a fresh session and talk" onclick={() => invoke("talk", { id: s.id, fresh: true }).catch((e) => fail?.(e))}>New</button>{/if}
-        <input class="field" bind:value={typed} placeholder="Type instead…" />
-        <button class="btn primary" disabled={!typed.trim()}>Send</button>
-      </form>
-    {/if}
     {#if s.total}
       <div class="crew">
         <Ring done={s.done} total={s.total} />
@@ -260,8 +244,6 @@
   summary { color: var(--muted); font-size: 11px; cursor: pointer; margin-bottom: 4px; }
   summary:hover { color: var(--text); }
   .label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
-  .say { display: flex; align-items: center; gap: 6px; }
-  .say input { flex: 1; min-width: 0; }
   @media (prefers-reduced-motion: reduce) {
     .sub { transition: none; }
   }

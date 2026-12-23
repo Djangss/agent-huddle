@@ -205,32 +205,6 @@ pub fn read_head(path: &std::path::Path, n: u64) -> Option<String> {
     Some(String::from_utf8_lossy(&b).into())
 }
 
-/// Run `argv` (no shell). A failure within `wait_ms` returns its stderr; still running after that counts as started
-/// (a reaper thread waits for it, so no <defunct>). Recording commands may stay up until the user stops them.
-pub fn spawn_wait(argv: &[String], wait_ms: u64) -> Result<(), String> {
-    use std::process::Stdio;
-    let (prog, args) = argv.split_first().ok_or("no command")?;
-    let mut c = Command::new(prog).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| format!("{prog}: {e}"))?;
-    for _ in 0..wait_ms / 20 {
-        if let Some(st) = c.try_wait().map_err(|e| e.to_string())? {
-            let mut err = String::new();
-            if let Some(mut e) = c.stderr.take() {
-                let _ = std::io::Read::read_to_string(&mut e, &mut err);
-            }
-            return if st.success() { Ok(()) } else { Err(if err.trim().is_empty() { format!("{prog} failed ({st})") } else { err.trim().into() }) };
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    // Reaper: drain stderr so a chatty long-running tool never blocks on a full pipe, then wait (no <defunct>).
-    std::thread::spawn(move || {
-        if let Some(mut e) = c.stderr.take() {
-            let _ = std::io::copy(&mut e, &mut std::io::sink());
-        }
-        drop(c.wait())
-    });
-    Ok(())
-}
-
 pub fn run(cmd: &mut Command) -> Result<String, String> {
     let o = cmd.output().map_err(|e| e.to_string())?;
     if o.status.success() {
@@ -542,41 +516,6 @@ pub fn current_client(clients: &str) -> Option<(u64, &str, &str)> {
     }).max_by_key(|r| r.0).map(|r| (r.1, r.2, r.3))
 }
 
-/// Agent names and bg ids come from whisrs' file: refuse anything that could read as a flag.
-pub fn plain(s: &str) -> bool {
-    !s.starts_with('-') && !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-}
-
-/// Open `claude attach <bg_id>` in a tmux window `voice:<name>` of the current client's session (reusing it if open), then raise that terminal.
-pub fn jump_voice(name: &str, bg_id: &str) -> Result<(), String> {
-    if !plain(name) || !plain(bg_id) {
-        return Err("bad agent name or id".into());
-    }
-    let clients = desk_clients()?;
-    let (pid, _, sid) = current_client(&clients).ok_or("no tmux client attached")?;
-    // whisrs gives the agent a new bg id per session: trust its file at click time over our cached id.
-    let fresh = std::fs::read_to_string(crate::voice::agents_path()).ok().and_then(|t| crate::voice::bg_id_of(&t, name));
-    let bg_id = fresh.as_deref().filter(|b| plain(b)).unwrap_or(bg_id);
-    let (win, target) = (format!("voice:{name}"), format!("{sid}:"));
-    let open = tmux(&["list-windows", "-t", &target, "-F", "#{window_id}\t#{window_name}\t#{pane_start_command}"])?;
-    match pick_window(&open, &win, bg_id) {
-        Some(id) => tmux(&["select-window", "-t", id])?,
-        None => tmux(&["new-window", "-t", &target, "-n", &win, "claude", "attach", bg_id])?,
-    };
-    raise(&ancestors(pid, parent_of))
-}
-
-/// The voice window to reuse: same name AND its pane still runs `claude attach <bg_id>`.
-/// A same-named window running anything else (e.g. restored by tmux-resurrect as `claude --continue`) is never reused.
-pub fn pick_window<'a>(listing: &'a str, win: &str, bg_id: &str) -> Option<&'a str> {
-    listing.lines().find_map(|l| {
-        let mut f = l.splitn(3, '\t');
-        let (id, name, cmd) = (f.next()?, f.next()?, f.next().unwrap_or(""));
-        let attached = cmd.split_whitespace().collect::<Vec<_>>().windows(3).any(|w| w[0].ends_with("claude") && w[1] == "attach" && w[2] == bg_id);
-        (name == win && attached).then_some(id)
-    })
-}
-
 pub enum Target {
     Tmux(String),
     Vscode(String),
@@ -610,22 +549,6 @@ mod tests {
     fn busy_send_real() {
         super::send_text_busy(&std::env::var("HUDDLE_TEST_PANE").expect("pane"), &std::env::var("HUDDLE_TEST_TEXT").expect("text")).unwrap();
     }
-    #[test]
-    #[ignore] // opens a real tmux window: HUDDLE_TEST_VOICE=<agent name> cargo test -- --ignored voice_jump_real
-    fn voice_jump_real() {
-        let n = std::env::var("HUDDLE_TEST_VOICE").expect("HUDDLE_TEST_VOICE");
-        super::jump_voice(&n, "stale0000").unwrap();
-    }
-
-    #[test]
-    fn voice_window_reused_only_when_attached_to_this_session() {
-        let l = "@1\tvoice:claude\tclaude --continue\n@2\tvoice:claude\tclaude attach old123\n@3\tvoice:claude\tclaude attach 5b326a0d\n";
-        assert_eq!(super::pick_window(l, "voice:claude", "5b326a0d"), Some("@3"));
-        assert_eq!(super::pick_window(l, "voice:claude", "zzz"), None);
-        assert_eq!(super::pick_window("@1\tvoice:claude\tclaude --continue\n", "voice:claude", "5b326a0d"), None);
-        assert_eq!(super::pick_window(l, "voice:other", "5b326a0d"), None);
-    }
-
     use super::*;
 
     #[test]
@@ -801,7 +724,6 @@ mod tests {
     fn current_client_is_most_recent() {
         assert_eq!(current_client("100 10 /dev/pts/0 $0\n300 11 /dev/pts/1 $1\n200 12 /dev/pts/2 $2\n"), Some((11, "/dev/pts/1", "$1")));
         assert_eq!(current_client(""), None);
-        assert!(plain("claude") && plain("b208792c") && !plain("-x") && !plain("a b") && !plain(""));
     }
 
     #[test]
@@ -823,16 +745,6 @@ mod tests {
         assert_eq!(read_tail(d.join("t").to_str().unwrap(), 4).as_deref(), Some("6789"));
         assert_eq!(read_tail(d.join("t").to_str().unwrap(), 99).as_deref(), Some("0123456789"));
         let _ = fs::remove_dir_all(d);
-    }
-
-    #[test]
-    fn spawn_wait_reports_failure_and_reaps() {
-        let sh = |c: &str| vec!["sh".to_string(), "-c".into(), c.into()];
-        assert_eq!(spawn_wait(&sh("exit 0"), 2000), Ok(()));
-        assert_eq!(spawn_wait(&sh("echo boom >&2; exit 3"), 2000), Err("boom".into()));
-        assert_eq!(spawn_wait(&sh("exit 3"), 2000).unwrap_err(), "sh failed (exit status: 3)");
-        assert_eq!(spawn_wait(&sh("sleep 0.3"), 60), Ok(())); // still running: started
-        assert!(spawn_wait(&["/nonexistent/x".to_string()], 60).is_err() && spawn_wait(&[], 60).is_err());
     }
 
     #[test]

@@ -4,7 +4,7 @@ import { ciWord, detailView, distinct, pickSub, recap, reviewWord, sentence, spl
 import type { Session, Sub } from "./types.ts";
 
 const mk = (over: Partial<Session>): Session =>
-  ({ id: "a", dir: "d", cwd: "/d", ended_at: null, voice: null, task: null, subtitle: "sub", progress_label: "", done: 0, total: 0, state: "done", question: null, todo: [], pending: null, chips: [], todos: [], output: [], steps: [], subs: [], exchanges: [], issue: null, pr: null, ctx_pct: null, ctx_exact_at: null, mode: "default", model: null, effort: null, tmux_pane: "%1", term_program: null, ...over }) as Session;
+  ({ id: "a", dir: "d", cwd: "/d", ended_at: null, task: null, subtitle: "sub", progress_label: "", done: 0, total: 0, state: "done", question: null, todo: [], pending: null, chips: [], todos: [], output: [], steps: [], subs: [], exchanges: [], issue: null, pr: null, ctx_pct: null, ctx_exact_at: null, mode: "default", model: null, effort: null, tmux_pane: "%1", term_program: null, ...over }) as Session;
 const sub = (id: string): Sub => ({ id, kind: "Explore", desc: "d", background: false, started_at: 1, ended_at: null, tool: "", tools: 0, output: [], result: "" });
 const ex = [{ prompt: "p1", reply: "r1", at: 1 }, { prompt: "p2", reply: "r2", at: 2 }];
 
@@ -31,10 +31,6 @@ test("error behaves like done", () => {
   assert.deepEqual([v.bubble, v.text, v.reply], ["reply", "r2", true]);
 });
 test("ended: no Reply", () => assert.equal(detailView(mk({ state: "ended", exchanges: ex })).reply, false));
-test("voice agent, waiting", () => {
-  const v = detailView(mk({ state: "waiting", voice: "v" }));
-  assert.deepEqual([v.voice, v.bubble], [true, "request"]);
-});
 test("pickSub falls back when the subagent is gone", () => {
   const s = mk({ subs: [sub("a")] });
   assert.equal(pickSub(s, "a")?.id, "a");

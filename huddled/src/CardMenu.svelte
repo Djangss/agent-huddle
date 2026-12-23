@@ -24,14 +24,12 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="shade" onclick={done} oncontextmenu={(e) => (e.preventDefault(), done())}></div>
 <div class="pop ctx popup" role="menu" style:left="{left}px" style:top="{top}px" {@attach place}>
-  {#if !web}<button onclick={() => run(invoke("jump", { id: s.id }))}><Icon name="arrow-top-right-on-square" /> {s.voice ? "Attach in tmux" : "Jump to terminal"}</button>{/if}
-  {#if !s.voice}
-    {#if !web}<button onclick={() => run(invoke("open_shell", { id: s.id, cmd: null, go: false }))}><Icon name="command-line" /> Open terminal here</button>{/if}
-    <button onclick={() => run(invoke("new_session", { dir: s.cwd, model: "", prompt: "", agent: s.agent }))}><Icon name="document-duplicate" /> Duplicate (new session here)</button>
-    <button onclick={() => copy(s.cwd)}><Icon name="folder-open" /> Copy folder path</button>
-    <button onclick={() => copy(s.agent === "codex" ? `codex resume --no-daemon -- ${s.id}` : `claude --resume ${s.id}`)}><Icon name="clipboard-document-list" /> Copy resume command</button>
-  {/if}
-  <button class="danger" class:sure onclick={close}><Icon name="x-mark" /> {sure ? (web ? "Tap again to close" : "Click again to close") : s.voice ? "Stop agent" : "Close session"}</button>
+  {#if !web}<button onclick={() => run(invoke("jump", { id: s.id }))}><Icon name="arrow-top-right-on-square" /> Jump to terminal</button>{/if}
+  {#if !web}<button onclick={() => run(invoke("open_shell", { id: s.id, cmd: null, go: false }))}><Icon name="command-line" /> Open terminal here</button>{/if}
+  <button onclick={() => run(invoke("new_session", { dir: s.cwd, model: "", prompt: "", agent: s.agent }))}><Icon name="document-duplicate" /> Duplicate (new session here)</button>
+  <button onclick={() => copy(s.cwd)}><Icon name="folder-open" /> Copy folder path</button>
+  <button onclick={() => copy(s.agent === "codex" ? `codex resume --no-daemon -- ${s.id}` : `claude --resume ${s.id}`)}><Icon name="clipboard-document-list" /> Copy resume command</button>
+  <button class="danger" class:sure onclick={close}><Icon name="x-mark" /> {sure ? (web ? "Tap again to close" : "Click again to close") : "Close session"}</button>
 </div>
 
 <style>

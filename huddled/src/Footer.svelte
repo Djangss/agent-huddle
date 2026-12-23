@@ -24,7 +24,7 @@
       </span>
     {/if}
     {#if mode}<span class:bypass={s.mode === "bypassPermissions"}>{mode}</span>{/if}
-    {#if (web || s.agent === "codex") && !refs && s.tmux_pane && !s.voice}
+    {#if (web || s.agent === "codex") && !refs && s.tmux_pane}
       <span><button class="ghost uses" aria-haspopup="dialog" title="Change model or effort" onclick={() => (sheet = true)}>{uses || "Model"}</button></span>
     {/if}
   </span>{@render children?.()}</span>

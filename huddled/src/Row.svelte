@@ -13,7 +13,7 @@
   import AgentName from "./AgentName.svelte";
   import type { Session } from "./types";
   let { s, open, fail, flash, selected = false, bye = false }: { s: Session; open: () => void; fail: (e: unknown) => void; flash?: string; selected?: boolean; bye?: boolean } = $props();
-  const where = $derived(s.voice ?? s.task ?? s.dir); // the heading above names the project
+  const where = $derived(s.task ?? s.dir); // the heading above names the project
   const title = $derived(`${nick(s)} · ${where}`);
   const tag = $derived(s.chips.find((c) => c.family === "status"));
   const live = $derived(s.subs.filter((g) => !g.ended_at));
