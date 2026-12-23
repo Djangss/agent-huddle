@@ -34,38 +34,33 @@
 </script>
 
 <div class="broadcast">
-  <form class="item" onsubmit={(e) => (e.preventDefault(), typed.trim() && reach.to + reach.busy && send())}>
+  <form class="item box" onsubmit={(e) => (e.preventDefault(), typed.trim() && reach.to + reach.busy && send())}>
     <span class="head"><span class="name"><Icon name="user-group" size={14} /> Send to all</span><span class="val">{plural(reach.to)}{reach.busy ? ` · ${reach.busy} busy, sent later` : ""}</span></span>
     <div class="line">
-      <input bind:value={typed} placeholder="Message for every agent…" title="Typed into every session in tmux that is at its prompt. Busy ones (working, or a dialog open) get it when their turn ends." onkeydown={(e) => e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last))} {@attach (el) => el.focus()} />
-      <button class="go" disabled={!typed.trim() || !(reach.to + reach.busy)}>Send</button>
+      <input class="field" bind:value={typed} placeholder="Message for every agent…" title="Typed into every session in tmux that is at its prompt. Busy ones (working, or a dialog open) get it when their turn ends." onkeydown={(e) => e.key === "ArrowUp" && !typed && ui.last && (e.preventDefault(), (typed = ui.last))} {@attach (el) => el.focus()} />
+      <button class="btn primary go" disabled={!typed.trim() || !(reach.to + reach.busy)}>Send</button>
     </div>
     {#if note}<span class="note" aria-live="polite">{note}</span>{/if}
   </form>
-  <form class="item" onsubmit={(e) => (e.preventDefault(), save(standing))}>
+  <form class="item box" onsubmit={(e) => (e.preventDefault(), save(standing))}>
     <span class="head"><span class="name"><Icon name="document-text" size={14} /> Standing instruction</span><span class="val">{saved ? "On" : "Off"}</span></span>
-    <textarea bind:value={standing} rows="4" maxlength="2000" placeholder="E.g. Keep going on your own; only stop for a decision only I can make."></textarea>
+    <textarea class="field" bind:value={standing} rows="4" maxlength="2000" placeholder="E.g. Keep going on your own; only stop for a decision only I can make."></textarea>
     <span class="note">Added to every prompt in every session, including new ones.</span>
     <div class="line end">
-      {#if saved}<button type="button" class="clear" onclick={() => save("")}>Clear</button>{/if}
-      <button class="go" disabled={standing.trim() === saved}>Save</button>
+      {#if saved}<button type="button" class="btn" onclick={() => save("")}>Clear</button>{/if}
+      <button class="btn primary go" disabled={standing.trim() === saved}>Save</button>
     </div>
   </form>
 </div>
 
 <style>
   .broadcast { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 8px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-  .item { display: flex; flex-direction: column; gap: 6px; background: #111; border-radius: 8px; padding: 8px 10px; }
+  .item { display: flex; flex-direction: column; gap: 6px; }
   .head { display: flex; justify-content: space-between; align-items: baseline; }
   .name { display: inline-flex; align-items: center; gap: 6px; }
   .val, .note { color: var(--muted); font-size: 12px; }
   .line { display: flex; gap: 6px; }
   .line.end { justify-content: flex-end; }
-  input, textarea { flex: 1; min-width: 0; background: var(--card); color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
+  input, textarea { flex: 1; min-width: 0; }
   textarea { resize: vertical; }
-  button { border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; cursor: pointer; }
-  .go { background: var(--lime); color: #111; font-weight: 600; }
-  .go:disabled { opacity: 0.4; cursor: default; }
-  .clear { background: var(--card); color: var(--text); }
-  .clear:hover { color: var(--lime); }
 </style>

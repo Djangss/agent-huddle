@@ -71,7 +71,7 @@
     <span class="hero" onclickcapture={() => (picked = null)}>
       {#key s.id}<Mascot id={s.id} state={s.state} need={need?.icon} follow {s} {flash} shy size={96} />{/key}
     </span>
-    {#if !web}<button class="jump" title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={() => invoke("jump", { id: s.id }).catch((e) => fail?.(e))}><Icon name="arrow-top-right-on-square" /></button>{/if}
+    {#if !web}<button class="ghost jump" title={s.voice ? "Attach in tmux" : "Jump to terminal"} onclick={() => invoke("jump", { id: s.id }).catch((e) => fail?.(e))}><Icon name="arrow-top-right-on-square" /></button>{/if}
   </div>
   <div class="mid">
     {#if flash}<div class="flash">{flash}</div>{/if}
@@ -108,9 +108,9 @@
     {#if v.voice}
       <form class="say" onsubmit={(e) => (e.preventDefault(), typed.trim() && send())}>
         <Mic {s} fail={(e) => fail?.(e)} />
-        {#if !web}<button type="button" class="newbtn" title="Start a fresh session and talk" onclick={() => invoke("talk", { id: s.id, fresh: true }).catch((e) => fail?.(e))}>New</button>{/if}
-        <input bind:value={typed} placeholder="Type instead…" />
-        <button class="newbtn" disabled={!typed.trim()}>Send</button>
+        {#if !web}<button type="button" class="btn" title="Start a fresh session and talk" onclick={() => invoke("talk", { id: s.id, fresh: true }).catch((e) => fail?.(e))}>New</button>{/if}
+        <input class="field" bind:value={typed} placeholder="Type instead…" />
+        <button class="btn primary" disabled={!typed.trim()}>Send</button>
       </form>
     {/if}
     {#if s.total}
@@ -130,7 +130,7 @@
             <span class="stat">{m.ended_at ? "done" : m.tool || "starting"}</span>
           </button>
         {/each}
-        {#if s.subs.length > subs.length}<button class="more" title="Show all subagents" onclick={() => (allSubs = true)}>+{s.subs.length - subs.length} more</button>{/if}
+        {#if s.subs.length > subs.length}<button class="btn more" title="Show all subagents" onclick={() => (allSubs = true)}>+{s.subs.length - subs.length} more</button>{/if}
       </div>
     {/if}
     {#if s.steps?.length && !(v.bubble === "step" && !g)}
@@ -193,7 +193,7 @@
 {/snippet}
 
 {#snippet msg(who: string, text: string, rich: boolean)}
-  <div class="who">{who}<button class="copy" title="Copy" onclick={() => copy(text)}><Icon name="clipboard-document" size={13} /></button></div>
+  <div class="who">{who}<button class="ghost copy" title="Copy" onclick={() => copy(text)}><Icon name="clipboard-document" size={13} /></button></div>
   {#if rich}<div class="said md">{@html md(text)}</div>{:else}<div class="said">{text}</div>{/if}
 {/snippet}
 
@@ -202,8 +202,7 @@
   .detail { padding: 0 12px 4px; display: flex; flex-direction: column; overflow: hidden; }
   .top { flex: none; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 2px 28px 0; }
   .hero { display: inline-flex; }
-  .jump { position: absolute; top: 2px; right: 0; display: inline-flex; align-items: center; font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px; transition: color 150ms ease-out, background 150ms ease-out; }
-  .jump:hover { color: var(--text); background: #333; }
+  .jump { position: absolute; top: 2px; right: 0; }
   .refs { max-width: 100%; display: flex; justify-content: center; } /* the issue and PR it works on, under its name */
   .name { max-width: 100%; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .waiting { flex: none; max-height: 20vh; overflow-y: auto; scrollbar-width: thin; }
@@ -211,34 +210,33 @@
   .bottom :global(.reply) { flex: 1 1 340px; min-width: 0; margin-top: 0; }
   .info { flex: 0 0 auto; margin-left: auto; }
   .info :global(.footer) { margin-top: 0; }
-  .mid { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 8px; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+  .mid { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   .mid > * { flex: none; }
-  .flash { color: var(--lime); text-align: center; }
+  .flash { color: var(--lime-text); text-align: center; }
   /* The speech bubble: its tail points up at the mascot. */
   .bubble { position: relative; min-width: 0; background: var(--card); border-radius: 14px; padding: 8px 12px 10px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); }
   .bubble::before { content: ""; position: absolute; top: -6px; left: 50%; width: 12px; height: 12px; background: inherit; border-radius: 2px; transform: translateX(-50%) rotate(45deg); }
   .bubble.ask { background: color-mix(in srgb, var(--need, var(--lime)) 9%, var(--card)); }
-  .bubble.of-sub { background: #1f1f1f; outline: 1px dashed #3a3a3a; }
-  .speech { position: relative; max-height: 40vh; overflow-y: auto; padding-right: 12px; /* GTK draws its scrollbar over the text: keep text and copy buttons clear of it */ overflow-wrap: anywhere; user-select: text; line-height: 1.45; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+  .bubble.of-sub { background: var(--card); outline: 1px dashed var(--line); }
+  .speech { position: relative; max-height: 40vh; overflow-y: auto; padding-right: 12px; /* GTK draws its scrollbar over the text: keep text and copy buttons clear of it */ overflow-wrap: anywhere; user-select: text; line-height: 1.45; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   .speech:hover, .mid:hover { scrollbar-color: var(--lime) transparent; }
   .caption { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
   .who-sub { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; min-width: 0; }
-  .badge { font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; }
+  .badge { font-size: 11px; background: var(--btn); border-radius: 4px; padding: 0 5px; flex: none; }
   .crew { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .plabel { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* subagents: one labelled row each, the whole row is the button (its report opens in the bubble) */
   .subs { display: flex; flex-direction: column; gap: 4px; }
-  .sub { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; text-align: left; font: inherit; color: var(--text); background: #111; border: 0; border-radius: 8px; padding: 5px 10px; cursor: pointer; transition: background 150ms ease-out, box-shadow 150ms ease-out; }
-  .sub:hover { background: #1c1c1c; }
+  .sub { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; text-align: left; font: inherit; color: var(--text); background: var(--card); border: 0; border-radius: 8px; padding: 5px 10px; cursor: pointer; transition: background 150ms ease-out, box-shadow 150ms ease-out; }
+  .sub:hover { background: var(--lift); }
   .sub.on { box-shadow: inset 0 0 0 1.5px var(--lime); }
   .sub.fin:not(.on) .desc { color: var(--muted); }
-  .sub .kind { white-space: nowrap; font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; width: auto; }
+  .sub .kind { white-space: nowrap; font-size: 11px; background: var(--btn); border-radius: 4px; padding: 0 5px; flex: none; width: auto; }
   .sub .desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .sub .stat { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
-  .sub .mdl { flex: none; white-space: nowrap; font-size: 12px; border-radius: 4px; padding: 0 5px; color: var(--muted); border: 1px solid #3a3a3a; }
-  .sub .mdl.set { color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--lime) 40%, #111); border-color: var(--lime); }
-  .more { align-self: flex-start; font: inherit; font-size: 11px; color: var(--muted); background: #2e2e2e; border: 0; border-radius: 999px; padding: 2px 7px; cursor: pointer; }
-  .more:hover { color: var(--text); }
+  .sub .mdl { flex: none; white-space: nowrap; font-size: 12px; border-radius: 4px; padding: 0 5px; color: var(--muted); border: 1px solid var(--line); }
+  .sub .mdl.set { color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--lime) 25%, transparent); border-color: var(--lime); }
+  .more { align-self: flex-start; }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   li { display: flex; align-items: center; gap: 8px; }
   .st {
@@ -246,7 +244,7 @@
     border: 1.5px solid var(--muted); display: grid; place-items: center;
     font-size: 11px; font-weight: 700; color: #111; transition: background 150ms ease-out, border-color 150ms ease-out;
   }
-  .completed .st { background: var(--lime); border-color: var(--lime); }
+  .completed .st { background: var(--lime); border-color: var(--lime); color: var(--on-lime); }
   .in_progress .st { border-color: var(--lime); }
   .kind { color: var(--muted); width: 14px; text-align: center; flex: none; }
   .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -254,21 +252,16 @@
   .fold { display: flex; flex-direction: column; gap: 4px; }
   .recap ul { gap: 2px; padding-left: 4px; }
   .recap li { display: list-item; list-style: "· " inside; font-size: 12px; color: var(--muted); }
-  .recap li.bad { color: #ff8a80; }
+  .recap li.bad { color: var(--bad-text); }
   .who { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; margin-top: 4px; }
-  .who .copy { position: static; opacity: 0.6; }
+  .who .copy { opacity: 0.6; }
   .said { user-select: text; white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
-  .said.md { white-space: normal; background: #111; border-radius: 8px; padding: 6px 10px; }
+  .said.md { white-space: normal; background: var(--well); border-radius: 8px; padding: 6px 10px; }
   summary { color: var(--muted); font-size: 11px; cursor: pointer; margin-bottom: 4px; }
   summary:hover { color: var(--text); }
   .label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
   .say { display: flex; align-items: center; gap: 6px; }
-  .say input { flex: 1; min-width: 0; background: #111; color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; }
-  .newbtn { background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
-  .newbtn:hover:not(:disabled) { color: var(--lime); }
-  .newbtn:disabled { color: var(--muted); cursor: default; }
-  .copy { position: absolute; top: 6px; right: 6px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; }
-  .copy:hover { color: var(--lime); }
+  .say input { flex: 1; min-width: 0; }
   @media (prefers-reduced-motion: reduce) {
     .sub { transition: none; }
   }

@@ -37,7 +37,7 @@
   button.spark { cursor: pointer; }
   .quote { display: flex; flex-direction: column; gap: 6px; max-width: 36ch; }
   /* The glyph's ink sits at the top of its line box: a box 0.45em tall holds it whole, with no crop. */
-  .mark { align-self: flex-start; color: var(--lime); font: 700 56px/1 Inter, sans-serif; height: 0.45em; animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  .mark { align-self: flex-start; color: var(--lime-text); font: 700 56px/1 Inter, sans-serif; height: 0.45em; animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
   .mark.end { align-self: flex-end; animation-delay: 0.35s; }
   p { margin: 0; max-width: 36ch; font-size: 22px; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; text-wrap: balance; }
   p span { display: inline-block; margin-right: 0.27em; animation: rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: calc(var(--n) * 50ms + 120ms); }

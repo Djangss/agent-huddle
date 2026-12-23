@@ -1,7 +1,6 @@
 //! New session: pick a directory, start `claude` (or `codex`) in its own tmux session. Process spawning stays in huddled except `launch`.
 use crate::act::{self, ancestors, current_client, parent_of, raise, tmux};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::{env, fs};
 
 pub const KEEP: usize = 10;
@@ -203,7 +202,7 @@ pub fn launch(agent: &str, dir: &str, model: &str, prompt: &str, resume: Option<
     let name = unique(&sanitize(dir), |n| tmux(&["has-session", "-t", &format!("={n}")]).is_ok());
     let path = format!("{}:{}/.local/bin", env::var("PATH").unwrap_or_default(), env::var("HOME").unwrap_or_default());
     let a = argv(agent, &name, dir, model, prompt, resume);
-    act::run(Command::new("tmux").args(&a).env("PATH", path))?;
+    act::run(act::detached("tmux").args(&a).env("PATH", path))?;
     let clients = act::desk_clients().unwrap_or_default();
     match current_client(&clients) {
         Some((pid, tty, _)) => {

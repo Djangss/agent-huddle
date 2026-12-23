@@ -47,4 +47,5 @@ else
 fi
 check "frontend: index" 200 "$(code -H "$H" "$BASE/")"
 check "frontend: has the app div" yes "$(curl -s -H "$H" "$BASE/" | grep -q '<div id="app">' && echo yes)"
+check "frontend: a script of an older build: 404" 404 "$(code -H "$H" "$BASE/assets/gone-0000.js")"
 exit $fail

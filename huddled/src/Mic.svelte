@@ -10,12 +10,10 @@
 </script>
 
 {#if !web && canMic(ui.dictate, s)}
-  <button type="button" class="mic" class:rec title={label} aria-label={label} onclick={(e) => (e.stopPropagation(), invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail))}><Icon name="microphone" {size} /></button>
+  <button type="button" class="ghost mic" class:rec title={label} aria-label={label} onclick={(e) => (e.stopPropagation(), invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail))}><Icon name="microphone" {size} /></button>
 {/if}
 
 <style>
-  .mic { display: inline-flex; align-items: center; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px; flex: none; transition: color 150ms ease-out, background 150ms ease-out; }
-  .mic:hover { color: var(--text); background: #333; }
-  .mic.rec { color: var(--lime); animation: pulse 1s ease-in-out infinite; }
+  .mic.rec { color: var(--lime-text); animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
 </style>

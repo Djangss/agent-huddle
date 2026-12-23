@@ -4,20 +4,45 @@
   --bg: #1a1a1a;
   --card: #242424;
   --lime: #d4f53c;
-  --muted: #8a8a8a;
+  --muted: #a0a0a0;
   --text: #f2f2f2;
+  /* Surfaces, darkest first: --well (fields, code, boxes in a card), --bg (the page), --card, --lift (under the pointer, selected,
+     popups; the lightest one accent text reads on), --btn (plain buttons). They follow the theme's bg and card. */
+  --well: color-mix(in srgb, var(--bg) 65%, black);
+  --lift: color-mix(in srgb, var(--card) 96%, white);
+  --btn: color-mix(in srgb, var(--card) 92%, white);
+  --line: var(--btn); /* borders and separators */
+  --soft: #c4c4c4; /* second text, between --text and --muted */
+  /* Good, careful, bad. --bad is a fill or a border; as text it is --bad-text. */
+  --ok: #6fdc8c;
+  --warn: #f5a623;
+  --bad: #ef5350;
+  --bad-text: #ff8a80;
+  --danger: #d33; /* a button that cannot be undone; white text reads on it */
+  --claude: #ef946f;
+  --codex: #91beff;
   /* State colours; [theme] working/done/idle override them. Needs-you colours win on cards. */
   --working: #e8e8e8;
   --done: #2dd4bf;
-  --idle: #7d7d7d;
+  --idle: #a0a0a0;
+  --lime-text: var(--lime); /* the accent as text */
+  --on-lime: #111; /* text on the accent */
 }
+/* The accent is the user's choice. As text, a dark one is raised to a lightness that reads on every surface here (4.5:1 on a card,
+   even for pure red or blue), and the text on it turns white. Fills and rings keep the exact colour. */
+@supports (color: oklch(from red l c h)) { :root { --lime-text: oklch(from var(--lime) max(l, 0.79) min(c, 0.21) h); } }
+@supports (color: contrast-color(red)) { :root { --on-lime: contrast-color(var(--lime)); } }
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; } /* full height: a short panel must not clip the ⋯ menu */
 body {
   font-family: Inter, system-ui, sans-serif;
   font-size: 13px;
   color: var(--text);
+  color-scheme: dark; /* native radios, checkboxes and scrollbars; not on the root: the widget's window is transparent */
+  accent-color: var(--lime);
+  caret-color: var(--lime-text);
   user-select: none;
 }
+::selection { background: color-mix(in srgb, var(--lime) 35%, transparent); }
 .panel {
   margin: 8px;
   background: var(--bg);
@@ -29,43 +54,35 @@ body {
   display: flex;
   flex-direction: column;
 }
+.panel.full { height: calc(100vh - 16px); }
 [data-state="working"] { --st: var(--working); }
 [data-state="done"] { --st: var(--done); }
 [data-state="idle"] { --st: var(--idle); }
-[data-state="error"] { --st: #ef5350; }
+[data-state="error"] { --st: var(--bad); }
 :is(.card, .row)[data-state="idle"] { opacity: 0.85; }
-/* Need colour per kind, keyed by the chip icon (permission, risky, question, plan, reply, login/limit/error). */
-[data-need] { --need: var(--lime); }
-[data-need="lock-closed"] { --need: #f5a623; }
-[data-need="shield-exclamation"], [data-need="key"], [data-need="credit-card"], [data-need="exclamation-triangle"] { --need: #ef5350; }
-[data-need="question-mark-circle"], [data-need="document-text"], [data-need="user-group"] { --need: #5b9cf5; }
-[data-need="clipboard-document-list"] { --need: #a97cf5; }
-.chip.need[data-icon="lock-closed"] { --need: #f5a623; }
-.chip.need[data-icon="shield-exclamation"], .chip.need[data-icon="key"], .chip.need[data-icon="credit-card"], .chip.need[data-icon="exclamation-triangle"] { --need: #ef5350; color: #fff; }
-.chip.need[data-icon="question-mark-circle"], .chip.need[data-icon="document-text"], .chip.need[data-icon="user-group"] { --need: #5b9cf5; }
-.chip.need[data-icon="clipboard-document-list"] { --need: #a97cf5; }
+/* Need colour per kind, keyed by the chip icon (permission, risky, question, plan, reply, login/limit/error): on the agent and on each
+   of its need chips. The kinds without a line here (reply, to do, review, CI) have the accent. */
+[data-need] { --need: var(--lime); --need-text: var(--lime-text); --on-need: var(--on-lime); }
+[data-need="lock-closed"] { --need: var(--warn); --need-text: var(--need); --on-need: #111; }
+[data-need="shield-exclamation"], [data-need="key"], [data-need="credit-card"], [data-need="exclamation-triangle"] { --need: var(--bad); --need-text: var(--bad-text); --on-need: #111; }
+[data-need="question-mark-circle"], [data-need="document-text"], [data-need="user-group"] { --need: #5b9cf5; --need-text: var(--need); --on-need: #111; }
+[data-need="clipboard-document-list"] { --need: #a97cf5; --need-text: var(--need); --on-need: #111; }
 header { position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 12px 12px 8px 14px;
 }
+header > :not(.family, .spacer) { flex: none; } /* only the family gives way */
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--lime); }
 .title { font-weight: 600; }
 .count, .muted { color: var(--muted); }
-.need-count { color: var(--lime); font-size: 12px; font-weight: 600; }
-header button.need-count { color: var(--lime); font-size: 12px; font-weight: 600; padding: 0; cursor: pointer; }
-header button.need-count.pill { padding: 1px 8px; background: color-mix(in srgb, var(--lime) 18%, transparent); border-radius: 999px; cursor: pointer; }
+.need-count { color: var(--lime-text); font-size: 12px; font-weight: 600; }
+.need-count { background: none; border: 0; border-radius: 999px; padding: 0; font-family: inherit; white-space: nowrap; cursor: pointer; }
+.need-count span { padding: 2px 8px; background: color-mix(in srgb, var(--lime) 18%, transparent); border-radius: 999px; } /* on a phone the button is taller than the pill */
+.need-count:hover span { background: color-mix(in srgb, var(--lime) 28%, transparent); }
 .spacer { flex: 1; }
-header button {
-  background: none; border: 0; color: var(--muted); cursor: pointer;
-  font-size: 14px; padding: 2px 4px; border-radius: 6px;
-  transition: color 150ms ease-out, background 150ms ease-out;
-}
-header button { display: inline-flex; align-items: center; }
-header button:hover { color: var(--text); background: var(--card); }
-header button.on { color: var(--lime); }
-.list, .detail { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+.list, .detail { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .list:hover, .detail:hover { scrollbar-color: var(--lime) transparent; }
 .list { display: flex; flex-direction: column; gap: 8px; padding: 0 8px; }
 .list > * { flex: none; }
@@ -81,9 +98,9 @@ header button.on { color: var(--lime); }
 .sec-act.ends { gap: 4px; font: inherit; font-size: 11px; white-space: nowrap; }
 .sec-act.ends[aria-expanded="true"] { color: var(--text); }
 .list.split .sec-act { display: none; }
-.section.need { color: var(--lime); } /* a project with an agent that needs you */
+.section.need { color: var(--lime-text); } /* a project with an agent that needs you */
 .empty { color: var(--muted); text-align: center; padding: 24px 0; }
-.toast { margin: 8px 8px 0; padding: 6px 10px; background: var(--card); border-radius: 8px; color: var(--lime); text-align: center; }
+.toast { margin: 8px 8px 0; padding: 6px 10px; background: var(--card); border-radius: 8px; color: var(--lime-text); text-align: center; }
 :root.paused *, :root.paused *::before, :root.paused *::after { animation-play-state: paused !important; }
 
 /* Size presets: window dims come from the daemon, density from data-size on the root (set by App). */
@@ -94,38 +111,80 @@ header button.on { color: var(--lime); }
 .list.split :is(.card, .row) > :not(.m) { display: none; }
 .list.split .section { font-size: 0; justify-content: center; gap: 0; padding-inline: 0; }
 .list.split .section > :not(svg:first-child) { display: none; }
-.main > .detail { flex: 1; min-width: 0; border-left: 1px solid #2e2e2e; padding-top: 4px; }
+.main > .detail { flex: 1; min-width: 0; border-left: 1px solid var(--line); padding-top: 4px; }
 :root[data-size="compact"] .chip, :root:is([data-size="wide"], [data-size="big"], [data-size="huge"]) .chip { overflow: visible; white-space: normal; }
 :root:is([data-size="wide"], [data-size="big"], [data-size="huge"]) body { font-size: 15px; }
+
+/* Shared controls: one look on the widget, the phone and the desktop page. A component only adds where they sit.
+   A pill tells you something (a state, a request); a rounded rectangle does something. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+  background: var(--btn); color: var(--text); border: 0; border-radius: 8px; padding: 4px 12px;
+  font: inherit; font-size: 12px; line-height: 16px; white-space: nowrap; cursor: pointer; transition: filter 150ms ease-out;
+}
+:root:is(.web, [data-size="wide"], [data-size="big"], [data-size="huge"]) .btn { padding: 6px 14px; font-size: 14px; line-height: 18px; }
+.btn:hover:not(:disabled) { filter: brightness(1.25); }
+.btn:active:not(:disabled) { filter: brightness(0.9); }
+.btn.primary { background: var(--lime); color: var(--on-lime); font-weight: 600; } /* the main action, or the one selected in a group */
+.btn.danger { background: var(--danger); color: #fff; font-weight: 600; }
+.btn.armed { box-shadow: 0 0 0 2px #fff3; } /* the second click does it */
+/* A button without a box: icons, copy, hide. */
+.ghost {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+  background: none; color: var(--muted); border: 0; border-radius: 6px; padding: 2px 5px;
+  font: inherit; cursor: pointer; transition: color 150ms ease-out, background 150ms ease-out;
+}
+.ghost:hover:where(:not(:disabled)) { color: var(--text); background: var(--btn); }
+.ghost.on { color: var(--lime-text); }
+.ghost.danger { color: #fff; background: var(--danger); }
+:is(.btn, .ghost):disabled { opacity: 0.4; cursor: default; }
+.field { background: var(--well); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 12px; }
+.field:focus { outline: 0; border-color: var(--lime-text); }
+::placeholder { color: var(--muted); opacity: 1; }
+:placeholder-shown, textarea::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a hint that does not fit ends with … */
+kbd { font: 11px "JetBrains Mono", ui-monospace, monospace; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 4px; padding: 0 4px; }
+:focus-visible, .keyed .list > .selected { outline: 2px solid var(--lime-text); outline-offset: 1px; } /* the keyboard is here */
+.list > [data-drop] { scroll-margin: 40px 0 8px; } /* the arrows bring its project's name along */
+/* A box on the page: a setting, a pull request, an ended session. */
+.box { background: var(--card); border-radius: 10px; padding: 8px 10px; }
+/* Menus, lists and tips that float over the page. */
+.popup { background: var(--lift); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.popup > button { display: flex; align-items: center; gap: 10px; background: none; color: inherit; border: 0; border-radius: 8px; padding: 8px 10px; font: inherit; text-align: left; cursor: pointer; }
+.popup > button:hover { background: var(--btn); }
+.popup > button.on { background: var(--btn); color: var(--lime-text); } /* where you are; what is switched on has a check instead */
+.popup > button.need { color: var(--lime-text); }
+.popup > button:disabled { opacity: 0.45; cursor: default; }
+.popup > button > .count { margin-left: auto; padding-left: 10px; font-size: 12px; }
+.popup > hr { width: calc(100% - 12px); margin: 5px 6px; border: 0; border-top: 1px solid var(--line); }
 
 /* Rendered agent markdown (md.ts), wherever it is shown. */
 .md :is(p, ul, ol, pre, table) { margin: 0 0 6px; }
 .md :is(p, ul, ol, pre, table):last-child { margin-bottom: 0; }
 .md :is(ul, ol) { padding-left: 18px; }
-.md pre { background: #1c1c1c; padding: 6px 8px; border-radius: 6px; overflow-x: auto; }
-.md code { font: 11.5px "JetBrains Mono", ui-monospace, monospace; background: #2c2c2c; color: #f0f0f0; padding: 1px 5px; border-radius: 4px; }
-.md a.link { color: inherit; text-decoration: underline; text-decoration-color: var(--lime); text-underline-offset: 2px; overflow-wrap: anywhere; cursor: pointer; }
-.md a.link:hover { color: var(--lime); }
-.md pre { border: 1px solid #333; }
+.md pre { background: var(--well); padding: 6px 8px; border-radius: 6px; overflow-x: auto; }
+.md code { font: 11.5px "JetBrains Mono", ui-monospace, monospace; background: var(--lift); color: var(--text); padding: 1px 5px; border-radius: 4px; }
+a.link { color: inherit; text-decoration: underline; text-decoration-color: var(--lime); text-underline-offset: 2px; overflow-wrap: anywhere; cursor: pointer; }
+a.link:hover { color: var(--lime-text); }
+.md pre { border: 1px solid var(--line); }
 /* thin scrollbar: the default one is taller than a line and hides a one-line command */
-.md pre { scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+.md pre { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .md pre:hover { scrollbar-color: var(--lime) transparent; }
 /* copy button: on the block's wrapper, so it stays put while a long line scrolls sideways */
 .md .code { position: relative; margin: 0 0 6px; }
 .md .code:last-child { margin-bottom: 0; }
 .md .code .copy, .md .code .run { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 3px; display: grid; place-items: center;
-  background: #2c2c2c; color: var(--text); border: 0; border-radius: 5px; cursor: pointer; opacity: 0; transition: opacity 120ms; }
+  background: var(--btn); color: var(--text); border: 0; border-radius: 5px; cursor: pointer; opacity: 0; transition: opacity 120ms; }
 .md .code .run { right: 30px; }
 .md .code .run.go { right: 56px; }
 .md .code:hover :is(.copy, .run), .md .code :is(.copy, .run):focus-visible { opacity: 1; }
-.md .code :is(.copy, .run):hover { background: #3a3a3a; }
-.md .code .copy.done { color: var(--lime); opacity: 1; }
+.md .code :is(.copy, .run):hover { filter: brightness(1.25); }
+.md .code .copy.done { color: var(--lime-text); opacity: 1; }
 .md .code :is(.copy, .run) svg { width: 15px; height: 15px; }
 .md pre code { background: none; padding: 0; }
 /* a block with a language tag (md.ts): long lines wrap, its name on a strip above when it has several lines */
 .md .wrap pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .md .wrap > button:first-child ~ pre::before { content: ""; float: right; width: 80px; height: 22px; } /* the first line wraps before the buttons */
-.md .code .lang { display: block; padding: 5px 8px; border: 1px solid #333; border-bottom: 0; border-radius: 6px 6px 0 0; background: #242424; color: #a0a0a0; font: 11px/18px "JetBrains Mono", ui-monospace, monospace; }
+.md .code .lang { display: block; padding: 5px 8px; border: 1px solid var(--line); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--card); color: var(--muted); font: 11px/18px "JetBrains Mono", ui-monospace, monospace; }
 .md .code .lang ~ pre { border-radius: 0 0 6px 6px; }
 /* a long block, cut to 15 lines until its button is clicked */
 .md .code.cut pre { max-height: calc(15 * 1.32em + 6px); overflow-y: hidden; }
@@ -134,7 +193,7 @@ header button.on { color: var(--lime); }
 .md .code .fold { display: block; margin-top: 3px; padding: 2px 4px; background: none; border: 0; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .md .code .fold:hover { color: var(--text); }
 /* code tokens (code.ts), in replies, permission cards and steps */
-.t-cmd { color: var(--lime); }
+.t-cmd { color: var(--lime-text); }
 .t-sub { color: #a8e07a; }
 .t-op { color: #ff8fab; }
 .t-path { color: #b9c6ff; }
@@ -143,20 +202,25 @@ header button.on { color: var(--lime); }
 .t-var { color: #5fd6c4; }
 .t-num { color: #c3a6ff; }
 .t-risk { background: #d3333366; color: #ffb3ad; font-weight: 700; border-radius: 2px; }
-.t-add { color: #7ddc8a; }
-.t-del { color: #ff8a80; }
-.t-com { color: #8f8f8f; }
+.t-add { color: var(--ok); }
+.t-del { color: var(--bad-text); }
+.t-com { color: var(--muted); }
 .md li.sub { margin-left: 16px; list-style-type: circle; }
 .md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
-.md :is(th, td) { border: 1px solid #333; padding: 3px 6px; text-align: left; vertical-align: top; }
-.md th { background: #1c1c1c; }
+.md :is(th, td) { border: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+.md th { background: var(--well); }
 
-header .family { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 1px; padding: 0 6px 2px; border-bottom: 1px solid #2a2a2a; }
+/* The family stands on one ground line and shares the room that is left: a bigger crew stands closer together. */
+.family { display: flex; align-items: flex-end; min-width: 0; height: 26px; margin-bottom: -4px; }
+.family button { flex: 0 1 auto; min-width: 0; height: 100%; display: flex; justify-content: center; align-items: flex-end; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 0 0.5px 2px; cursor: pointer; }
+.family button > * { flex: none; }
+.family button:hover { z-index: 1; border-color: var(--muted); }
+.family button.on { border-color: var(--lime-text); }
 
 /* the agent's first name, before its project and task (names.ts) */
 .nick { color: var(--text); font-weight: 700; margin-right: 2px; }
 .draft { color: var(--muted, currentColor); opacity: 0.7; margin-right: 2px; }
-.where { color: #c4c4c4; font-weight: 500; }
+.where { color: var(--soft); font-weight: 500; }
 /* Phone / browser (main.ts sets .web): the panel is the whole screen, touch-sized controls, notch-safe. */
 .web body { background: var(--bg); }
 .web .md code.path { text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer; }
@@ -169,7 +233,6 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 .web :is(header button, .btns button, .go, .mic) { min-width: 44px; }
 .web :is(input, textarea) { font-size: 16px !important; } /* iOS zooms the page into smaller fields; !important: component styles are more specific */
 .web input[type="checkbox"]:not(.switch) { width: 20px; height: 20px; }
-.web header .family { display: none; }
 /* The web page on a computer (App sets .desk at >= 900 px): sidebar | list | detail. */
 .web .panel.desk { flex-direction: row; --list: clamp(320px, 30vw, 440px); }
 .desk .main > .list { flex: none; width: var(--list); } /* no room: it sat on top of the title */
@@ -180,7 +243,6 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 .inbox .section { padding-left: 8px; cursor: pointer; }
 .inbox > :first-child, .inbox > :first-child > * { padding-top: 6px; }
 .inbox.split .irow { display: flex; justify-content: center; padding: 6px 0; }
-.inbox.split .irow > .m { pointer-events: none; }
 .inbox.split .irow > :not(.m, .open) { display: none; }
 /* A mouse needs no 44 px, and a computer does not zoom into small fields: those two are for touch. */
 .web .panel.desk { font-size: 14px; }

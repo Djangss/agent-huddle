@@ -45,6 +45,12 @@ export function sentence(line: string, max = 180): string {
   return one.length > max ? "" : one;
 }
 
+/** Keys for a list that can hold the same thing twice: Svelte stops the whole view on a key it meets again. */
+export function distinct(keys: string[]): string[] {
+  const seen = new Map<string, number>();
+  return keys.map((k) => (seen.set(k, (seen.get(k) ?? 0) + 1), `${seen.get(k)}:${k}`));
+}
+
 /** The subagent shown in the bubble, or null (none picked, or it is gone): the bubble then falls back to the session. */
 export const pickSub = (s: Session, id: string | null): Sub | null => (id && s.subs.find((g) => g.id === id)) || null;
 

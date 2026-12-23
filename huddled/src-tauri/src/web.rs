@@ -402,7 +402,9 @@ async fn term(State(w): State<Web>, Query(q): Query<TermQuery>, ws: WebSocketUpg
 async fn shell(mut s: WebSocket, name: String, cwd: String, size: portable_pty::PtySize) -> Result<(), String> {
     use portable_pty::{native_pty_system, CommandBuilder};
     let pair = native_pty_system().openpty(size).map_err(|e| e.to_string())?;
-    let mut cmd = CommandBuilder::new("tmux");
+    let tmux = act::detached("tmux");
+    let mut cmd = CommandBuilder::new(tmux.get_program());
+    cmd.args(tmux.get_args());
     cmd.args(["new-session", "-A", "-s", &name, "-c", &cwd, ";", "set-option", "status", "off"]);
     cmd.cwd(&cwd);
     cmd.env("TERM", "xterm-256color");
@@ -446,12 +448,16 @@ async fn shell(mut s: WebSocket, name: String, cwd: String, size: portable_pty::
     Ok(())
 }
 
-/// The embedded frontend; unknown paths get index.html so the app can route.
+/// The embedded frontend; unknown paths get index.html so the app can route. Not under assets/: a page from before an
+/// update asks for scripts that are gone, and sw.js would keep the page under the script's name.
 async fn asset(State(w): State<Web>, req: Request) -> Response {
     let path = req.uri().path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
     let r = w.app.asset_resolver();
     let Some(a) = r.get(path.into()).or_else(|| r.get("index.html".into())) else { return StatusCode::NOT_FOUND.into_response() };
+    if path.starts_with("assets/") && a.mime_type == "text/html" {
+        return StatusCode::NOT_FOUND.into_response(); // the resolver itself falls back to index.html
+    }
     let fresh = matches!(path, "index.html" | "sw.js");
     let mime = if path.ends_with(".webmanifest") { "application/manifest+json".into() } else { a.mime_type }; // the resolver does not know the extension
     let mut res = (StatusCode::OK, [(header::CONTENT_TYPE, mime)], a.bytes).into_response();

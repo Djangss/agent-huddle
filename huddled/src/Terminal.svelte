@@ -113,38 +113,37 @@
   <div class="tabs">
     {#each tabs as t (t)}
       <span class="tab" class:on={t === active}>
-        <button onclick={() => (active = t)}>shell {t}</button>
-        <button class="x" title="Close this shell" aria-label="Close shell {t}" onclick={() => shut(t)}><Icon name="x-mark" size={12} /></button>
+        <button class="ghost" onclick={() => (active = t)}>shell {t}</button>
+        <button class="ghost x" title="Close this shell" aria-label="Close shell {t}" onclick={() => shut(t)}><Icon name="x-mark" size={12} /></button>
       </span>
     {/each}
-    <button title="New shell" aria-label="New shell" onclick={add}><Icon name="plus" size={14} /></button>
+    <button class="ghost" title="New shell" aria-label="New shell" onclick={add}><Icon name="plus" size={14} /></button>
     <span class="sp"></span>
-    {#if active}<button title="Copy the selection, or the whole shell output if nothing is selected (Shift+drag to select)" aria-label="Copy output" onclick={copy}><Icon name={copied ? "check" : "clipboard-document"} size={14} /></button>{/if}
-    {#if !full}<button title={big ? "Restore" : "Maximize"} aria-label={big ? "Restore" : "Maximize"} onclick={() => (big = !big)}><Icon name={big ? "chevron-down" : "chevron-up"} size={14} /></button>{/if}
-    <button title="Hide the terminal (shells keep running)" aria-label="Hide the terminal" onclick={close}><Icon name="x-mark" size={14} /></button>
+    {#if active}<button class="ghost" title="Copy the selection, or the whole shell output if nothing is selected (Shift+drag to select)" aria-label="Copy output" onclick={copy}><Icon name={copied ? "check" : "clipboard-document"} size={14} /></button>{/if}
+    {#if !full}<button class="ghost" title={big ? "Restore" : "Maximize"} aria-label={big ? "Restore" : "Maximize"} onclick={() => (big = !big)}><Icon name={big ? "chevron-down" : "chevron-up"} size={14} /></button>{/if}
+    <button class="ghost" title="Hide the terminal (shells keep running)" aria-label="Hide the terminal" onclick={close}><Icon name="x-mark" size={14} /></button>
   </div>
   {#key active}{#if active}<div class="screen" {@attach (el) => untrack(() => pane(el, active))}></div>{/if}{/key}
   {#if full}
     <div class="keys">
-      <button class:on={ctrl} onclick={() => (ctrl = !ctrl)}>Ctrl</button>
-      {#each KEYS as [label, seq]}<button onclick={() => send(seq)}>{label}</button>{/each}
+      <button class="btn" class:primary={ctrl} aria-pressed={ctrl} onclick={() => (ctrl = !ctrl)}>Ctrl</button>
+      {#each KEYS as [label, seq]}<button class="btn" onclick={() => send(seq)}>{label}</button>{/each}
     </div>
   {/if}
 </div>
 
 <style>
-  .tpanel { display: flex; flex-direction: column; height: 40vh; min-height: 160px; border-top: 1px solid #2e2e2e; background: #0b0b0b; }
+  .tpanel { display: flex; flex-direction: column; height: 40vh; min-height: 160px; border-top: 1px solid var(--line); background: #0b0b0b; }
   .tpanel.big { height: 85vh; }
   .tpanel.full { flex: 1; height: auto; min-height: 0; border: 0; }
-  .tabs { display: flex; align-items: center; gap: 2px; padding: 0 6px; background: #161616; font-size: 12px; overflow-x: auto; }
-  .tabs button { background: none; border: 0; color: var(--muted); font: inherit; padding: 6px 8px; min-height: 0 !important; cursor: pointer; display: inline-flex; align-items: center; }
+  .tabs { display: flex; align-items: center; gap: 2px; padding: 0 6px; background: var(--well); font-size: 12px; overflow-x: auto; }
+  .tabs button { padding: 6px 8px; min-height: 0 !important; }
   .tab { display: inline-flex; align-items: center; border-bottom: 2px solid transparent; }
   .tab.on { border-bottom-color: var(--lime); }
   .tab.on button { color: var(--text); }
   .tab .x { padding: 6px 4px; }
   .sp { flex: 1; }
   .screen { flex: 1; min-height: 0; padding: 4px 0 0 6px; }
-  .keys { display: flex; gap: 4px; padding: 6px; background: #161616; overflow-x: auto; }
-  .keys button { flex: none; background: #2a2a2a; color: var(--text); border: 0; border-radius: 6px; padding: 0 12px; font: 12px "JetBrains Mono", monospace; }
-  .keys button.on { background: var(--lime); color: #111; }
+  .keys { display: flex; gap: 4px; padding: 6px; background: var(--well); overflow-x: auto; }
+  .keys button { font-family: "JetBrains Mono", ui-monospace, monospace; }
 </style>

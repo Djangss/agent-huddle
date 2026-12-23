@@ -38,7 +38,7 @@
   };
 </script>
 
-<div class="pr-box" data-url={v.url}>
+<div class="pr-box box" data-url={v.url}>
   <div class="what">
     <b>#{number} {v.title}</b>
     <span class="place">{[`${repo} into ${v.base}`, v.files ? `${v.files} file${v.files > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")}{#if v.files}&nbsp;<span class="add">+{v.added}</span> <span class="del">−{v.removed}</span>{/if}</span>
@@ -47,7 +47,7 @@
   {#if v.ci === "failed" && can}
     <div class="line">
       <span class="bad">CI failed{v.failed.length ? `: ${v.failed.join(", ")}` : ""}</span>
-      <button class="send" disabled={busy} onclick={() => send("send_ci")}>Send to agent</button>
+      <button class="btn primary send" disabled={busy} onclick={() => send("send_ci")}>Send to agent</button>
     </div>
   {/if}
   {#if v.ci && can}<label title="At most 2 times per PR, then it alerts you"><input type="checkbox" checked={w.auto} onchange={auto} /> Send CI failures automatically</label>{/if}
@@ -55,8 +55,8 @@
     <div class="line">
       <span>Review comments{v.threads > v.comments.length ? ` (last ${v.comments.length})` : ""}</span>
       {#if can}
-        <button disabled={busy} onclick={() => (ticked = picked.length === v.comments.length ? [] : v.comments.map((c) => c.id))}>{picked.length === v.comments.length ? "None" : "All"}</button>
-        <button class="send" disabled={busy || !picked.length} onclick={() => send("send_review", { ids: picked }, () => (ticked = []))}>Send {picked.length || ""} to agent</button>
+        <button class="btn" disabled={busy} onclick={() => (ticked = picked.length === v.comments.length ? [] : v.comments.map((c) => c.id))}>{picked.length === v.comments.length ? "None" : "All"}</button>
+        <button class="btn primary send" disabled={busy || !picked.length} onclick={() => send("send_review", { ids: picked }, () => (ticked = []))}>Send {picked.length || ""} to agent</button>
       {/if}
     </div>
     <ul>
@@ -72,7 +72,7 @@
     <!-- What gets merged is text, not a tooltip: a phone has no hover. -->
     <div class="line ready">
       <span class="place">{[v.merge, `commit ${v.sha.slice(0, 7)}`, ciWord(v)].filter(Boolean).join(" · ")}</span>
-      <button class="merge" class:armed={armed === v.sha} disabled={merging} onclick={() => merge(v.sha)}>{merging ? "Merging…" : armed === v.sha ? `Confirm merge #${number}` : "Merge"}</button>
+      <button class="btn merge" class:danger={armed === v.sha} class:armed={armed === v.sha} disabled={merging} onclick={() => merge(v.sha)}>{merging ? "Merging…" : armed === v.sha ? `Confirm merge #${number}` : "Merge"}</button>
     </div>
   {:else if v.block}
     <span class="place">Can't merge: {v.block}</span>
@@ -80,25 +80,20 @@
 </div>
 
 <style>
-  .pr-box { display: flex; flex-direction: column; gap: 6px; background: #111; border-radius: 8px; padding: 8px 10px; font-size: 12px; }
+  .pr-box { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
   .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .line > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .bad { color: #ef5350; }
+  .bad { color: var(--bad-text); }
   label { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; scrollbar-width: thin; }
   .comment { align-items: flex-start; color: var(--text); }
   .comment > span { min-width: 0; overflow-wrap: anywhere; user-select: text; }
   .place { color: var(--muted); }
   .text { display: block; white-space: pre-wrap; }
-  input { accent-color: var(--lime); margin: 0; flex: none; }
-  button { flex: none; background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; transition: filter 150ms ease-out; }
-  button:hover:not(:disabled) { filter: brightness(1.25); }
-  button:disabled { opacity: 0.5; cursor: default; }
+  input { margin: 0; flex: none; }
   .what { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; user-select: text; }
-  .add { color: #6fdc8c; }
-  .del { color: #ef5350; }
+  .add { color: var(--ok); }
+  .del { color: var(--bad-text); }
   .ready { user-select: text; }
-  .merge.armed { background: #f33; color: #fff; box-shadow: 0 0 0 2px #fff3; }
-  .send { background: var(--lime); color: #111; font-weight: 600; }
-  @media (pointer: coarse) { button { padding: 8px 14px; } label { min-height: 36px; } }
+  @media (pointer: coarse) { label { min-height: 36px; } }
 </style>

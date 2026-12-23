@@ -8,7 +8,7 @@ Target setup: CachyOS (Arch), KDE Plasma on Wayland. Terminal: Konsole. Claude C
 
 ## UI spec (match this closely)
 
-- Dark floating panel, about 340px wide, rounded corners (12px), soft shadow. Background `#1a1a1a`, cards `#242424`, accent lime `#d4f53c`, muted text `#8a8a8a`. Font: Inter, with JetBrains Mono for command text.
+- Dark floating panel, about 340px wide, rounded corners (12px), soft shadow. Background `#1a1a1a`, cards `#242424`, accent lime `#d4f53c`, muted text `#a0a0a0`. Font: Inter, with JetBrains Mono for command text.
 - **Header:** a lime dot, then "Agent Huddle" and the session count in muted text. On the right: mute toggle, collapse (chevron) and close.
 - **One card per session:**
   - A little square robot mascot on the left (SVG, 2 eyes and a mouth). Each session gets a stable colour hashed from its session id: blue, pink, orange, purple, green or teal. The mascot's face changes with state: working (eyes blink, slight bob), waiting for me (eyes up, "!" bubble), asking (a "?"), done (happy face), error (x eyes), idle (sleepy).

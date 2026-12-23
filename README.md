@@ -47,11 +47,11 @@ New Claude Code and Codex CLI sessions appear in the widget on their own. To rem
 - **Click a card** to open the agent; **Esc** goes back.
 - **Lime means it needs you.** Answer on the card, or press **Meta+Alt+A** / **Meta+Alt+D** (KDE) to allow or deny the oldest request from anywhere.
 - **Several waiting?** Click the lime **N need you** pill, press **f**, or **Meta+Alt+T** (KDE) for triage: one request at a time, oldest first.
-- **⋯ menu:** New session, Recent, Summarize all, Tell all agents (one message, or a standing instruction added to every prompt), Settings, size.
+- **⋯ menu:** the same places as the sidebar of the desktop page: Agents, Needs you, New session, Recent, Summarize all, Tell all agents (one message, or a standing instruction added to every prompt), Settings and Keys. Below them: Needs me only, size and Mute.
 - **Start a session** with the + beside a project. Pick Claude Code or Codex to start immediately, or choose **Configure session…** to set a model and first prompt with the project already selected.
 - **Open preview links** by clicking an HTTP or HTTPS address in an agent reply, including Markdown links and local development URLs with a port.
 - **Launching Codex** keeps the same mascot through folder approval and the first prompt. When Codex asks for folder access, you can answer in Huddle or in the terminal.
-- **Pet a mascot** by clicking it.
+- **Pet a mascot** by clicking it in an opened agent.
 
 ### Codex CLI
 
@@ -62,20 +62,23 @@ Choose **Codex** in **New session** for a dedicated tmux pane. An external sessi
 
 ### Keyboard
 
-While the widget has focus (not while typing in a field). Actions apply to the open detail, else to the highlighted card.
+The same keys work in the widget, on the desktop page and on a phone with a keyboard. Press `?` to list them. They need the focus to be on Huddle and not in a text field, and they act on the open agent, else on the highlighted card: the one you moved to with the arrows or point at, whichever came last.
 
 | Keys | Does |
 |---|---|
 | ↓ / ↑ or j / k | Move over the cards (an open detail follows) |
-| Enter, 1-9 | Open the highlighted, or the Nth, card. On a question with an answer picked, Enter sends it (also from the "Other…" field) |
-| Esc | Back |
-| t | Jump to its terminal |
-| r | Reply (agent under the pointer, else highlighted, else open). ↑ in the field recalls your last message |
-| a / d | Allow / Deny (plans: Approve / Keep planning). A risky command needs `a` twice within 3 s |
-| f | Triage. Inside: a / d / A (Allow always), 1-9 pick, Enter send, r reply, s or Space skip, t terminal, Esc leave |
-| m | Mic: dictate into the session, or talk to a voice agent |
+| Enter, 1-9 | Open the highlighted, or the Nth, card. On an open question, 1-9 pick an option and Enter sends it (also from the "Other…" field, and from the card once an option is picked) |
+| Esc | Leave the text field (the text stays), else go back |
+| a / d / A | Allow / Deny / Allow always (plans: Approve / Keep planning). A risky command needs `a` twice within 3 s. A request that just appeared or moved takes an answer after half a second |
+| s | Open the next request |
+| f | Triage: the requests one by one, with the same keys. `s` or Space skips, Esc leaves. On the desktop page it opens the oldest request |
+| r | Reply. ↑ in the field recalls your last message |
+| t | Widget: jump to its terminal. Browser: show or hide the [web terminal](docs/REMOTE.md#terminal-terminal--true) |
 | x | Close the session (twice within 3 s) |
-| Ctrl+= / Ctrl+- | Next / previous size |
+| m | Widget: dictate into the session, or talk to a voice agent |
+| Ctrl+= / Ctrl+- | Widget: next / previous size |
+
+The desktop page has [three more](docs/REMOTE.md#on-a-computer) for its layout.
 
 ## Troubleshooting
 

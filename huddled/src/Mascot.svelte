@@ -8,7 +8,7 @@
   import { solid } from "./icons";
   import { activity, cue, fidgetDelay, mood, motion, reaction, sleepAfter, slow, type Act } from "./mood";
   import { character } from "./names";
-  import "./tick";
+  import { inSight } from "./tick";
   import { untrack } from "svelte";
   import { quiet } from "./pop";
   import { ui } from "./ui.svelte";
@@ -115,7 +115,7 @@
   };
   let blipT: ReturnType<typeof setTimeout>, sleepT: ReturnType<typeof setTimeout>;
   // Petting (click) and thanks (Allow/answer): love face, squish and a heart floating up, all one-shot.
-  // A click pets, except in the rail beside an open detail: there the mascot is the whole card, and a click switches agent.
+  // A click pets, except in a list: there it opens the agent, like the rest of its row.
   function pet() {
     blink("love");
     anim = "squish";
@@ -146,8 +146,8 @@
       }
       if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash === "Sent" || flash === "Queued" ? quiet() || (anim = "gulp") : flash && pet();
     }
-    // A sent message can turn its card into a row: the new mascot finishes the gulp.
-    if (live && !prev && (flash === "Sent" || flash === "Queued") && !quiet()) anim = "gulp";
+    // An answer or a sent message can turn its card into a row: the new mascot finishes the thanks or the gulp.
+    if (live && !prev && flash && flash !== "Denied" && !quiet()) flash === "Sent" || flash === "Queued" ? (anim = "gulp") : pet();
     if (st !== prev?.st) {
       // Long idle: sleepy deepens to Zzz after 5 min (1 at night), once; any state change wakes it.
       asleep = false;
@@ -218,7 +218,8 @@
   style:--amp={amp}
   onanimationend={(e) => e.target === e.currentTarget && (anim = anim === "gulp" ? "stretch" : "")}
   onpointerenter={() => live && !blip && blink("wink", 700)}
-  onclick={(e) => live && !e.currentTarget.closest(".list.split") && (e.stopPropagation(), pet())}
+  onclick={(e) => live && !e.currentTarget.closest(".card, .row, .irow") && (e.stopPropagation(), pet())}
+  {@attach inSight}
 >
   {#if live}
     <span class="w" style:animation-delay={act === "search" ? "0s" : `-${seed.phase}ms, -${seed.bob}ms, -${seed.phase + seed.bob}ms`}><Blobatar {@attach eyes} name={appearance} {size} animate="always" expression={face} background={false} /></span>
@@ -227,8 +228,8 @@
   {/if}
   {#if need}
     <svg class="bubble" viewBox="0 0 36 36" width={size} height={size}>
-      <circle cx="31" cy="7" r="6.5" fill="var(--lime)" />
-      <svg x="26" y="2" width="10" height="10" style="color:#111">{@html solid[need] ?? ""}</svg>
+      <circle cx="31" cy="7" r="6.5" fill="var(--need)" />
+      <svg x="26" y="2" width="10" height="10" style="color: var(--on-need)">{@html solid[need] ?? ""}</svg>
     </svg>
   {/if}
   {#if heart}<svg class="heart" {@attach lift} viewBox="0 0 24 24" width={size / 2} height={size / 2} onanimationend={(e) => (e.stopPropagation(), (heart = false))}>{@html solid.heart}</svg>{/if}
@@ -258,6 +259,7 @@
   .m.loop.act-web:not(.calm) > .w { animation: web calc(3s / var(--tempo)) ease-in-out infinite alternate; }
   .m.loop.act-delegate:not(.calm) > .w { animation: delegate calc(2s / var(--tempo)) ease-in-out infinite alternate; }
   .m.loop.act-think:not(.calm) > .w { animation: think calc(3.6s / var(--tempo)) ease-in-out infinite alternate; }
+  .m:global([data-away]) > .w { animation-play-state: paused !important; } /* tick.ts: out of sight */
   .dim { opacity: 0.45; }
   .asleep { opacity: 0.7; }
   .pet { cursor: pointer; }

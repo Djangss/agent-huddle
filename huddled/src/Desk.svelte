@@ -4,7 +4,7 @@
   import Ask from "./Ask.svelte";
   import Changes from "./Changes.svelte";
   import Chapter from "./Chapter.svelte";
-  import { detailView, sentence, splitTodo } from "./detail";
+  import { detailView, distinct, sentence, splitTodo } from "./detail";
   import Footer from "./Footer.svelte";
   import Mascot from "./Mascot.svelte";
   import { md } from "./md";
@@ -42,7 +42,7 @@
   const live = $derived(s.state === "working" || !!s.pending);
   const way = $derived(stages(s, turns));
   // Two messages can start in the same second.
-  const keys = $derived(turns.map((t, i) => `${t.at}${turns[i - 1]?.at === t.at ? `-${i}` : ""}`));
+  const keys = $derived(distinct(turns.map((t) => `${t.at}`)));
   // On opening, the view goes to what matters: the request, the reply, else the newest step. It follows only while nobody scrolled away.
   let mid: HTMLElement;
   let left = -1; // where the last move left it
@@ -278,39 +278,39 @@
 
 <style>
   .desk-detail { display: flex; flex-direction: column; overflow: hidden; padding: 0 !important; line-height: 1.5; }
-  .top { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 24px; border-bottom: 1px solid #2e2e2e; }
+  .top { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 24px; border-bottom: 1px solid var(--line); }
   .top :global(.footer) { flex: none; margin: 0; font-size: 12px; }
   .who { flex: 1; min-width: 0; }
   h2 { margin: 0; font-size: 15px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  h2 span { font-weight: 500; color: #c4c4c4; margin-left: 4px; }
+  h2 span { font-weight: 500; color: var(--soft); margin-left: 4px; }
   .sub :global(.refs) { flex-wrap: nowrap; flex: none; }
-  .sub { overflow: hidden; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; color: #a0a0a0; }
+  .sub { overflow: hidden; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; color: var(--muted); }
   .dir { flex: 0 1 auto; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .flash { color: var(--lime); }
+  .flash { color: var(--lime-text); }
   @media (max-width: 1150px) { .top :global(.gauge), .top :global(.gauge + span)::before { display: none; } }
-  .way { flex: none; display: flex; align-items: center; padding: 8px 18px; border-bottom: 1px solid #2e2e2e; overflow-x: auto; scrollbar-width: none; }
+  .way { flex: none; display: flex; align-items: center; padding: 8px 18px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   .way button { flex: none; display: flex; align-items: center; gap: 5px; padding: 3px 5px; background: none; border: 0; border-radius: 7px; font: inherit; font-size: 13px; color: var(--text); white-space: nowrap; cursor: pointer; }
-  .way button:hover { background: #2a2a2a; }
-  .way .next { color: #a0a0a0; }
-  .way hr { flex: 1; min-width: 10px; max-width: 46px; margin: 0; border: 0; border-top: 2px solid #3a3a3a; }
-  .way hr.done { border-color: #5f7a2c; }
-  .mk { display: grid; place-items: center; width: 16px; height: 16px; box-sizing: border-box; flex: none; border: 1.5px solid #666; border-radius: 50%; font: 700 10px/1 Inter, sans-serif; color: #111; }
-  .done > .mk { background: var(--lime); border-color: var(--lime); }
-  .now > .mk { background: #f5a623; border-color: #f5a623; }
-  .bad > .mk { background: #ef5350; border-color: #ef5350; }
-  .old > .mk { color: #d6d6d6; }
+  .way button:hover { background: var(--lift); }
+  .way .next { color: var(--muted); }
+  .way hr { flex: 1; min-width: 10px; max-width: 46px; margin: 0; border: 0; border-top: 2px solid var(--line); }
+  .way hr.done { border-color: color-mix(in srgb, var(--lime) 42%, var(--bg)); }
+  .mk { display: grid; place-items: center; width: 16px; height: 16px; box-sizing: border-box; flex: none; border: 1.5px solid var(--muted); border-radius: 50%; font: 700 10px/1 Inter, sans-serif; color: #111; }
+  .done > .mk { background: var(--lime); border-color: var(--lime); color: var(--on-lime); }
+  .now > .mk { background: var(--warn); border-color: var(--warn); }
+  .bad > .mk { background: var(--bad); border-color: var(--bad); }
+  .old > .mk { color: var(--soft); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .scene { flex: none; padding: 12px 14px 10px 24px; border-bottom: 1px solid #2e2e2e; scrollbar-gutter: stable; overflow: hidden; }
+  .scene { flex: none; padding: 12px 14px 10px 24px; border-bottom: 1px solid var(--line); scrollbar-gutter: stable; overflow: hidden; }
   .scene .column { gap: 10px; }
   .stage { display: flex; align-items: center; gap: 16px; }
   .stage > :global(*:first-child) { flex: none; }
   .scene.folded { padding-block: 6px; }
   .folded .stage { gap: 10px; }
-  .state { color: #a0a0a0; font-size: 13px; }
+  .state { color: var(--muted); font-size: 13px; }
   .folded .bubble { flex: none; padding-block: 6px; font-size: 13.5px; }
   .dot { flex: none; display: inline-flex; padding: 0; background: none; border: 0; cursor: pointer; }
   button.bubble { font: inherit; color: var(--text); text-align: left; border: 0; cursor: pointer; }
-  .go { color: var(--need, var(--lime)); font-weight: 600; white-space: nowrap; }
+  .go { color: var(--need-text, var(--lime-text)); font-weight: 600; white-space: nowrap; }
   /* its tail points left at the mascot; the bubble's own corner, so no bubble means no tail */
   .bubble::before { content: ""; position: absolute; left: 0; top: 50%; width: 12px; height: 12px; background: inherit; border-radius: 2px; transform: translate(-50%, -50%) rotate(45deg); }
   .bubble { position: relative; flex: 1; margin: 0; background: var(--card); border-radius: 14px; padding: 10px 14px; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; user-select: text; }
@@ -318,34 +318,34 @@
   .crew { display: flex; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: none; }
   .mate { flex: 0 0 210px; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 6px; background: var(--card); border: 0; border-left: 3px solid var(--done); border-radius: 10px; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
   .mate.run { border-left-color: var(--lime); }
-  .mate:hover { background: #2c2c2c; }
+  .mate:hover { background: var(--lift); }
   .mate > :global(*:first-child) { flex: none; }
   .tx { min-width: 0; display: flex; flex-direction: column; }
   .tx b { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tx .st { font-size: 12px; color: var(--done); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mate.run .st { color: var(--lime); }
-  .more { flex: none; font-size: 12px; color: #a0a0a0; }
+  .mate.run .st { color: var(--lime-text); }
+  .more { flex: none; font-size: 12px; color: var(--muted); }
   .box summary :global(svg), .box summary > :global(*:first-child) { vertical-align: middle; }
-  .mid { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 14px 20px 24px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; position: relative; }
+  .mid { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 14px 20px 24px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--line) transparent; position: relative; }
   .column { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   .column > :global(*) { flex: none; min-width: 0; }
   /* Found at first sight: the accent, lightened first so that a dark one shows as well. On this reply only. */
-  .last { --hl: color-mix(in oklab, var(--lime) 55%, white); background: color-mix(in oklab, var(--hl) 15%, var(--bg)); border: 1.5px solid color-mix(in oklab, var(--hl) 70%, var(--bg)); border-radius: 10px; padding: 10px 14px 12px; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; scroll-margin-top: 120px; }
+  .last { --hl: color-mix(in oklab, var(--lime-text) 55%, white); background: color-mix(in oklab, var(--hl) 15%, var(--bg)); border: 1.5px solid color-mix(in oklab, var(--hl) 70%, var(--bg)); border-radius: 10px; padding: 10px 14px 12px; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; scroll-margin-top: 120px; }
   .tag { margin-bottom: 4px; color: var(--hl); font-size: 12px; font-weight: 600; }
-  .hist { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: none; border: 1px dashed #3a3a3a; border-radius: 12px; font: inherit; font-weight: 600; color: var(--text); text-align: left; cursor: pointer; }
-  .hist:hover { background: #222; }
-  .hist span { font-weight: 400; color: #a0a0a0; }
-  .hist::before { content: "▸"; color: #a0a0a0; }
+  .hist { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: none; border: 1px dashed var(--line); border-radius: 12px; font: inherit; font-weight: 600; color: var(--text); text-align: left; cursor: pointer; }
+  .hist:hover { background: var(--card); }
+  .hist span { font-weight: 400; color: var(--muted); }
+  .hist::before { content: "▸"; color: var(--muted); }
   .hist[aria-expanded="true"]::before { content: "▾"; }
   .request { scroll-margin-top: 60px; }
-  .note { margin: 0; color: #a0a0a0; overflow-wrap: anywhere; user-select: text; }
-  .note.bad { color: #ff8a80; }
-  .box { border: 1px solid #2e2e2e; border-radius: 10px; padding: 8px 14px; }
+  .note { margin: 0; color: var(--muted); overflow-wrap: anywhere; user-select: text; }
+  .note.bad { color: var(--bad-text); }
+  .box { padding: 8px 14px; }
   .box summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .box summary :is(span, em) { color: #a0a0a0; font-style: normal; margin-left: 6px; }
+  .box summary :is(span, em) { color: var(--muted); font-style: normal; margin-left: 6px; }
   .box :is(ul, .md) { margin: 8px 0 4px; padding: 0; list-style: none; overflow-wrap: anywhere; user-select: text; }
-  .box .completed { color: #a0a0a0; }
-  .act { flex: none; padding: 12px 24px; background: #1e1e1e; border-top: 1px solid #2e2e2e; }
+  .box .completed { color: var(--muted); }
+  .act { flex: none; padding: 12px 24px; background: var(--card); border-top: 1px solid var(--line); }
   .rep { flex: none; padding: 10px 24px 14px; }
   .rep .column { gap: 6px; }
   .rep :global(.queued) { max-height: 20vh; overflow-y: auto; }
@@ -357,6 +357,6 @@
   @keyframes halo { from { outline: 2px solid color-mix(in srgb, var(--lime) 70%, transparent); outline-offset: 0; } to { outline: 2px solid transparent; outline-offset: 9px; } }
   @media (prefers-reduced-motion: reduce) { .words > span, .mid :global(.halo) { animation: none; } }
   .mid :global(.hit) { animation: hit 1.4s; }
-  @keyframes hit { 0%, 30% { background: #46501d; } }
-  @media (prefers-reduced-motion: reduce) { .mid :global(.hit) { animation: none; background: #2b3016; } }
+  @keyframes hit { 0%, 30% { background: color-mix(in srgb, var(--lime) 24%, var(--bg)); } }
+  @media (prefers-reduced-motion: reduce) { .mid :global(.hit) { animation: none; background: color-mix(in srgb, var(--lime) 10%, var(--bg)); } }
 </style>

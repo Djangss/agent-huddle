@@ -8,6 +8,9 @@ import PlusO from "heroicons/24/outline/plus.svg?raw";
 import XMarkO from "heroicons/24/outline/x-mark.svg?raw";
 import BellO from "heroicons/24/outline/bell.svg?raw";
 import BellSlashO from "heroicons/24/outline/bell-slash.svg?raw";
+import HandRaisedO from "heroicons/24/outline/hand-raised.svg?raw";
+import SpeakerWaveO from "heroicons/24/outline/speaker-wave.svg?raw";
+import SpeakerXMarkO from "heroicons/24/outline/speaker-x-mark.svg?raw";
 import ChevronUpO from "heroicons/24/outline/chevron-up.svg?raw";
 import ChevronDownO from "heroicons/24/outline/chevron-down.svg?raw";
 import ArrowsPointingInO from "heroicons/24/outline/arrows-pointing-in.svg?raw";
@@ -36,6 +39,8 @@ import ExclamationTriangleO from "heroicons/24/outline/exclamation-triangle.svg?
 import MoonO from "heroicons/24/outline/moon.svg?raw";
 import NoSymbolO from "heroicons/24/outline/no-symbol.svg?raw";
 import XCircleO from "heroicons/24/outline/x-circle.svg?raw";
+import ArrowRightO from "heroicons/24/outline/arrow-right.svg?raw";
+import AdjustmentsHorizontalO from "heroicons/24/outline/adjustments-horizontal.svg?raw";
 import ArrowPathO from "heroicons/24/outline/arrow-path.svg?raw";
 import BeakerO from "heroicons/24/outline/beaker.svg?raw";
 import SquareStackO from "heroicons/24/outline/square-2-stack.svg?raw";
@@ -80,6 +85,9 @@ export const outline: Record<string, string> = {
   "heart": HeartO,
   "bell": BellO,
   "bell-slash": BellSlashO,
+  "hand-raised": HandRaisedO,
+  "speaker-wave": SpeakerWaveO,
+  "speaker-x-mark": SpeakerXMarkO,
   "chevron-up": ChevronUpO,
   "chevron-down": ChevronDownO,
   play: PlayO,
@@ -108,6 +116,8 @@ export const outline: Record<string, string> = {
   "moon": MoonO,
   "no-symbol": NoSymbolO,
   "x-circle": XCircleO,
+  "arrow-right": ArrowRightO,
+  "adjustments-horizontal": AdjustmentsHorizontalO,
   "arrow-path": ArrowPathO,
   "paper-clip": PaperClipO,
   "rectangle-stack": RectangleStackO,

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { invoke } from "./transport";
+  import { hitArea } from "./hit";
   import Icon from "./Icon.svelte";
   import AgentMark from "./AgentMark.svelte";
-  import sliders from "heroicons/24/outline/adjustments-horizontal.svg?raw";
 
   let { dir, name, configure, fail }: {
     dir: string; name: string; configure: (dir: string) => void; fail: (e: unknown) => void;
@@ -49,28 +49,27 @@
   bind:this={trigger} popovertarget={id} aria-expanded={open}>
   <span><Icon name="plus" size={16} /></span>
 </button>
-<div class="launch-menu" {id} bind:this={menu} popover="auto" data-open={open || undefined}
+<div class="launch-menu popup" {id} bind:this={menu} popover="auto" data-open={open || undefined}
   ontoggle={() => {
     open = menu?.matches(":popover-open") ?? false;
     if (open) {
       position();
       menu.querySelector("button")?.focus({ preventScroll: true });
     }
+    hitArea(); // the menu can reach below a short panel
   }}>
   <div title={dir}>New session in {name}</div>
   <button onclick={() => start("claude")}><AgentMark agent="claude" /> Start Claude Code</button>
   <button onclick={() => start("codex")}><AgentMark agent="codex" /> Start Codex</button>
   <hr />
-  <button onclick={() => { menu.hidePopover(); configure(dir); }}><span>{@html sliders}</span> Configure session…</button>
+  <button onclick={() => { menu.hidePopover(); configure(dir); }}><Icon name="adjustments-horizontal" size={22} /> Configure session…</button>
 </div>
 
 <style>
   .sec-act span { display: flex; padding: 3px; border-radius: 6px; }
-  .sec-act[aria-expanded=true] span { background: var(--lime); color: #171717; }
-  .launch-menu { position: fixed; inset: auto; margin: 0; width: min(254px, calc(100vw - 16px)); max-height: calc(100vh - 16px); box-sizing: border-box; padding: 6px; border: 1px solid #464646; border-radius: 14px; background: #292929; color: var(--text); box-shadow: 0 16px 40px #0009, 0 3px 8px #0005; }
-  .launch-menu div { color: #bbb; padding: 9px 12px 6px; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .launch-menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; font: inherit; color: inherit; background: none; border: 0; border-radius: 8px; cursor: pointer; }
-  .launch-menu button:hover, .launch-menu button:focus-visible { background: #393939; }
-  .launch-menu span { display: flex; width: 22px; }
-  hr { border: 0; border-top: 1px solid #414141; margin: 5px; }
+  .sec-act[aria-expanded=true] span { background: var(--lime); color: var(--on-lime); }
+  .launch-menu { position: fixed; inset: auto; margin: 0; width: min(254px, calc(100vw - 16px)); max-height: calc(100vh - 16px); box-sizing: border-box; }
+  .launch-menu div { color: var(--soft); padding: 6px 10px 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .launch-menu button { width: 100%; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 5px; }
 </style>

@@ -10,6 +10,6 @@
     "allowImportingTsExtensions": true,
     "types": ["svelte", "vite/client"]
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte"],
+  "include": ["src/**/*.ts", "src/**/*.svelte", "dev/**/*.ts"],
   "exclude": ["src/**/*.test.ts"]
 }

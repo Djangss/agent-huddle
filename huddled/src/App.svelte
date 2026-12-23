@@ -4,7 +4,7 @@
   import { paint } from "./device";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import Card from "./Card.svelte";
   import CardMenu from "./CardMenu.svelte";
@@ -28,13 +28,12 @@
   import Settings from "./Settings.svelte";
   import Broadcast from "./Broadcast.svelte";
   import Icon from "./Icon.svelte";
-  import Terminal from "./Terminal.svelte";
   import Reader from "./Reader.svelte";
   import Loose from "./Loose.svelte";
   import type { LooseView, Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
-  import { skip, syncQueue } from "./triage";
-  import { ui, syncDrafts } from "./ui.svelte";
+  import { land, landed, skip, syncQueue, type Landings } from "./triage";
+  import { hoverCard, syncDrafts, ui } from "./ui.svelte";
   import { canMic } from "./voice";
 
   let sessions = $state<Session[]>([]);
@@ -53,6 +52,7 @@
       if (current) {
         if (sel === s.id) sel = current.id;
         if (hi === s.id) hi = current.id;
+        if (ui.hover === s.id) ui.hover = current.id;
         return;
       }
       if (!animate) return;
@@ -79,7 +79,26 @@
     setTimeout(() => delete flash[m.id], 2000);
     ui.sent = null;
   });
+  // When each request landed where it is: open, or at its height in the list.
+  const landings: Landings = new Map();
+  $effect(() => {
+    void [collapsed, opened]; // the list comes and goes with them
+    for (const s of order) {
+      if (!s.pending) { landings.delete(s.id); continue; }
+      const card = document.querySelector<HTMLElement>(`.list > [data-drop="${s.id}"]`);
+      land(landings, s.id, [s.id === cur?.id || card?.offsetTop, JSON.stringify(s.pending)].join(), performance.now());
+    }
+  });
+  function early(id: string) {
+    if (landed(landings, id, performance.now())) return false;
+    if (landings.get(id)?.where) fail("This request just landed here: press again to answer it"); // empty: answered, this is the second half of a double tap
+    return true;
+  }
   function answer(id: string, choice: string) {
+    if (/^(allow|always|deny|keep)$/.test(choice)) {
+      if (early(id)) return;
+      landings.set(id, { where: "", at: performance.now() }); // the agent's next request can be waiting before this page shows it
+    }
     if (triage && choice !== "terminal" && id === triage[0]) {
       held = id;
       setTimeout(() => (held = null), 700);
@@ -131,7 +150,7 @@
     if (desk) return void openAgent(waiting(sessions)[0]?.id ?? null);
     const q = syncQueue([], sessions);
     if (!q.length) return;
-    (sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (handled = 0), (triage = q);
+    home(), (handled = 0), (triage = q);
   }
   // Answered elsewhere or new requests: the queue follows the sessions.
   $effect(() => {
@@ -152,6 +171,7 @@
   const voices = $derived(sessions.filter((x) => x.voice));
   const shownVoices = $derived(shownSessions.filter((x) => x.voice));
   let voiceOff = $state(false);
+  const family = $derived(web ? [] : [...sessions].sort((a, b) => (mascotId(a) < mascotId(b) ? -1 : 1))); // the widget only: too small for a thumb
   let picking = $state(false);
   let projectDir = $state("");
   function configure(dir = "") {
@@ -164,7 +184,7 @@
   let telling = $state(false); // the "Tell all agents" panel
   let digestIds = $state<string[] | null>(null);
   const needy = (x: Session) => (isNeed(x) ? 0 : 1);
-  const openDigest = () => ((sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = digestIds ? null : [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
+  const openDigest = () => (home(), (digestIds = [...shownSessions].sort((a, b) => needy(a) - needy(b)).map((x) => x.id)));
   $effect(() => void (document.documentElement.dataset.size = ui.size));
   // The web page on a computer (>= 900 px): a sidebar instead of the menu, the full list beside the detail.
   const wideWeb = new MediaQuery("min-width: 900px");
@@ -173,8 +193,28 @@
   $effect(() => void document.documentElement.classList.toggle("term", ui.term.on));
   // The inbox of the desktop page. `seen`: the replies already opened, kept in this browser.
   const panel = $derived(picking || recent || settings || telling || !!digestIds);
+  // Everything that takes the place of the list. The widget gives it its full height, so nothing moves from one view to the next.
+  const opened = $derived(!!cur || !!triage || panel || (ui.term.open && !desk));
+  const title = $derived(ui.term.open && !desk ? "Terminal" : picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : settings ? "Settings" : telling ? "Tell all agents" : "Agent Huddle");
   const openAgent = (id: string | null) => { if (id) home(), (sel = hi = id); };
   let keysOn = $state(false);
+  // Where you can go, then what you can set. The sidebar (computer) and the ⋯ menu (widget, phone) show these same lines.
+  type Entry = { label: string; icon: string; go: () => void; on?: boolean; check?: boolean; count?: number; need?: boolean; off?: boolean; hint?: string };
+  const covered = $derived(ui.term.open && !desk);
+  const places = $derived<Entry[]>([
+    { label: "Agents", icon: "rectangle-stack", go: () => home(), on: !panel && !triage && !covered, count: sessions.length },
+    { label: "Needs you", icon: "hand-raised", go: openTriage, on: !!triage && !covered, count: needN, need: needN > 0, off: !needN, hint: "Needs you (f)" },
+    { label: "New session", icon: "plus", go: () => configure(), on: picking && !covered },
+    { label: "Recent", icon: "clock", go: () => (home(), (recent = true)), on: recent && !covered, hint: "Recent sessions" },
+    { label: "Summarize all", icon: "queue-list", go: openDigest, on: !!digestIds && !covered },
+    { label: "Tell all agents", icon: "user-group", go: () => (home(), (telling = true)), on: telling && !covered, hint: "Send a message or a standing instruction to every agent" },
+    ...(ui.term.on ? [{ label: "Terminal", icon: "command-line", go: () => (ui.term.open = !desk || !ui.term.open), on: ui.term.open, hint: desk ? "Terminal (t)" : "A shell on the PC" }] : []),
+  ]);
+  const options = $derived<Entry[]>([
+    { label: "Settings", icon: "cog-6-tooth", go: () => (home(), (settings = true)), on: settings && !covered },
+    ...(web && !desk ? [] : [{ label: "Keys", icon: "question-mark-circle", go: () => ((collapsed = false), (keysOn = true)), hint: "Keys (?)" }]), // a phone has none
+    { label: "Needs me only", icon: "funnel", go: () => invoke("set_filter", { on: (needsOnly = !needsOnly) }), check: needsOnly },
+  ]);
   let seen = $state.raw<Seen | null>((() => { try { return JSON.parse(localStorage.getItem("seen") ?? "null"); } catch { return null; } })());
   $effect(() => {
     if (!desk || !sessions.length) return;
@@ -192,7 +232,8 @@
     return () => clearInterval(t);
   });
   $effect(() => { if (desk && triage) { const id = triage[0] ?? sel; (triage = null), (sel = id); } }); // the window got wider in the middle of the queue
-  const home = () => ((sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (triage = null));
+  // Closes whatever is open. The terminal too where it covers the page (phone), and a folded widget unfolds: what you choose next must show.
+  const home = () => { (collapsed = false), (sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (triage = null); if (!desk) ui.term.open = false; };
   const split = $derived((desk || ui.size === "wide" || ui.size === "big" || ui.size === "huge") && !!cur); // wide, big, huge: detail beside the list
   // On a computer: the sidebar shrinks to icons and the list to the mascot rail (remembered), or one agent takes the page.
   const kept = (k: string) => { try { return localStorage.getItem(k) === "1"; } catch { return false; } };
@@ -220,81 +261,95 @@
     return false;
   }
   function decide(k: string, s: Session) {
+    if (early(s.id)) return; // before the first of the two presses of a risky one
     const plan = s.pending?.kind === "plan";
     if (k === "d") answer(s.id, plan ? "keep" : "deny");
     else if (s.pending?.kind !== "risky" || twice("a", s.id, "Press a again to allow")) answer(s.id, "allow");
   }
+  // What a key acts on is what looks selected: the open agent, else the card the arrows moved to or the pointer is on, whichever came last.
+  let byKeys = $state(false);
+  const target = $derived(cur ?? order.find((x) => x.id === ((byKeys ? null : ui.hover) ?? hi)));
+  // The pointer points when you move it, press it or turn the wheel. When the list moves under it by itself, the keys stay on the same agent.
+  let px = 0, py = 0;
+  function aim() {
+    const card = document.elementFromPoint(px, py)?.closest<HTMLElement>(":is(.card, .row)[data-drop]") ?? null;
+    if (card) hi = null;
+    byKeys = false;
+    hoverCard(card);
+  }
+  function pointed(e: PointerEvent) {
+    if (e.type === "pointermove" && e.clientX === px && e.clientY === py) return;
+    (px = e.clientX), (py = e.clientY), aim();
+  }
+  function move(d: number) {
+    const at = order.findIndex((x) => x.id === target?.id);
+    const id = order[Math.max(0, Math.min(order.length - 1, at < 0 ? 0 : at + d))]?.id;
+    if (!id) return;
+    if (sel) sel = id; // a detail stays open and follows
+    (hi = id), (byKeys = true);
+    (document.activeElement as HTMLElement | null)?.blur(); // Enter opens the agent, not the button clicked before
+    tick().then(() => document.querySelector(`.list > [data-drop="${id}"]`)?.scrollIntoView({ block: "nearest" }));
+  }
+  // Back brings you to the place in the list you left. The narrow list beside an open agent has its own height: not a place to remember.
+  let listTop = 0;
+  const place = (narrow: boolean) => (el: HTMLElement) => {
+    if (narrow) return;
+    el.scrollTop = listTop;
+    if (untrack(() => byKeys)) el.querySelector(".selected")?.scrollIntoView({ block: "nearest" }); // the arrows went on in the open agent
+    let turned = -Infinity;
+    const wheel = () => (turned = performance.now());
+    const keep = () => {
+      listTop = el.scrollTop;
+      if (performance.now() - turned < 300) wheel(), aim(); // still the same turn of the wheel
+    };
+    el.addEventListener("wheel", wheel, { passive: true });
+    el.addEventListener("scroll", keep, { passive: true });
+    return () => (el.removeEventListener("wheel", wheel), el.removeEventListener("scroll", keep));
+  };
+  const ask = (id: string, n: number) => (ui.ask = { seq: ui.ask.seq + 1, n, id }); // n: the option it picks, 0 sends the picked answer
+  /** The same keys on every surface (Keys.svelte lists them). Only the terminal, the microphone, the size and the layout differ. */
   function key(e: KeyboardEvent) {
     if (document.querySelector(".launch-menu[data-open]")) return;
     if ((e.target as HTMLElement).closest?.(".xterm")) return; // every key belongs to the shell, Esc included
     if (ui.read) return void (e.key === "Escape" && (ui.read = null)); // no shortcut answers a card hidden behind the reader
-    if (keysOn) return void (e.key === "Escape" && (keysOn = false));
+    if (keysOn) return void ((e.key === "Escape" || e.key === "?") && (keysOn = false));
     const typing = (e.target as HTMLElement).closest?.<HTMLElement>("input:not([type=radio], [type=checkbox]), textarea, select");
-    if (desk && e.key === "Escape" && typing) return void typing.blur(); // the draft stays
+    if (e.key === "Escape" && typing) return void typing.blur(); // the draft stays
     if (e.key === "Escape" && focus) return void ((ui.reply = null), (zoom = false)); // the next Esc closes the agent
-    if (e.key === "Escape") return void ((ui.reply = null), (triage = null), (sel = null), (picking = false), (digestIds = null), (recent = false), (settings = false), (telling = false));
+    if (e.key === "Escape") return void (collapsed || ((ui.reply = null), home()));
     if (!web && e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
     const el = e.target as HTMLElement;
-    if (e.ctrlKey || e.altKey || e.metaKey || (desk ? typing : el.closest("input, textarea, select, [contenteditable]")) || picking || digestIds || recent || settings || telling) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || typing || picking || digestIds || recent || settings || telling) return;
     if (desk && (e.key === "b" || ((e.key === "l" || e.key === "z") && cur))) {
       if (e.key === "b") slimSide = keep("slimSide", !slimSide);
       else if (e.key === "l") slimList = keep("slimList", !slimList);
       else zoom = !zoom;
       return void e.preventDefault();
     }
-    if (desk) {
-      const q = !!cur?.pending?.questions;
-      const k = e.key;
-      if (k === "?") keysOn = true;
-      else if (k === "t") ui.term.on ? (ui.term.open = !ui.term.open) : fail("The web terminal is off: set terminal = true under [remote] in config.toml");
-      else if (k === "s") openAgent(nextNeed(sessions, sel));
-      else if (q && /^[1-9]$/.test(k)) ui.ask = { seq: ui.ask.seq + 1, n: +k, id: cur!.id };
-      else if (q && k === "Enter" && (!el.closest("button, summary, a") || el.closest(".irow"))) ui.ask = { seq: ui.ask.seq + 1, n: 0, id: cur!.id };
-      else if (k === "A" && cur?.pending?.rule) answer(cur.id, "always");
-      else if (k === "r" && cur?.tmux_pane && !cur.voice) ui.reply = cur.id; // the daemon queues it behind a request
-      else if (k === "Enter" && el.closest("button, summary, a")) return;
-      else return void agentKey(e);
-      return void e.preventDefault();
-    }
-    if (triage) {
-      const s = held ? null : cur;
-      const k = e.key;
-      const q = !!s?.pending?.questions;
-      if (!s) return;
-      if (k === "s" || k === " ") triage = skip(triage);
-      else if (k === "t" && !web) (invoke("jump", { id: s.id }).catch(fail), (triage = null));
-      else if (k === "A" && s.pending?.rule) answer(s.id, "always");
-      else if (q && /^[1-9]$/.test(k)) ui.ask = { seq: ui.ask.seq + 1, n: +k, id: s.id };
-      else if (q && k === "Enter") ui.ask = { seq: ui.ask.seq + 1, n: 0, id: s.id };
-      else if (k === "r" && !s.pending && s.tmux_pane) ui.reply = s.id;
-      else if ((k === "a" || k === "d") && s.pending && !q) decide(k, s);
-      else return;
-      return void e.preventDefault();
-    }
-    agentKey(e);
-  }
-  function agentKey(e: KeyboardEvent) {
-    const ids = order.map((x) => x.id);
-    const at = ids.indexOf(sel ?? hi ?? "");
-    const move = (d: number) => {
-      const id = ids[Math.max(0, Math.min(ids.length - 1, at < 0 ? 0 : at + d))];
-      if (sel) sel = id; // a detail stays open and follows
-      hi = id;
-    };
-    const s = cur ?? order.find((x) => x.id === (ui.hover ?? hi));
     const k = e.key;
-    if (k === "ArrowDown" || k === "j") move(1);
-    else if (k === "ArrowUp" || k === "k") move(-1);
-    else if (k === "Enter" && s?.pending?.questions) ui.ask = { seq: ui.ask.seq + 1, n: 0, id: s.id }; // sends its picked answer
-    else if (k === "Enter" && hi && !sel) sel = hi;
-    else if (/^[1-9]$/.test(k) && ids[+k - 1]) sel = hi = ids[+k - 1];
-    else if (k === "f") openTriage();
+    const own = el.closest(".irow") ? null : el.closest("button, summary, a, input");
+    if (own && (k === "Enter" || k === " " || (k.startsWith("Arrow") && own.matches("input")))) return; // the focused control's own keys
+    const hidden = collapsed || covered; // no key answers a card you cannot see
+    const s = hidden || held ? undefined : target;
+    const q = !!s?.pending?.questions;
+    const n = /^[1-9]$/.test(k) ? +k : 0;
+    if (k === "?") (collapsed = false), (keysOn = true);
+    else if (k === "f" && (hidden || !triage)) openTriage();
+    else if (triage && !s) return; // answered a moment ago: the next one is on its way
+    else if (k === "s" || (k === " " && triage)) triage ? (triage = skip(triage)) : openAgent(nextNeed(sessions, sel));
+    else if (k === "t" && web) ui.term.on ? (ui.term.open = !ui.term.open) : fail("The web terminal is off: set terminal = true under [remote] in config.toml");
+    else if (n && !(q && (cur || own?.matches("input")))) { if (triage || !order[n - 1]) return; openAgent(order[n - 1].id); }
+    else if (k === "ArrowDown" || k === "ArrowUp" || k === "j" || k === "k") { if (triage || hidden) return; move(k === "ArrowDown" || k === "j" ? 1 : -1); }
     else if (!s) return;
-    else if (k === "t" && !web) invoke("jump", { id: s.id }).catch(fail);
-    else if (k === "r" && !s.pending && s.tmux_pane) ui.reply = s.id; // its Reply field (card or open detail) opens, focused
+    else if (n) ask(s.id, n);
+    else if (k === "Enter" && q && (cur || ui.picks[s.id] || ui.drafts[`${s.id}:ask`])) ask(s.id, 0);
+    else if (k === "Enter" && !cur) openAgent(s.id);
+    else if ((k === "a" || k === "d") && s.pending && !q) decide(k, s);
+    else if (k === "A" && s.pending?.rule) answer(s.id, "always");
+    else if (k === "r" && s.tmux_pane && !s.voice && (cur || !s.pending)) ui.reply = s.id; // the daemon queues it behind a request
+    else if (k === "t") (invoke("jump", { id: s.id }).catch(fail), (triage = null));
     else if (k === "m" && !web && canMic(ui.dictate, s)) invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail);
     else if (k === "x") { if (twice("x", s.id, "Press x again to close")) invoke("close_session", { id: s.id }).catch(fail); }
-    else if ((k === "a" || k === "d") && s.pending && !s.pending.questions) decide(k, s);
     else return;
     e.preventDefault();
   }
@@ -360,7 +415,7 @@
       // Opened from a Web Push notification: show that agent.
       const q = new URLSearchParams(location.search).get("s");
       if (q) (sel = q), history.replaceState(null, "", "/");
-      navigator.serviceWorker?.addEventListener("message", (e) => e.data?.open && (sel = e.data.open));
+      navigator.serviceWorker?.addEventListener("message", (e) => openAgent(e.data?.open ?? null));
       syncPush();
     }
     const off = web ? watchOnline((up) => ((down = !up), up && termCheck())) : () => {};
@@ -372,68 +427,49 @@
 <svelte:document onclickcapture={(e) => (openLink(e, (url) => void invoke("open_url", { url }).catch(fail)), web && openPath(e, (id, title) => (ui.read = { id, title })), copyCode(e, web ? (ui.term.on ? (cmd, el, go) => ((ui.term.req = { cmd, go, id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null }), (ui.term.open = true)) : undefined) : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail)))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window
   onkeydown={key}
+  onpointermove={pointed}
+  onpointerdown={pointed}
   onresize={hitArea}
 />
 
-{#if keysOn}<Keys done={() => (keysOn = false)} />{/if}
+{#if keysOn}<Keys {desk} done={() => (keysOn = false)} />{/if}
 {#if ui.read}<Reader r={ui.read} done={() => (ui.read = null)} {fail} />{/if}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="panel" class:desk oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
+<div class="panel" class:desk class:keyed={byKeys} class:full={(opened || keysOn) && !collapsed} oncontextmenu={menu} onpointerleave={() => hoverCard(null)} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
   {#if desk && !focus}
-    {@const agents = !picking && !recent && !digestIds && !telling && !settings && !triage}
     <nav class="side" class:slim={slimSide || snug.current}>
       <div class="brand"><span class="dot"></span> <span class="lbl">Agent Huddle</span></div>
-      <button title="Agents" class:on={agents} onclick={home}><Icon name="rectangle-stack" size={16} /> <span class="lbl">Agents</span> <span class="count">{sessions.length}</span></button>
-      <button title="Needs you" class:on={!!triage} class:need={needN > 0} disabled={!needN} onclick={openTriage}><Icon name="bell" size={16} /> <span class="lbl">Needs you</span> <span class="count">{needN}</span></button>
-      <button title="New session" class:on={picking} onclick={() => configure()}><Icon name="plus" size={16} /> <span class="lbl">New session</span></button>
-      <button title="Recent" class:on={recent} onclick={() => (home(), (recent = true))}><Icon name="clock" size={16} /> <span class="lbl">Recent</span></button>
-      <button title="Summarize all" class:on={!!digestIds} onclick={() => (home(), openDigest())}><Icon name="queue-list" size={16} /> <span class="lbl">Summarize all</span></button>
-      <button title="Tell all agents" class:on={telling} onclick={() => (home(), (telling = true))}><Icon name="user-group" size={16} /> <span class="lbl">Tell all agents</span></button>
-      {#if ui.term.on}<button title="Terminal (t)" class:on={ui.term.open} onclick={() => (ui.term.open = !ui.term.open)}><Icon name="command-line" size={16} /> <span class="lbl">Terminal</span></button>{/if}
+      {@render entries(places)}
       <span class="spacer"></span>
-      <button title="Settings" class:on={settings} onclick={() => (home(), (settings = true))}><Icon name="cog-6-tooth" size={16} /> <span class="lbl">Settings</span></button>
-      <button title="Keys (?)" onclick={() => (keysOn = true)}><Icon name="question-mark-circle" size={16} /> <span class="lbl">Keys</span></button>
-      <button title="Needs me only" class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" size={16} /> <span class="lbl">Needs me only</span></button>
+      {@render entries(options)}
       {#if !snug.current}<button title="{slimSide ? "Expand" : "Compact"} the sidebar (b)" aria-expanded={!slimSide} onclick={() => (slimSide = keep("slimSide", !slimSide))}><Icon name={slimSide ? "chevron-double-right" : "chevron-double-left"} size={16} /> <span class="lbl">Compact</span></button>{/if}
       {#if !slimSide && !snug.current}<UsageBar {usage} active={shown && docVisible} tight />{/if}
     </nav>
   {/if}
   <div class="col">
   {#if !desk || panel}<header data-tauri-drag-region>
-    {#if cur || triage || picking || digestIds || recent || settings || telling || (ui.term.open && !desk)}
-      <button title="Back" onclick={() => (ui.term.open && !desk ? (ui.term.open = false) : 0, (picking = false), (triage = null), (sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false))}><Icon name="arrow-left" /></button>
+    {#if opened}
+      <button class="ghost" title="Back" onclick={() => (ui.term.open && !desk ? (ui.term.open = false) : home())}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
-    <!-- beside the sidebar, which shows the name, the header names the view -->
-    <span class="title" data-tauri-drag-region>{desk ? (picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : settings ? "Settings" : "Tell all agents") : "Agent Huddle"}</span>
-    {#if needN && !desk}<button class="need-count" class:pill={needN > 1} title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}>{needN} need{needN === 1 ? "s" : ""} you</button>{/if}
+    <span class="title" data-tauri-drag-region>{title}</span>
+    {#if needN && !desk}<button class="need-count" title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : openAgent(sessions.find(isNeed)?.id ?? null))}><span>{needN} need{needN === 1 ? "s" : ""} you</span></button>{/if}
     <span class="spacer" data-tauri-drag-region></span>
-    <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
-    {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (mascotId(x))}<Mascot id={x.id} s={x} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
-    {#if webUrl}<button title="Open in the browser" aria-label="Open in the browser" onclick={() => invoke("open_url", { url: webUrl }).catch(fail)}><Icon name="arrow-top-right-on-square" /></button>{/if}
-    {#if !desk}<Menu
-      {fail}
-      {muted}
-      {needsOnly}
-      onNew={() => ((projectDir = ""), (sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false), (picking = !picking))}
-      onRecent={() => ((sel = null), (digestIds = null), (picking = false), (settings = false), (telling = false), (recent = !recent))}
-      onTell={() => ((sel = null), (digestIds = null), (picking = false), (recent = false), (settings = false), (telling = !telling))}
-      onTerm={ui.term.on ? () => (ui.term.open = true) : undefined}
-      onSettings={() => ((sel = null), (digestIds = null), (picking = false), (recent = false), (telling = false), (settings = !settings))}
-      onDigest={openDigest}
-      onNeeds={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}
-      onMute={() => invoke("toggle_mute")}
-      onSize={(d) => invoke("size_step", { d })}
-    />
-    <button title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>{/if}
-    {#if !web}<button title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>{/if}
+    <!-- the family: one static mini per session (under 24 px: never animated, no CPU). Each keeps its place; a click opens the agent. -->
+    {#if family.length}<span class="family">{#each family as x (mascotId(x))}<button tabindex="-1" class:on={x.id === cur?.id} title={`${nick(x)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} onclick={() => openAgent(x.id)}><Mascot id={x.id} s={x} state={x.state} size={x.state === "working" ? 21 : 18} /></button>{/each}</span><span class="spacer" data-tauri-drag-region></span>{/if}
+    {#if webUrl}<button class="ghost" title="Open in the browser" aria-label="Open in the browser" onclick={() => invoke("open_url", { url: webUrl }).catch(fail)}><Icon name="arrow-top-right-on-square" /></button>{/if}
+    {#if !desk}<Menu {fail} {muted} onMute={() => invoke("toggle_mute")} onSize={(d) => invoke("size_step", { d })}>
+      {#snippet children(close)}{@render entries(places, close)}<hr />{@render entries(options, close)}{/snippet}
+    </Menu>{/if}
+    {#if !web}<button class="ghost" title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>
+    <button class="ghost" title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>{/if}
   </header>{/if}
   <!-- An expired proxy sign-in looks the same as a PC that is off; only a reload reaches the sign-in page. -->
   {#if down}<button class="down" onclick={() => location.reload()}>PC unreachable · tap to reload</button>{/if}
   {#if !collapsed && ui.term.open && !desk}
-    <Terminal full id={cur?.id ?? null} {fail} close={() => (ui.term.open = false)} />
+    {@render terminal(true)}
   {:else if !collapsed && settings}
     <Settings {fail} />
   {:else if !collapsed && telling}
@@ -448,7 +484,7 @@
     <div class="clear"><Icon name="check-circle" size={40} />All clear</div>
   {:else if !collapsed && desk}
     <div class="main" class:focus>
-      <div class="list inbox" class:split={split && slimList}>
+      <div class="list inbox" class:split={split && slimList} {@attach place(split && slimList)}>
         {#each projects as g (g.key)}
           {@render projectHead(g, g.n, false)}
           {#each g.rest as s (mascotId(s))}{@render irow(s)}{/each}
@@ -469,15 +505,15 @@
   {:else if !collapsed}
     {#if triage && cur}{@render strip(triage)}{/if}
     <div class="main" class:focus>
-    <div class="list" class:split={split && (!desk || slimList)}>
+    <div class="list" class:split={split && (!desk || slimList)} {@attach place(split && (!desk || slimList))}>
       {#each groups as g (g.key)}
         {@render projectHead(g, g.need.length + g.rest.length, g.need.length > 0)}
         {#each g.need as s (mascotId(s))}
-          <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+          <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={s.id === target?.id} />
         {/each}
         {#if !shut(g.key)}
           {#each g.rest as s (mascotId(s))}
-            <Row {s} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+            <Row {s} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={s.id === target?.id} />
           {/each}
         {/if}
       {/each}
@@ -487,9 +523,9 @@
         {#if !voiceOff}
           {#each shownVoices as s (mascotId(s))}
             {#if isNeed(s)}
-              <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+              <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={s.id === target?.id} />
             {:else}
-              <Row {s} {fail} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+              <Row {s} {fail} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={s.id === target?.id} />
             {/if}
           {/each}
         {/if}
@@ -498,13 +534,28 @@
     {#if split && cur}{#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}{:else if desk}<div class="pick">Pick an agent on the left, or use ↑ ↓ and Enter</div>{/if}
     </div>
   {/if}
-  {#if desk && ui.term.open}<Terminal id={cur?.id ?? null} {fail} close={() => (ui.term.open = false)} />{/if}
+  {#if desk && ui.term.open}{@render terminal()}{/if}
   {#if !collapsed && !picking && !digestIds && !recent && !settings && !telling && !(cur && !split) && !desk && !ui.term.open}<UsageBar {usage} active={shown && docVisible} />{/if}
   {#if toast}<div class="toast">{toast}</div>{/if}
   {#if ctx && ctxS}<CardMenu s={ctxS} x={ctx.x} y={ctx.y} done={() => (ctx = null)} {fail} />{/if}
   </div>
 </div>
 
+{#snippet entries(list: Entry[], after = () => {})}
+  {#each list as p (p.label)}
+    <button title={p.hint ?? p.label} class:on={p.on} class:need={p.need} disabled={p.off} aria-current={p.on ? "page" : undefined} aria-pressed={p.check} onclick={() => (after(), p.go())}>
+      <Icon name={p.icon} /> <span class="lbl">{p.label}</span>
+      {#if p.count != null}<span class="count">{p.count}</span>{:else if p.check}<span class="count"><Icon name="check" size={14} solid /></span>{/if}
+    </button>
+  {/each}
+{/snippet}
+
+<!-- Half of all the script is the terminal's (xterm), and most pages never open one: it loads when it is opened. -->
+{#snippet terminal(full = false)}
+  {#await import("./Terminal.svelte")}<div class="empty">Opening the terminal…</div>
+  {:then { default: Terminal }}<Terminal {full} id={cur?.id ?? null} {fail} close={() => (ui.term.open = false)} />
+  {:catch}<button class="down" onclick={() => location.reload()}>The terminal did not load · tap to reload</button>{/await}
+{/snippet}
 {#snippet projectHead(g: Group, n: number, need: boolean)}
 {@const left = loose[g.key]}
 {@const ends = left?.list ?? []}
@@ -528,14 +579,14 @@
 {/snippet}
 
 {#snippet irow(s: Session)}
-  <InboxRow {s} {now} fresh={unread(s, seen)} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = hi = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+  <InboxRow {s} {now} fresh={unread(s, seen)} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = hi = s.id)} selected={s.id === target?.id} />
 {/snippet}
 
 {#snippet tools()}
   <span class="tools">
-    {#if !focus}<button title="{slimList ? "Expand" : "Compact"} the agents list (l)" aria-label="{slimList ? "Expand" : "Compact"} the agents list" aria-expanded={!slimList} onclick={() => (slimList = keep("slimList", !slimList))}><Icon name={slimList ? "chevron-double-right" : "chevron-double-left"} /></button>{/if}
-    <button title={focus ? "Leave focus (z or Esc)" : "Focus on this agent (z)"} aria-label={focus ? "Leave focus" : "Focus on this agent"} aria-pressed={focus} class:on={focus} onclick={() => (zoom = !zoom)}><Icon name={focus ? "arrows-pointing-in" : "arrows-pointing-out"} /></button>
-    <button title="Actions" aria-label="Actions" onclick={(e) => e.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: e.clientX, clientY: e.clientY }))}><Icon name="ellipsis-horizontal" /></button>
+    {#if !focus}<button class="ghost" title="{slimList ? "Expand" : "Compact"} the agents list (l)" aria-label="{slimList ? "Expand" : "Compact"} the agents list" aria-expanded={!slimList} onclick={() => (slimList = keep("slimList", !slimList))}><Icon name={slimList ? "chevron-double-right" : "chevron-double-left"} /></button>{/if}
+    <button class="ghost" title={focus ? "Leave focus (z or Esc)" : "Focus on this agent (z)"} aria-label={focus ? "Leave focus" : "Focus on this agent"} aria-pressed={focus} class:on={focus} onclick={() => (zoom = !zoom)}><Icon name={focus ? "arrows-pointing-in" : "arrows-pointing-out"} /></button>
+    <button class="ghost" title="Actions" aria-label="Actions" onclick={(e) => e.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: e.clientX, clientY: e.clientY }))}><Icon name="ellipsis-horizontal" /></button>
   </span>
 {/snippet}
 
@@ -549,30 +600,28 @@
 
 <style>
   .triage { display: flex; align-items: center; gap: 8px; padding: 0 14px 4px; font-size: 11px; color: var(--muted); }
-  .triage b { color: var(--lime); }
+  .triage b { color: var(--lime-text); }
   .next { display: flex; gap: 2px; }
   .keys { margin-left: auto; text-align: right; }
-  .down { display: block; width: 100%; border: 0; background: #ef5350; color: #fff; text-align: center; font-size: 12px; font-weight: 600; padding: 4px; }
+  .down { display: block; width: 100%; border: 0; background: var(--bad); color: #111; text-align: center; font-size: 12px; font-weight: 600; padding: 4px; }
   .col { display: contents; } /* a column only beside the sidebar */
   .desk .col { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-  .side { flex: none; width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid #2e2e2e; }
+  .side { flex: none; width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 8px; padding: 6px 10px 14px; font-weight: 700; }
   .side button { display: flex; align-items: center; gap: 10px; background: none; border: 0; border-radius: 8px; padding: 8px 10px; min-height: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-  .side button:hover:not(:disabled) { background: #2a2a2a; }
-  .side button.on { background: #2c2c2c; color: var(--lime); }
+  .side button:hover:not(:disabled) { background: var(--card); }
+  .side button.on { background: var(--lift); color: var(--lime-text); }
   .side button:disabled { opacity: 0.45; cursor: default; }
-  .side .need { color: var(--lime); }
+  .side .need { color: var(--lime-text); }
   .side .count { margin-left: auto; color: var(--muted); font-size: 12px; }
   .side .spacer { flex: 1; }
   .tools { flex: none; display: flex; gap: 2px; }
-  .tools button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; background: none; border: 0; border-radius: 7px; color: #a0a0a0; cursor: pointer; }
-  .tools button:hover { background: #2a2a2a; color: var(--text); }
-  .tools .on { color: var(--lime); }
+  .tools button { width: 30px; height: 30px; padding: 0; }
   .side.slim { width: 64px; }
   .side.slim .lbl { display: none; }
   .side.slim .brand { justify-content: center; }
   .side.slim button { justify-content: center; gap: 5px; padding-inline: 4px; }
   .side.slim .count { margin-left: 0; }
-  .pick { flex: 1; display: grid; place-items: center; color: var(--muted); border-left: 1px solid #2e2e2e; }
-  .clear { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--lime); font-weight: 600; }
+  .pick { flex: 1; display: grid; place-items: center; color: var(--muted); border-left: 1px solid var(--line); }
+  .clear { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--lime-text); font-weight: 600; }
 </style>
