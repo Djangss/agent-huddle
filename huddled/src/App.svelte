@@ -305,7 +305,7 @@
     else if (triage && !s) return; // answered a moment ago: the next one is on its way
     else if (k === "s" || (k === " " && triage)) triage ? (triage = skip(triage)) : openAgent(nextNeed(sessions, sel));
     else if (k === "t" && web) ui.term.on ? (ui.term.open = !ui.term.open) : fail("The web terminal is off: set terminal = true under [remote] in config.toml");
-    else if (n && !(q && cur)) { if (triage || !order[n - 1]) return; openAgent(order[n - 1].id); }
+    else if (n && !(q && (cur || own?.matches("input")))) { if (triage || !order[n - 1]) return; openAgent(order[n - 1].id); }
     else if (k === "ArrowDown" || k === "ArrowUp" || k === "j" || k === "k") { if (triage || hidden) return; move(k === "ArrowDown" || k === "j" ? 1 : -1); }
     else if (!s) return;
     else if (n) ask(s.id, n);
