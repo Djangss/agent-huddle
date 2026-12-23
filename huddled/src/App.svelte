@@ -295,7 +295,7 @@
     }
     const k = e.key;
     const own = el.closest(".irow") ? null : el.closest("button, summary, a, input");
-    if (own && (k === "Enter" || k === " " || (k.startsWith("Arrow") && own.matches("[type=radio]")))) return; // the focused control's own keys
+    if (own && (k === "Enter" || k === " " || (k.startsWith("Arrow") && own.matches("input")))) return; // the focused control's own keys
     const hidden = collapsed || covered; // no key answers a card you cannot see
     const s = hidden || held ? undefined : target;
     const q = !!s?.pending?.questions;
