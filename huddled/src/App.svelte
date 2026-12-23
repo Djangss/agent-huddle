@@ -263,6 +263,16 @@
     (document.activeElement as HTMLElement | null)?.blur(); // Enter opens the agent, not the button clicked before
     tick().then(() => document.querySelector(`.list > [data-drop="${id}"]`)?.scrollIntoView({ block: "nearest" }));
   }
+  // Back brings you to the place in the list you left. The narrow list beside an open agent has its own height: not a place to remember.
+  let listTop = 0;
+  const place = (narrow: boolean) => (el: HTMLElement) => {
+    if (narrow) return;
+    el.scrollTop = listTop;
+    if (untrack(() => byKeys)) el.querySelector(".selected")?.scrollIntoView({ block: "nearest" }); // the arrows went on in the open agent
+    const keep = () => (listTop = el.scrollTop);
+    el.addEventListener("scroll", keep, { passive: true });
+    return () => el.removeEventListener("scroll", keep);
+  };
   const ask = (id: string, n: number) => (ui.ask = { seq: ui.ask.seq + 1, n, id }); // n: the option it picks, 0 sends the picked answer
   /** The same keys on every surface (Keys.svelte lists them). Only the terminal, the microphone, the size and the layout differ. */
   function key(e: KeyboardEvent) {
@@ -440,7 +450,7 @@
     <div class="clear"><Icon name="check-circle" size={40} />All clear</div>
   {:else if !collapsed && desk}
     <div class="main" class:focus>
-      <div class="list inbox" class:split={split && slimList}>
+      <div class="list inbox" class:split={split && slimList} {@attach place(split && slimList)}>
         {#each projects as g (g.key)}
           {@render projectHead(g, g.n, false)}
           {#each g.rest as s (mascotId(s))}{@render irow(s)}{/each}
@@ -461,7 +471,7 @@
   {:else if !collapsed}
     {#if triage && cur}{@render strip(triage)}{/if}
     <div class="main" class:focus>
-    <div class="list" class:split={split && (!desk || slimList)}>
+    <div class="list" class:split={split && (!desk || slimList)} {@attach place(split && (!desk || slimList))}>
       {#each groups as g (g.key)}
         {@render projectHead(g, g.need.length + g.rest.length, g.need.length > 0)}
         {#each g.need as s (mascotId(s))}
