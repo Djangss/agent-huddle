@@ -446,12 +446,16 @@ async fn shell(mut s: WebSocket, name: String, cwd: String, size: portable_pty::
     Ok(())
 }
 
-/// The embedded frontend; unknown paths get index.html so the app can route.
+/// The embedded frontend; unknown paths get index.html so the app can route. Not under assets/: a page from before an
+/// update asks for scripts that are gone, and sw.js would keep the page under the script's name.
 async fn asset(State(w): State<Web>, req: Request) -> Response {
     let path = req.uri().path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
     let r = w.app.asset_resolver();
     let Some(a) = r.get(path.into()).or_else(|| r.get("index.html".into())) else { return StatusCode::NOT_FOUND.into_response() };
+    if path.starts_with("assets/") && a.mime_type == "text/html" {
+        return StatusCode::NOT_FOUND.into_response(); // the resolver itself falls back to index.html
+    }
     let fresh = matches!(path, "index.html" | "sw.js");
     let mime = if path.ends_with(".webmanifest") { "application/manifest+json".into() } else { a.mime_type }; // the resolver does not know the extension
     let mut res = (StatusCode::OK, [(header::CONTENT_TYPE, mime)], a.bytes).into_response();

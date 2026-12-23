@@ -28,7 +28,6 @@
   import Settings from "./Settings.svelte";
   import Broadcast from "./Broadcast.svelte";
   import Icon from "./Icon.svelte";
-  import Terminal from "./Terminal.svelte";
   import Reader from "./Reader.svelte";
   import Loose from "./Loose.svelte";
   import type { LooseView, Session, Usage } from "./types";
@@ -437,7 +436,7 @@
   <!-- An expired proxy sign-in looks the same as a PC that is off; only a reload reaches the sign-in page. -->
   {#if down}<button class="down" onclick={() => location.reload()}>PC unreachable · tap to reload</button>{/if}
   {#if !collapsed && ui.term.open && !desk}
-    <Terminal full id={cur?.id ?? null} {fail} close={() => (ui.term.open = false)} />
+    {@render terminal(true)}
   {:else if !collapsed && settings}
     <Settings {fail} />
   {:else if !collapsed && telling}
@@ -502,13 +501,19 @@
     {#if split && cur}{#key triage ? cur.id : ""}<Detail s={cur} {answer} {fail} flash={flash[cur.id]} />{/key}{:else if desk}<div class="pick">Pick an agent on the left, or use ↑ ↓ and Enter</div>{/if}
     </div>
   {/if}
-  {#if desk && ui.term.open}<Terminal id={cur?.id ?? null} {fail} close={() => (ui.term.open = false)} />{/if}
+  {#if desk && ui.term.open}{@render terminal()}{/if}
   {#if !collapsed && !picking && !digestIds && !recent && !settings && !telling && !(cur && !split) && !desk && !ui.term.open}<UsageBar {usage} active={shown && docVisible} />{/if}
   {#if toast}<div class="toast">{toast}</div>{/if}
   {#if ctx && ctxS}<CardMenu s={ctxS} x={ctx.x} y={ctx.y} done={() => (ctx = null)} {fail} />{/if}
   </div>
 </div>
 
+<!-- Half of all the script is the terminal's (xterm), and most pages never open one: it loads when it is opened. -->
+{#snippet terminal(full = false)}
+  {#await import("./Terminal.svelte")}<div class="empty">Opening the terminal…</div>
+  {:then { default: Terminal }}<Terminal {full} id={cur?.id ?? null} {fail} close={() => (ui.term.open = false)} />
+  {:catch}<button class="down" onclick={() => location.reload()}>The terminal did not load · tap to reload</button>{/await}
+{/snippet}
 {#snippet projectHead(g: Group, n: number, need: boolean)}
 {@const left = loose[g.key]}
 {@const ends = left?.list ?? []}
