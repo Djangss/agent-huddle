@@ -13,6 +13,7 @@ use std::time::Instant;
 use tokio::sync::{mpsc::UnboundedSender, Semaphore};
 
 const TICK: Duration = Duration::from_millis(50);
+const LOST: &str = "The microphone was lost: what was heard so far is kept";
 const CLOSED: &str = "Claude's dictation has closed: click the microphone to start it again";
 
 /// How Claude Code's messages about dictation begin. Its other hints show in the same place.
@@ -267,13 +268,15 @@ impl Ear {
     /// All that was said, and Claude's message if the recording went wrong. Claude submits three words or more by itself. Fewer, or
     /// a recording that ended by itself, stay in the box and are read there: Enter would submit "exit", which closes the session.
     fn finish(&self) -> Result<(String, Option<String>), String> {
-        let mut note = self.lost().then(|| "The microphone was lost: what was heard so far is kept".to_string());
+        let mut note = None;
+        // Asked at the end: Claude can stop a moment before the lost microphone is noted.
+        let why = |note| if self.lost() { Some(LOST.to_string()) } else { note };
         self.halt("Space")?;
         let mut idle = 0;
         for _ in 0..200 {
             thread::sleep(TICK);
             if let Some(text) = self.said() {
-                return Ok((text, note));
+                return Ok((text, why(note)));
             }
             let s = self.screen()?;
             if s.rec || s.busy {
@@ -285,10 +288,10 @@ impl Ear {
             }
             idle += 1;
             if idle >= if s.text.is_empty() { 14 } else { 4 } {
-                return Ok((s.text, note));
+                return Ok((s.text, why(note)));
             }
         }
-        Ok((String::new(), note))
+        Ok((String::new(), why(note)))
     }
 }
 
@@ -473,10 +476,10 @@ fn feed(mut mic: impl std::io::Write, rate: u32, sound: Receiver<Option<Vec<u8>>
             Ok(Some(s)) => {
                 // Silence first, at the start and after a gap: then sound that comes a little late leaves no hole in a word.
                 if ends <= Instant::now() {
-                    if !play(&cushion) { return }
+                    if !play(&cushion) { return drop(over.send(LOST.into())) }
                     ends = Instant::now() + long(cushion.len());
                 }
-                if !play(&s) { return }
+                if !play(&s) { return drop(over.send(LOST.into())) }
                 ends += long(s.len());
             }
             Err(RecvTimeoutError::Timeout) => return drop(over.send("No more sound came from this device: what was heard so far is kept".into())),
@@ -503,6 +506,15 @@ mod tests {
         assert!(began.elapsed() >= Duration::from_millis(400)); // the cushion and both pieces
         assert_eq!((out.len(), out[9599], out[9600], out[12799]), (9600 + 3200, 0, 1, 2));
         assert!(fed.recv().is_err()); // nothing to complain about
+    }
+
+    #[test]
+    fn a_stream_that_is_gone_says_so() {
+        let (tx, rx) = channel();
+        let (over, fed) = channel();
+        tx.send(Some(vec![1; 1600])).unwrap();
+        feed(&mut [0u8; 0][..], 16000, rx, over, &Mutex::new(None)); // takes no byte, like a pipe that nobody reads any more
+        assert_eq!(fed.recv().unwrap(), LOST);
     }
 
     /// The bottom of real screens of Claude Code 2.1.357, taken from the hidden session (2000 columns).
