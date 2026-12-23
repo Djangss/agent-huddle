@@ -240,6 +240,24 @@ pub fn run(cmd: &mut Command) -> Result<String, String> {
     }
 }
 
+/// A command for a program that must outlive Huddle. systemd ends everything in a service's group when the service crashes,
+/// restarts or stops, and a tmux server born there takes every agent with it: `prog` gets a scope of its own instead.
+/// Plain where that cannot work: no systemd user manager, systemd before 254 (no `--expand-environment`), or no `prog`
+/// (systemd-run would start, so its caller would see no error).
+pub fn detached(prog: &str) -> Command {
+    let scope = |prog: &str| {
+        let mut c = Command::new("systemd-run");
+        // Without --description the arguments (the prompt) land in the journal; without --expand-environment=no systemd rewrites the `$` in them.
+        c.args(["--user", "--scope", "--quiet", "--collect", "--description=Agent Huddle terminal", "--expand-environment=no", "--", prog]);
+        c
+    };
+    if which(&env::var("PATH").unwrap_or_default(), prog).is_some() && run(&mut scope("true")).is_ok() {
+        scope(prog)
+    } else {
+        Command::new(prog)
+    }
+}
+
 /// One KWin script call at a time: see `kwin_options` for how two can clash.
 static KWIN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -372,7 +390,7 @@ pub fn jump_tmux(pane: &str) -> Result<(), String> {
 
 /// A new Konsole window attached to tmux session `target` (an id like `$3`, or `=name`).
 pub fn open_terminal(target: &str) -> Result<(), String> {
-    let mut c = std::process::Command::new("konsole").args(["-e", "tmux", "attach", "-t", target]).spawn().map_err(|e| e.to_string())?;
+    let mut c = detached("konsole").args(["-e", "tmux", "attach", "-t", target]).spawn().map_err(|e| e.to_string())?;
     std::thread::spawn(move || drop(c.wait())); // reap: no <defunct> child
     Ok(())
 }
@@ -387,7 +405,7 @@ pub fn open_shell(cwd: &str, cmd: Option<&str>, go: bool) -> Result<(), String> 
     }
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     let name = format!("huddle-sh-{}{:09}", t.as_secs(), t.subsec_nanos());
-    let mut c = Command::new("konsole").args(["--workdir", cwd, "-e", "tmux", "new-session", "-s", &name, "-c", cwd]).spawn().map_err(|e| e.to_string())?;
+    let mut c = detached("konsole").args(["--workdir", cwd, "-e", "tmux", "new-session", "-s", &name, "-c", cwd]).spawn().map_err(|e| e.to_string())?;
     std::thread::spawn(move || drop(c.wait())); // reap: no <defunct> child
     let target = format!("={name}");
     let mut tries = 0;
@@ -853,6 +871,11 @@ mod tests {
         assert_eq!(g.step(5, true, 1, || false), (false, None)); // normal fire, nothing missed
         assert_eq!(g.step(6, true, 1, || true), (false, None)); // 1 s old cache still "no game"
         assert_eq!(g.step(8, true, 1, || true), (true, None)); // expired: re-probed
+    }
+
+    #[test]
+    fn detached_program_not_installed() {
+        assert!(detached("no-such-program").spawn().is_err());
     }
 
     /// Real probe (read-only): `cargo test -p huddle-core -- --ignored game_real --nocapture`

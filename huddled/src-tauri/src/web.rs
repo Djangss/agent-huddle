@@ -402,7 +402,9 @@ async fn term(State(w): State<Web>, Query(q): Query<TermQuery>, ws: WebSocketUpg
 async fn shell(mut s: WebSocket, name: String, cwd: String, size: portable_pty::PtySize) -> Result<(), String> {
     use portable_pty::{native_pty_system, CommandBuilder};
     let pair = native_pty_system().openpty(size).map_err(|e| e.to_string())?;
-    let mut cmd = CommandBuilder::new("tmux");
+    let tmux = act::detached("tmux");
+    let mut cmd = CommandBuilder::new(tmux.get_program());
+    cmd.args(tmux.get_args());
     cmd.args(["new-session", "-A", "-s", &name, "-c", &cwd, ";", "set-option", "status", "off"]);
     cmd.cwd(&cwd);
     cmd.env("TERM", "xterm-256color");
