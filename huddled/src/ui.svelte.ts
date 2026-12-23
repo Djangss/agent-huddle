@@ -1,5 +1,5 @@
 import { invoke } from "./transport";
-import { spliced, type Mic } from "./mic";
+import { lastWords, spliced, type Mic } from "./mic";
 import type { Session } from "./types";
 
 /** What the reader shows: a plan (`text`), or the file at path `title` of session `id`. */
@@ -61,11 +61,11 @@ async function stop(fail: (e: unknown) => void, keep: boolean) {
   const [got, note] = await invoke<[string, string | null]>("dictation_stop", { seq: m.seq, keep }).catch((e) => ["", e] as const);
   ui.mic = null;
   if (!keep) return null;
-  const text = got || m.text;
+  const [text, wrong] = lastWords(m.text, got, note);
   const [before, after] = spliced({ ...m, text });
   if (text) setDraft(m.id, "reply", before + after);
-  if (note || !text) fail(note ?? "Nothing heard: is the right microphone on?");
-  return note || !text ? null : before.length;
+  if (wrong) fail(wrong);
+  return wrong ? null : before.length;
 }
 
 /** Takes huddled's drafts, except a field typed in the last 2 s: the echo of an older write must not eat what is being typed. */
