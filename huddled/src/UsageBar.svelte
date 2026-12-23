@@ -53,10 +53,10 @@
   .tight { display: block; }
   .block { display: flex; align-items: center; gap: 0 12px; min-width: 0; }
   .tight .block { display: block; }
-  .tight .block + .block { margin-top: 4px; }
+  .tight .block + .block { margin-top: 9px; }
   .who { line-height: 1; min-width: 46px; }
   .rows { flex: 1; display: grid; grid-template-columns: auto 1fr auto auto; gap: 4px 8px; min-width: 0; } /* one grid: the bars line up */
-  .tight .rows { grid-template-columns: auto 1fr auto; }
+  .tight .rows { grid-template-columns: auto 1fr auto; margin-top: 5px; }
   .row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; color: var(--muted); }
   .row.dim { opacity: 0.55; }
   .track { height: 5px; background: var(--btn); border-radius: 3px; overflow: hidden; }

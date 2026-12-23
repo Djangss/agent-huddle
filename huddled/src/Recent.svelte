@@ -28,7 +28,7 @@
 <div class="recent">
   {#each list as s (s.id)}
     <div class="box">
-      <div class="t" title={s.cwd}><Mascot id={s.id} {s} state="done" size={18} /><AgentName {s}>{nick(s)}</AgentName> · {s.task ? `${s.dir} · ${s.task}` : s.dir}</div>
+      <div class="t" title={s.cwd}><Mascot id={s.id} {s} state="done" size={18} /><AgentName {s}>{nick(s)}</AgentName><span class="what">{s.task ? `${s.dir} · ${s.task}` : s.dir}</span></div>
       <div class="age">{age(s.ended_at)}</div>
       {#if sums[s.id]}<div class="sum md">{@html md(sums[s.id])}</div>{/if}
       <div class="btns">
@@ -43,8 +43,9 @@
 
 <style>
   .recent { display: flex; flex-direction: column; gap: 8px; padding: 0 12px; min-height: 0; overflow-y: auto; scrollbar-width: thin; user-select: text; }
-  .t { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .t :global(svg) { vertical-align: middle; margin-right: 4px; }
+  .t { display: flex; align-items: center; gap: 6px; font-weight: 700; white-space: nowrap; }
+  .t > :global(*) { flex: none; }
+  .t > .what { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--soft); font-weight: 400; }
   .age { color: var(--muted); }
   .sum { margin-top: 4px; }
   .btns { display: flex; gap: 6px; margin-top: 6px; }
