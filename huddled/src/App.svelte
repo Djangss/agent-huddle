@@ -178,6 +178,23 @@
   const title = $derived(ui.term.open && !desk ? "Terminal" : picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : settings ? "Settings" : telling ? "Tell all agents" : "Agent Huddle");
   const openAgent = (id: string | null) => { if (id) home(), (sel = hi = id); };
   let keysOn = $state(false);
+  // Where you can go, then what you can set. The sidebar (computer) and the ⋯ menu (widget, phone) show these same lines.
+  type Entry = { label: string; icon: string; go: () => void; on?: boolean; check?: boolean; count?: number; need?: boolean; off?: boolean; hint?: string };
+  const covered = $derived(ui.term.open && !desk);
+  const places = $derived<Entry[]>([
+    { label: "Agents", icon: "rectangle-stack", go: () => home(), on: !panel && !triage && !covered, count: sessions.length },
+    { label: "Needs you", icon: "hand-raised", go: openTriage, on: !!triage && !covered, count: needN, need: needN > 0, off: !needN, hint: "Needs you (f)" },
+    { label: "New session", icon: "plus", go: () => configure(), on: picking && !covered },
+    { label: "Recent", icon: "clock", go: () => (home(), (recent = true)), on: recent && !covered, hint: "Recent sessions" },
+    { label: "Summarize all", icon: "queue-list", go: openDigest, on: !!digestIds && !covered },
+    { label: "Tell all agents", icon: "user-group", go: () => (home(), (telling = true)), on: telling && !covered, hint: "Send a message or a standing instruction to every agent" },
+    ...(ui.term.on ? [{ label: "Terminal", icon: "command-line", go: () => (ui.term.open = !desk || !ui.term.open), on: ui.term.open, hint: desk ? "Terminal (t)" : "A shell on the PC" }] : []),
+  ]);
+  const options = $derived<Entry[]>([
+    { label: "Settings", icon: "cog-6-tooth", go: () => (home(), (settings = true)), on: settings && !covered },
+    ...(desk ? [{ label: "Keys", icon: "question-mark-circle", go: () => (keysOn = true), hint: "Keys (?)" }] : []),
+    { label: "Needs me only", icon: "funnel", go: () => invoke("set_filter", { on: (needsOnly = !needsOnly) }), check: needsOnly },
+  ]);
   let seen = $state.raw<Seen | null>((() => { try { return JSON.parse(localStorage.getItem("seen") ?? "null"); } catch { return null; } })());
   $effect(() => {
     if (!desk || !sessions.length) return;
@@ -385,20 +402,11 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="panel" class:desk class:full={opened && !collapsed} oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
   {#if desk && !focus}
-    {@const agents = !picking && !recent && !digestIds && !telling && !settings && !triage}
     <nav class="side" class:slim={slimSide || snug.current}>
       <div class="brand"><span class="dot"></span> <span class="lbl">Agent Huddle</span></div>
-      <button title="Agents" class:on={agents} onclick={home}><Icon name="rectangle-stack" size={16} /> <span class="lbl">Agents</span> <span class="count">{sessions.length}</span></button>
-      <button title="Needs you" class:on={!!triage} class:need={needN > 0} disabled={!needN} onclick={openTriage}><Icon name="bell" size={16} /> <span class="lbl">Needs you</span> <span class="count">{needN}</span></button>
-      <button title="New session" class:on={picking} onclick={() => configure()}><Icon name="plus" size={16} /> <span class="lbl">New session</span></button>
-      <button title="Recent" class:on={recent} onclick={() => (home(), (recent = true))}><Icon name="clock" size={16} /> <span class="lbl">Recent</span></button>
-      <button title="Summarize all" class:on={!!digestIds} onclick={openDigest}><Icon name="queue-list" size={16} /> <span class="lbl">Summarize all</span></button>
-      <button title="Tell all agents" class:on={telling} onclick={() => (home(), (telling = true))}><Icon name="user-group" size={16} /> <span class="lbl">Tell all agents</span></button>
-      {#if ui.term.on}<button title="Terminal (t)" class:on={ui.term.open} onclick={() => (ui.term.open = !ui.term.open)}><Icon name="command-line" size={16} /> <span class="lbl">Terminal</span></button>{/if}
+      {@render entries(places)}
       <span class="spacer"></span>
-      <button title="Settings" class:on={settings} onclick={() => (home(), (settings = true))}><Icon name="cog-6-tooth" size={16} /> <span class="lbl">Settings</span></button>
-      <button title="Keys (?)" onclick={() => (keysOn = true)}><Icon name="question-mark-circle" size={16} /> <span class="lbl">Keys</span></button>
-      <button title="Needs me only" class:on={needsOnly} onclick={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}><Icon name="funnel" size={16} /> <span class="lbl">Needs me only</span></button>
+      {@render entries(options)}
       {#if !snug.current}<button title="{slimSide ? "Expand" : "Compact"} the sidebar (b)" aria-expanded={!slimSide} onclick={() => (slimSide = keep("slimSide", !slimSide))}><Icon name={slimSide ? "chevron-double-right" : "chevron-double-left"} size={16} /> <span class="lbl">Compact</span></button>{/if}
       {#if !slimSide && !snug.current}<UsageBar {usage} active={shown && docVisible} tight />{/if}
     </nav>
@@ -416,21 +424,9 @@
     <!-- the family: one static mini per session (under 24 px: never animated, no CPU). Each keeps its place; a click opens the agent. -->
     {#if family.length}<span class="family">{#each family as x (mascotId(x))}<button tabindex="-1" class:on={x.id === cur?.id} title={`${nick(x)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} onclick={() => openAgent(x.id)}><Mascot id={x.id} s={x} state={x.state} size={x.state === "working" ? 21 : 18} /></button>{/each}</span><span class="spacer" data-tauri-drag-region></span>{/if}
     {#if webUrl}<button class="ghost" title="Open in the browser" aria-label="Open in the browser" onclick={() => invoke("open_url", { url: webUrl }).catch(fail)}><Icon name="arrow-top-right-on-square" /></button>{/if}
-    {#if !desk}<Menu
-      {fail}
-      {muted}
-      {needsOnly}
-      onNew={() => configure()}
-      onRecent={() => (home(), (recent = true))}
-      onTell={() => (home(), (telling = true))}
-      onTerm={ui.term.on ? () => (ui.term.open = true) : undefined}
-      onSettings={() => (home(), (settings = true))}
-      onDigest={openDigest}
-      onNeeds={() => invoke("set_filter", { on: (needsOnly = !needsOnly) })}
-      onMute={() => invoke("toggle_mute")}
-      onSize={(d) => invoke("size_step", { d })}
-    />
-    {/if}
+    {#if !desk}<Menu {fail} {muted} onMute={() => invoke("toggle_mute")} onSize={(d) => invoke("size_step", { d })}>
+      {#snippet children(close)}{@render entries(places, close)}<hr />{@render entries(options, close)}{/snippet}
+    </Menu>{/if}
     {#if !web}<button class="ghost" title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>
     <button class="ghost" title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>{/if}
   </header>{/if}
@@ -508,6 +504,15 @@
   {#if ctx && ctxS}<CardMenu s={ctxS} x={ctx.x} y={ctx.y} done={() => (ctx = null)} {fail} />{/if}
   </div>
 </div>
+
+{#snippet entries(list: Entry[], after = () => {})}
+  {#each list as p (p.label)}
+    <button title={p.hint ?? p.label} class:on={p.on} class:need={p.need} disabled={p.off} aria-current={p.on ? "page" : undefined} aria-pressed={p.check} onclick={() => (after(), p.go())}>
+      <Icon name={p.icon} /> <span class="lbl">{p.label}</span>
+      {#if p.count != null}<span class="count">{p.count}</span>{:else if p.check}<span class="count"><Icon name="check" size={14} solid /></span>{/if}
+    </button>
+  {/each}
+{/snippet}
 
 <!-- Half of all the script is the terminal's (xterm), and most pages never open one: it loads when it is opened. -->
 {#snippet terminal(full = false)}

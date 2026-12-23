@@ -150,7 +150,11 @@ kbd { font: 11px "JetBrains Mono", ui-monospace, monospace; border: 1px solid co
 .popup { background: var(--lift); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .popup > button { display: flex; align-items: center; gap: 10px; background: none; color: inherit; border: 0; border-radius: 8px; padding: 8px 10px; font: inherit; text-align: left; cursor: pointer; }
 .popup > button:hover { background: var(--btn); }
-.popup > button.on { color: var(--lime-text); }
+.popup > button.on { background: var(--btn); color: var(--lime-text); } /* where you are; what is switched on has a check instead */
+.popup > button.need { color: var(--lime-text); }
+.popup > button:disabled { opacity: 0.45; cursor: default; }
+.popup > button > .count { margin-left: auto; padding-left: 10px; font-size: 12px; }
+.popup > hr { width: calc(100% - 12px); margin: 5px 6px; border: 0; border-top: 1px solid var(--line); }
 
 /* Rendered agent markdown (md.ts), wherever it is shown. */
 .md :is(p, ul, ol, pre, table) { margin: 0 0 6px; }

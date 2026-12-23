@@ -1,11 +1,12 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  import { tick } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import { hitArea } from "./hit";
   import { web } from "./transport";
   import { ui } from "./ui.svelte";
   import { pushable, pushOn, setPush } from "./push";
-  let { fail, muted, needsOnly, onNew, onRecent, onTell, onSettings, onDigest, onNeeds, onMute, onSize, onTerm }: { fail: (e: unknown) => void; muted: boolean; needsOnly: boolean; onNew: () => void; onRecent: () => void; onTell: () => void; onSettings: () => void; onDigest: () => void; onNeeds: () => void; onMute: () => void; onSize: (d: number) => void; onTerm?: () => void } = $props();
+  /** `children`: the lines the sidebar has too; they call `close` on a click. */
+  let { fail, muted, onMute, onSize, children }: { fail: (e: unknown) => void; muted: boolean; onMute: () => void; onSize: (d: number) => void; children: Snippet<[close: () => void]> } = $props();
   let open = $state(false);
   let notif = $state(false);
   $effect(() => void (open && pushable && pushOn().then((v) => (notif = v))));
@@ -18,30 +19,23 @@
     void [open, up]; // re-run on toggle and on flip
     tick().then(hitArea);
   });
-  const run = (f: () => void) => () => ((open = false), f());
   const sizes: Record<string, string> = { compact: "Compact", wide: "Wide", big: "Big", huge: "Huge", custom: "Custom" };
 </script>
 
-<svelte:window onclick={() => (open = false)} />
+{#snippet check(on: boolean)}{#if on}<span class="count"><Icon name="check" size={14} solid /></span>{/if}{/snippet}
+
+<svelte:window onclick={() => (open = false)} onkeydowncapture={(e) => open && e.key === "Escape" && (e.stopPropagation(), (open = false))} />
 <div class="menu">
   <button class="ghost" title="Menu" class:on={open} onclick={(e) => (e.stopPropagation(), (open = !open))}><Icon name="ellipsis-horizontal" /></button>
   {#if open}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="pop popup" class:up {@attach fit} onclick={(e) => e.stopPropagation()}>
-      <button title="New session" onclick={run(onNew)}><Icon name="plus" size={14} /> New session</button>
-      <button title="Recent sessions" onclick={run(onRecent)}><Icon name="clock" size={14} /> Recent</button>
-      <button title="Summarize all" onclick={run(onDigest)}><Icon name="queue-list" size={14} /> Summarize all</button>
-      <button title="Send a message or a standing instruction to every agent" onclick={run(onTell)}><Icon name="user-group" size={14} /> Tell all agents</button>
-      {#if onTerm}<button title="A shell on the PC" onclick={run(onTerm)}><Icon name="command-line" size={14} /> Terminal</button>{/if}
-      {#if web && pushable}<button title="Notify this device when an agent needs you" class:on={notif} onclick={togglePush}><Icon name={notif ? "bell" : "bell-slash"} size={14} /> Notifications</button>{/if}
-      <button title="Needs me" class:on={needsOnly} onclick={run(onNeeds)}><Icon name="funnel" size={14} /> Needs me only</button>
+      {@render children(() => (open = false))}
+      {#if web && pushable}<button title="Notify this device when an agent needs you" aria-pressed={notif} onclick={togglePush}><Icon name={notif ? "bell" : "bell-slash"} /> Notifications {@render check(notif)}</button>{/if}
       {#if !web}
-      <button title="Mute" onclick={run(onMute)}><Icon name={muted ? "bell-slash" : "bell"} size={14} /> {muted ? "Unmute" : "Mute"}</button>
-      {/if}
-      <button title="Settings" onclick={run(onSettings)}><Icon name="cog-6-tooth" size={14} /> Settings</button>
-      {#if !web}
+      <button title="Mute" aria-pressed={muted} onclick={() => ((open = false), onMute())}><Icon name={muted ? "speaker-x-mark" : "speaker-wave"} /> Mute {@render check(muted)}</button>
       <div class="size">
-        <span><Icon name="arrows-pointing-out" size={14} /> Size</span>
+        <span><Icon name="arrows-pointing-out" /> Size</span>
         <span class="spacer"></span>
         <button class="ghost" title="Smaller" onclick={() => onSize(-1)}><Icon name="minus" size={14} /></button>
         <b>{sizes[ui.size] ?? ui.size}</b>
