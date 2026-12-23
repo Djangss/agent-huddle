@@ -177,7 +177,7 @@
   <div class="waiting"><Queued {s} {fail} /></div>
   <div class="bottom">
     <!-- keyed: a draft must not follow you to another agent -->
-    {#if v.reply}{#key s.id}<Reply {s} fail={(e) => fail?.(e)} focus={ui.reply === s.id} hint={s.pending ? "Request open above: sent when this turn ends" : s.state === "working" ? "Working: sent when this turn ends" : "Reply…"} />{/key}{/if}
+    {#if v.reply}{#key s.id}<Reply {s} fail={(e) => fail?.(e)} multi={ui.speech} focus={ui.reply === s.id} hint={s.pending ? "Request open above: sent when this turn ends" : s.state === "working" ? "Working: sent when this turn ends" : "Reply…"} />{/key}{/if}
     <div class="info"><Footer {s} {fail} refs={false} /></div>
   </div>
 </div>

@@ -12,7 +12,7 @@
   // A touch screen fires pointerenter on tap: hover opens the field only with a real pointer (the widget, or the PWA on a computer).
   const mouse = new MediaQuery("hover: hover");
   const can = $derived(!s.pending && (!!s.tmux_pane || (!!s.question && !!s.voice)));
-  const show = $derived(can && (!!s.question || (hover && (!web || mouse.current)) || using || ui.reply === s.id));
+  const show = $derived(can && (!!s.question || (hover && (!web || mouse.current)) || using || ui.reply === s.id || ui.mic === s.id));
   const hint = $derived(s.state === "working" ? "Working: sent when this turn ends" : "Reply… (↑ recalls your last message)");
 </script>
 

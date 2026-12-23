@@ -21,6 +21,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Listener, LogicalSize, Manager, WindowEvent};
 
+mod dictation;
 mod push;
 mod web;
 
@@ -1566,6 +1567,7 @@ fn main() {
         .manage(Live(Mutex::new(cfg)))
         .manage(Mutex::new(Game::default()))
         .manage(Rec(Mutex::new(None)))
+        .manage(dictation::Dictation::default())
         .manage(StoryState(Mutex::new(Stories::new(state_file().with_file_name("story")))))
         .manage(LooseCache(Mutex::new(HashMap::new())))
         .manage(Armed(Mutex::new(None)))
@@ -1586,7 +1588,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, set_draft, codex_models, set_model, slash_commands, get_usage, answer, jump, get_dictate, dictate, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
+        .invoke_handler(tauri::generate_handler![get_sessions, set_draft, codex_models, set_model, slash_commands, get_usage, answer, jump, get_dictate, dictate, dictation::dictation_ready, dictation::dictation_start, dictation::dictation_stop, talk, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, get_flag, set_flag, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

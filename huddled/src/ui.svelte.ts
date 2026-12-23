@@ -12,7 +12,9 @@ export type Reading = { id: string; title: string; text?: string };
 // `checks`: ticked For-you items per session and list, shared by its card and its detail view.
 // `term`: the web terminal (remote.terminal); `on` when the PC allows it.
 // `attn` is the oldest needs-you session (the others look at its card); `rest` ticks when nothing needs you any more (everyone yawns).
-export const ui = $state({ size: "compact", dictate: false, rec: null as string | null, attn: null as string | null, rest: 0, reply: null as string | null,
+export const ui = $state({ size: "compact", dictate: false, rec: null as string | null,
+  speech: false, mic: null as string | null, // demo: speech to text runs on this PC, and the session whose Reply field is listening
+  attn: null as string | null, rest: 0, reply: null as string | null,
   hover: null as string | null, ask: { seq: 0, n: 0, id: "" }, last: "", sent: null as { id: string; queued: boolean } | null,
   drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]>,
   drafts: {} as Record<string, string>, // "<session id>:reply" or ":answer" -> text

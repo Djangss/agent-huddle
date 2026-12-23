@@ -403,6 +403,7 @@
     invoke<boolean>("demo_mode").then((d) => void (d && import("./demo").then((m) => m.runDemo())));
     invoke<string>("get_size").then((z) => (ui.size = z));
     invoke<boolean>("get_dictate").then((d) => (ui.dictate = d));
+    if (!web) invoke<boolean>("dictation_ready").then((d) => (ui.speech = d));
     invoke<boolean>("get_muted").then((m) => (muted = m));
     if (!web) invoke<{ web_url: string | null }>("get_settings").then((c) => (webUrl = c.web_url));
     invoke<boolean>("get_flag", { name: "voice_collapsed" }).then((f) => (voiceOff = f));
