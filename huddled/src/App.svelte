@@ -4,7 +4,7 @@
   import { paint } from "./device";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import Card from "./Card.svelte";
   import CardMenu from "./CardMenu.svelte";
@@ -192,7 +192,7 @@
   ]);
   const options = $derived<Entry[]>([
     { label: "Settings", icon: "cog-6-tooth", go: () => (home(), (settings = true)), on: settings && !covered },
-    ...(desk ? [{ label: "Keys", icon: "question-mark-circle", go: () => (keysOn = true), hint: "Keys (?)" }] : []),
+    ...(web && !desk ? [] : [{ label: "Keys", icon: "question-mark-circle", go: () => ((collapsed = false), (keysOn = true)), hint: "Keys (?)" }]), // a phone has none
     { label: "Needs me only", icon: "funnel", go: () => invoke("set_filter", { on: (needsOnly = !needsOnly) }), check: needsOnly },
   ]);
   let seen = $state.raw<Seen | null>((() => { try { return JSON.parse(localStorage.getItem("seen") ?? "null"); } catch { return null; } })());
@@ -212,8 +212,8 @@
     return () => clearInterval(t);
   });
   $effect(() => { if (desk && triage) { const id = triage[0] ?? sel; (triage = null), (sel = id); } }); // the window got wider in the middle of the queue
-  // Closes whatever is open. The terminal too where it covers the page (widget, phone): the next view would open behind it.
-  const home = () => { (sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (triage = null); if (!desk) ui.term.open = false; };
+  // Closes whatever is open. The terminal too where it covers the page (phone), and a folded widget unfolds: what you choose next must show.
+  const home = () => { (collapsed = false), (sel = null), (picking = false), (recent = false), (settings = false), (telling = false), (digestIds = null), (triage = null); if (!desk) ui.term.open = false; };
   const split = $derived((desk || ui.size === "wide" || ui.size === "big" || ui.size === "huge") && !!cur); // wide, big, huge: detail beside the list
   // On a computer: the sidebar shrinks to icons and the list to the mascot rail (remembered), or one agent takes the page.
   const kept = (k: string) => { try { return localStorage.getItem(k) === "1"; } catch { return false; } };
@@ -245,77 +245,68 @@
     if (k === "d") answer(s.id, plan ? "keep" : "deny");
     else if (s.pending?.kind !== "risky" || twice("a", s.id, "Press a again to allow")) answer(s.id, "allow");
   }
+  // What a key acts on is what looks selected: the open agent, else the card the arrows moved to or the pointer is on, whichever came last.
+  let byKeys = $state(false);
+  const target = $derived(cur ?? order.find((x) => x.id === ((byKeys ? null : ui.hover) ?? hi)));
+  $effect(() => { if (opened && !split) ui.hover = null; }); // the list is gone: its cards cannot say that the pointer left
+  let px = 0, py = 0;
+  // A list that scrolls under a still pointer is not the pointer pointing.
+  function pointed(e: PointerEvent) {
+    if (e.clientX !== px || e.clientY !== py) (px = e.clientX), (py = e.clientY), (byKeys = false);
+  }
+  function move(d: number) {
+    const at = order.findIndex((x) => x.id === target?.id);
+    const id = order[Math.max(0, Math.min(order.length - 1, at < 0 ? 0 : at + d))]?.id;
+    if (!id) return;
+    if (sel) sel = id; // a detail stays open and follows
+    (hi = id), (byKeys = true);
+    (document.activeElement as HTMLElement | null)?.blur(); // Enter opens the agent, not the button clicked before
+    tick().then(() => document.querySelector(`.list > [data-drop="${id}"]`)?.scrollIntoView({ block: "nearest" }));
+  }
+  const ask = (id: string, n: number) => (ui.ask = { seq: ui.ask.seq + 1, n, id }); // n: the option it picks, 0 sends the picked answer
+  /** The same keys on every surface (Keys.svelte lists them). Only the terminal, the microphone, the size and the layout differ. */
   function key(e: KeyboardEvent) {
     if (document.querySelector(".launch-menu[data-open]")) return;
     if ((e.target as HTMLElement).closest?.(".xterm")) return; // every key belongs to the shell, Esc included
     if (ui.read) return void (e.key === "Escape" && (ui.read = null)); // no shortcut answers a card hidden behind the reader
-    if (keysOn) return void (e.key === "Escape" && (keysOn = false));
+    if (keysOn) return void ((e.key === "Escape" || e.key === "?") && (keysOn = false));
     const typing = (e.target as HTMLElement).closest?.<HTMLElement>("input:not([type=radio], [type=checkbox]), textarea, select");
-    if (desk && e.key === "Escape" && typing) return void typing.blur(); // the draft stays
+    if (e.key === "Escape" && typing) return void typing.blur(); // the draft stays
     if (e.key === "Escape" && focus) return void ((ui.reply = null), (zoom = false)); // the next Esc closes the agent
-    if (e.key === "Escape") return void ((ui.reply = null), home());
+    if (e.key === "Escape") return void (collapsed || ((ui.reply = null), home()));
     if (!web && e.ctrlKey && (e.key === "=" || e.key === "+" || e.key === "-")) return void (e.preventDefault(), invoke("size_step", { d: e.key === "-" ? -1 : 1 }));
     const el = e.target as HTMLElement;
-    if (e.ctrlKey || e.altKey || e.metaKey || (desk ? typing : el.closest("input, textarea, select, [contenteditable]")) || picking || digestIds || recent || settings || telling) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || typing || picking || digestIds || recent || settings || telling) return;
     if (desk && (e.key === "b" || ((e.key === "l" || e.key === "z") && cur))) {
       if (e.key === "b") slimSide = keep("slimSide", !slimSide);
       else if (e.key === "l") slimList = keep("slimList", !slimList);
       else zoom = !zoom;
       return void e.preventDefault();
     }
-    if (desk) {
-      const q = !!cur?.pending?.questions;
-      const k = e.key;
-      if (k === "?") keysOn = true;
-      else if (k === "t") ui.term.on ? (ui.term.open = !ui.term.open) : fail("The web terminal is off: set terminal = true under [remote] in config.toml");
-      else if (k === "s") openAgent(nextNeed(sessions, sel));
-      else if (q && /^[1-9]$/.test(k)) ui.ask = { seq: ui.ask.seq + 1, n: +k, id: cur!.id };
-      else if (q && k === "Enter" && (!el.closest("button, summary, a") || el.closest(".irow"))) ui.ask = { seq: ui.ask.seq + 1, n: 0, id: cur!.id };
-      else if (k === "A" && cur?.pending?.rule) answer(cur.id, "always");
-      else if (k === "r" && cur?.tmux_pane && !cur.voice) ui.reply = cur.id; // the daemon queues it behind a request
-      else if (k === "Enter" && el.closest("button, summary, a")) return;
-      else return void agentKey(e);
-      return void e.preventDefault();
-    }
-    if (triage) {
-      const s = held ? null : cur;
-      const k = e.key;
-      const q = !!s?.pending?.questions;
-      if (!s) return;
-      if (k === "s" || k === " ") triage = skip(triage);
-      else if (k === "t" && !web) (invoke("jump", { id: s.id }).catch(fail), (triage = null));
-      else if (k === "A" && s.pending?.rule) answer(s.id, "always");
-      else if (q && /^[1-9]$/.test(k)) ui.ask = { seq: ui.ask.seq + 1, n: +k, id: s.id };
-      else if (q && k === "Enter") ui.ask = { seq: ui.ask.seq + 1, n: 0, id: s.id };
-      else if (k === "r" && !s.pending && s.tmux_pane) ui.reply = s.id;
-      else if ((k === "a" || k === "d") && s.pending && !q) decide(k, s);
-      else return;
-      return void e.preventDefault();
-    }
-    agentKey(e);
-  }
-  function agentKey(e: KeyboardEvent) {
-    const ids = order.map((x) => x.id);
-    const at = ids.indexOf(sel ?? hi ?? "");
-    const move = (d: number) => {
-      const id = ids[Math.max(0, Math.min(ids.length - 1, at < 0 ? 0 : at + d))];
-      if (sel) sel = id; // a detail stays open and follows
-      hi = id;
-    };
-    const s = cur ?? order.find((x) => x.id === (ui.hover ?? hi));
     const k = e.key;
-    if (k === "ArrowDown" || k === "j") move(1);
-    else if (k === "ArrowUp" || k === "k") move(-1);
-    else if (k === "Enter" && s?.pending?.questions) ui.ask = { seq: ui.ask.seq + 1, n: 0, id: s.id }; // sends its picked answer
-    else if (k === "Enter" && hi && !sel) sel = hi;
-    else if (/^[1-9]$/.test(k) && ids[+k - 1]) sel = hi = ids[+k - 1];
-    else if (k === "f") openTriage();
+    const own = el.closest(".irow") ? null : el.closest("button, summary, a, input");
+    if (own && (k === "Enter" || k === " " || (k.startsWith("Arrow") && own.matches("[type=radio]")))) return; // the focused control's own keys
+    const hidden = collapsed || covered; // no key answers a card you cannot see
+    const s = hidden || held ? undefined : target;
+    const q = !!s?.pending?.questions;
+    const n = /^[1-9]$/.test(k) ? +k : 0;
+    if (k === "?") (collapsed = false), (keysOn = true);
+    else if (k === "f" && (hidden || !triage)) openTriage();
+    else if (triage && !s) return; // answered a moment ago: the next one is on its way
+    else if (k === "s" || (k === " " && triage)) triage ? (triage = skip(triage)) : openAgent(nextNeed(sessions, sel));
+    else if (k === "t" && web) ui.term.on ? (ui.term.open = !ui.term.open) : fail("The web terminal is off: set terminal = true under [remote] in config.toml");
+    else if (n && !(q && cur)) { if (triage || !order[n - 1]) return; openAgent(order[n - 1].id); }
+    else if (k === "ArrowDown" || k === "ArrowUp" || k === "j" || k === "k") { if (triage || hidden) return; move(k === "ArrowDown" || k === "j" ? 1 : -1); }
     else if (!s) return;
-    else if (k === "t" && !web) invoke("jump", { id: s.id }).catch(fail);
-    else if (k === "r" && !s.pending && s.tmux_pane) ui.reply = s.id; // its Reply field (card or open detail) opens, focused
+    else if (n) ask(s.id, n);
+    else if (k === "Enter" && q && (cur || ui.picks[s.id] || ui.drafts[`${s.id}:ask`])) ask(s.id, 0);
+    else if (k === "Enter" && !cur) openAgent(s.id);
+    else if ((k === "a" || k === "d") && s.pending && !q) decide(k, s);
+    else if (k === "A" && s.pending?.rule) answer(s.id, "always");
+    else if (k === "r" && s.tmux_pane && !s.voice && (cur || !s.pending)) ui.reply = s.id; // the daemon queues it behind a request
+    else if (k === "t") (invoke("jump", { id: s.id }).catch(fail), (triage = null));
     else if (k === "m" && !web && canMic(ui.dictate, s)) invoke(s.voice ? "talk" : "dictate", { id: s.id, fresh: false }).catch(fail);
     else if (k === "x") { if (twice("x", s.id, "Press x again to close")) invoke("close_session", { id: s.id }).catch(fail); }
-    else if ((k === "a" || k === "d") && s.pending && !s.pending.questions) decide(k, s);
     else return;
     e.preventDefault();
   }
@@ -393,14 +384,15 @@
 <svelte:document onclickcapture={(e) => (openLink(e, (url) => void invoke("open_url", { url }).catch(fail)), web && openPath(e, (id, title) => (ui.read = { id, title })), copyCode(e, web ? (ui.term.on ? (cmd, el, go) => ((ui.term.req = { cmd, go, id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null }), (ui.term.open = true)) : undefined) : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail)))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
 <svelte:window
   onkeydown={key}
+  onpointermove={pointed}
   onresize={hitArea}
 />
 
-{#if keysOn}<Keys done={() => (keysOn = false)} />{/if}
+{#if keysOn}<Keys {desk} done={() => (keysOn = false)} />{/if}
 {#if ui.read}<Reader r={ui.read} done={() => (ui.read = null)} {fail} />{/if}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="panel" class:desk class:full={opened && !collapsed} oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
+<div class="panel" class:desk class:keyed={byKeys} class:full={(opened || keysOn) && !collapsed} oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
   {#if desk && !focus}
     <nav class="side" class:slim={slimSide || snug.current}>
       <div class="brand"><span class="dot"></span> <span class="lbl">Agent Huddle</span></div>
@@ -473,11 +465,11 @@
       {#each groups as g (g.key)}
         {@render projectHead(g, g.need.length + g.rest.length, g.need.length > 0)}
         {#each g.need as s (mascotId(s))}
-          <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+          <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={s.id === target?.id} />
         {/each}
         {#if !shut(g.key)}
           {#each g.rest as s (mascotId(s))}
-            <Row {s} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+            <Row {s} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={s.id === target?.id} />
           {/each}
         {/if}
       {/each}
@@ -487,9 +479,9 @@
         {#if !voiceOff}
           {#each shownVoices as s (mascotId(s))}
             {#if isNeed(s)}
-              <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+              <Card {s} {answer} {fail} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={s.id === target?.id} />
             {:else}
-              <Row {s} {fail} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+              <Row {s} {fail} bye={!alive.has(s.id)} open={() => (sel = s.id)} selected={s.id === target?.id} />
             {/if}
           {/each}
         {/if}
@@ -543,7 +535,7 @@
 {/snippet}
 
 {#snippet irow(s: Session)}
-  <InboxRow {s} {now} fresh={unread(s, seen)} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = hi = s.id)} selected={sel === s.id || (!sel && hi === s.id)} />
+  <InboxRow {s} {now} fresh={unread(s, seen)} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = hi = s.id)} selected={s.id === target?.id} />
 {/snippet}
 
 {#snippet tools()}

@@ -62,20 +62,23 @@ Choose **Codex** in **New session** for a dedicated tmux pane. An external sessi
 
 ### Keyboard
 
-While the widget has focus (not while typing in a field). Actions apply to the open detail, else to the highlighted card.
+The same keys work in the widget, on the desktop page and on a phone with a keyboard. Press `?` to list them. They need the focus to be on Huddle and not in a text field, and they act on the open agent, else on the highlighted card: the one you moved to with the arrows or point at, whichever came last.
 
 | Keys | Does |
 |---|---|
 | ↓ / ↑ or j / k | Move over the cards (an open detail follows) |
-| Enter, 1-9 | Open the highlighted, or the Nth, card. On a question with an answer picked, Enter sends it (also from the "Other…" field) |
-| Esc | Back |
-| t | Jump to its terminal |
-| r | Reply (agent under the pointer, else highlighted, else open). ↑ in the field recalls your last message |
-| a / d | Allow / Deny (plans: Approve / Keep planning). A risky command needs `a` twice within 3 s |
-| f | Triage. Inside: a / d / A (Allow always), 1-9 pick, Enter send, r reply, s or Space skip, t terminal, Esc leave |
-| m | Mic: dictate into the session, or talk to a voice agent |
+| Enter, 1-9 | Open the highlighted, or the Nth, card. On an open question, 1-9 pick an option and Enter sends it (also from the "Other…" field, and from the card once an option is picked) |
+| Esc | Leave the text field (the text stays), else go back |
+| a / d / A | Allow / Deny / Allow always (plans: Approve / Keep planning). A risky command needs `a` twice within 3 s |
+| s | Open the next request |
+| f | Triage: the requests one by one, with the same keys. `s` or Space skips, Esc leaves. On the desktop page it opens the oldest request |
+| r | Reply. ↑ in the field recalls your last message |
+| t | Widget: jump to its terminal. Browser: show or hide the [web terminal](docs/REMOTE.md#terminal-terminal--true) |
 | x | Close the session (twice within 3 s) |
-| Ctrl+= / Ctrl+- | Next / previous size |
+| m | Widget: dictate into the session, or talk to a voice agent |
+| Ctrl+= / Ctrl+- | Widget: next / previous size |
+
+The desktop page has [three more](docs/REMOTE.md#on-a-computer) for its layout.
 
 ## Troubleshooting
 
