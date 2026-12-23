@@ -38,6 +38,6 @@
   .shade { position: fixed; inset: 0; z-index: 29; }
   .ctx { position: fixed; z-index: 30; min-width: 190px; background: var(--card); border-radius: 10px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; }
   button { display: flex; align-items: center; gap: 8px; background: none; border: 0; color: var(--text); font: inherit; font-size: 12px; text-align: left; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
-  button:hover { background: #333; }
-  .danger.sure { color: var(--red, #f87171); font-weight: 600; }
+  button:hover { background: var(--btn); }
+  .danger.sure { color: var(--bad-text); font-weight: 600; }
 </style>

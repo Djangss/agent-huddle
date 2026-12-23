@@ -69,27 +69,27 @@
 <style>
   .ask { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
   .tag { align-self: flex-start; margin-top: 4px; padding: 1px 7px; border-radius: 4px; background: var(--lime); color: var(--on-lime); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
-  .q { font-weight: 600; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid #3a3a3a; } /* separates the question from its choices */
+  .q { font-weight: 600; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--line); } /* separates the question from its choices */
   label { display: flex; gap: 6px; align-items: center; font-size: 12.5px; cursor: pointer; }
   label.full { align-items: flex-start; padding: 3px 0; }
   label.full span { min-width: 0; overflow-wrap: anywhere; }
   label small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
   input { accent-color: var(--lime); margin: 0; }
-  input.other { background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
+  input.other { background: var(--well); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
   .cards { margin: 0; gap: 8px; }
   .cards .q { border: 0; padding: 0; margin: 0 0 2px; font-size: 15px; }
-  .cards label { gap: 12px; padding: 10px 14px; border: 1px solid #3a3a3a; border-radius: 10px; font-size: 14px; line-height: 1.5; }
+  .cards label { gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; line-height: 1.5; }
   .cards label > input { margin-top: 4px; flex: none; }
-  .cards label:hover { background: #222; }
-  .cards label.on { border-color: var(--lime); background: color-mix(in srgb, var(--lime) 11%, #111); }
-  .cards label small { font-size: 13px; color: #a0a0a0; }
+  .cards label:hover { background: var(--lift); }
+  .cards label.on { border-color: var(--lime); background: color-mix(in srgb, var(--lime) 11%, var(--well)); }
+  .cards label small { font-size: 13px; color: var(--muted); }
   .cards input.other { padding: 8px 12px; border-radius: 8px; }
   .cards button { font-size: 14px; padding: 6px 14px; border-radius: 8px; }
   kbd { font: 11px "JetBrains Mono", monospace; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; opacity: 0.65; margin-left: auto; }
   button kbd { margin-left: 6px; }
   .pills { display: flex; gap: 6px; margin-top: 6px; }
   button {
-    background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px;
+    background: var(--btn); color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px;
     font: inherit; font-size: 12px; cursor: pointer; transition: filter 150ms ease-out;
   }
   button:hover:not(:disabled) { filter: brightness(1.25); }

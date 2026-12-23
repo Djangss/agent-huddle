@@ -155,7 +155,7 @@
 
 <style>
   .new { display: flex; flex-direction: column; gap: 8px; padding: 0 8px; min-height: 0; overflow-y: auto; }
-  input, textarea { background: var(--card); color: var(--text); border: 1px solid #3a3a3a; border-radius: 8px; padding: 6px 8px; font: inherit; resize: none; }
+  input, textarea { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; resize: none; }
   input:focus, textarea:focus { outline: 0; border-color: var(--lime); }
   .opts { display: flex; flex-direction: column; flex: 1; min-height: 120px; max-height: 260px; overflow-y: auto; scrollbar-width: thin; }
   .opts > * { flex-shrink: 0; } /* rows must not be squashed to 0 px when the list overflows */
@@ -164,7 +164,7 @@
   .ic.fav { color: var(--lime-text); }
   .opts button.sel { color: var(--lime-text); }
   .agent { display: flex; gap: 4px; }
-  .agent button { flex: 1; background: var(--card); color: var(--muted); border: 1px solid #3a3a3a; border-radius: 8px; padding: 5px 8px; font: inherit; cursor: pointer; }
+  .agent button { flex: 1; background: var(--card); color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font: inherit; cursor: pointer; }
   .agent button.sel { color: var(--lime-text); border-color: var(--lime); }
   .row, .crumb { display: flex; gap: 6px; align-items: center; }
   .row input { flex: 1; min-width: 0; }
@@ -186,21 +186,21 @@
   .crew { gap: 0; }
   .crew :global(.m) { margin-left: -10px; }
   label, .label { margin: 22px 0 9px; font-weight: 550; }
-  small { margin-left: 5px; font-size: 13px; font-weight: 400; color: #aaa; }
+  small { margin-left: 5px; font-size: 13px; font-weight: 400; color: var(--muted); }
   .desktop .project { display: block; position: relative; }
-  .desktop .row, .desktop .model, .desktop textarea, .desktop .agent button { background: var(--card); border: 1px solid #404040; border-radius: 11px; padding: 14px 16px; }
+  .desktop .row, .desktop .model, .desktop textarea, .desktop .agent button { background: var(--card); border: 1px solid var(--line); border-radius: 11px; padding: 14px 16px; }
   .desktop .row:focus-within, .desktop .model:focus-within, .desktop textarea:focus { border-color: var(--lime); }
   .desktop input { flex: 1; min-width: 0; padding: 0; border: 0; }
-  .desktop ::placeholder { color: #999; }
-  .desktop .suggestions { display: block; position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 2; background: #292929; padding: 6px; border: 1px solid #464646; border-radius: 12px; box-shadow: 0 16px 40px #0009; }
+  .desktop ::placeholder { color: var(--muted); }
+  .desktop .suggestions { display: block; position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 2; background: var(--lift); padding: 6px; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px #0009; }
   .desktop .opts { min-height: 0; max-height: min(260px, 35vh); }
   .desktop .opts button { padding: 10px 12px; color: var(--text); }
-  .desktop .opts button:hover, .desktop .cancel:hover { background: #383838; }
+  .desktop .opts button:hover, .desktop .cancel:hover { background: var(--btn); }
   .desktop .agent { gap: 10px; }
   .desktop .agent button { color: var(--text); font-weight: 550; padding-block: 18px; }
-  .desktop .agent button:hover { background: #303030; }
+  .desktop .agent button:hover { background: var(--lift); }
   .desktop .agent button.sel { border-color: var(--lime); background: color-mix(in srgb, var(--lime) 8%, var(--bg)); }
-  .radio { box-sizing: border-box; margin-left: auto; width: 16px; height: 16px; border: 1px solid #888; border-radius: 50%; }
+  .radio { box-sizing: border-box; margin-left: auto; width: 16px; height: 16px; border: 1px solid var(--muted); border-radius: 50%; }
   .sel .radio { border: 5px solid var(--lime); }
   .desktop textarea { line-height: 1.5; resize: vertical; }
   .desktop .actions { justify-content: flex-end; margin-top: 24px; }

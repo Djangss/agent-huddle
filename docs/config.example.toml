@@ -20,4 +20,4 @@ game_mode = true               # no sound/notification while a fullscreen window
 bg = "#1a1a1a"
 card = "#242424"
 accent = "#d4f53c"
-muted = "#8a8a8a"
+muted = "#a0a0a0"

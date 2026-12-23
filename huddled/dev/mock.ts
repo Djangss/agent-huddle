@@ -23,7 +23,7 @@ function run(cmd: string, a: Record<string, any> = {}): unknown {
   };
   switch (cmd) {
     case "get_sessions": return sessions;
-    case "get_theme": return { bg: "#1a1a1a", card: "#242424", accent, muted: "#8a8a8a", working: "#e8e8e8", done: "#2dd4bf", idle: "#7d7d7d" };
+    case "get_theme": return { bg: "#1a1a1a", card: "#242424", accent, muted: "#a0a0a0", working: "#e8e8e8", done: "#2dd4bf", idle: "#a0a0a0" };
     case "get_size": return size;
     case "get_settings": return settings();
     case "get_usage": return usage;

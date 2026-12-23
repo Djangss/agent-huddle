@@ -43,7 +43,7 @@
 
 <style>
   .recent { display: flex; flex-direction: column; gap: 8px; padding: 0 12px; min-height: 0; overflow-y: auto; scrollbar-width: thin; user-select: text; }
-  .row { background: #111; border-radius: 8px; padding: 6px 10px; }
+  .row { background: var(--well); border-radius: 8px; padding: 6px 10px; }
   .t { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .t :global(svg) { vertical-align: middle; margin-right: 4px; }
   .age { color: var(--muted); }

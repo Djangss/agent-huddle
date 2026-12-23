@@ -80,10 +80,10 @@
 </div>
 
 <style>
-  .pr-box { display: flex; flex-direction: column; gap: 6px; background: #111; border-radius: 8px; padding: 8px 10px; font-size: 12px; }
+  .pr-box { display: flex; flex-direction: column; gap: 6px; background: var(--well); border-radius: 8px; padding: 8px 10px; font-size: 12px; }
   .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .line > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .bad { color: #ef5350; }
+  .bad { color: var(--bad-text); }
   label { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; scrollbar-width: thin; }
   .comment { align-items: flex-start; color: var(--text); }
@@ -91,14 +91,14 @@
   .place { color: var(--muted); }
   .text { display: block; white-space: pre-wrap; }
   input { accent-color: var(--lime); margin: 0; flex: none; }
-  button { flex: none; background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; transition: filter 150ms ease-out; }
+  button { flex: none; background: var(--btn); color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; transition: filter 150ms ease-out; }
   button:hover:not(:disabled) { filter: brightness(1.25); }
   button:disabled { opacity: 0.5; cursor: default; }
   .what { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; user-select: text; }
-  .add { color: #6fdc8c; }
-  .del { color: #ef5350; }
+  .add { color: var(--ok); }
+  .del { color: var(--bad-text); }
   .ready { user-select: text; }
-  .merge.armed { background: #f33; color: #fff; box-shadow: 0 0 0 2px #fff3; }
+  .merge.armed { background: var(--danger); color: #fff; box-shadow: 0 0 0 2px #fff3; }
   .send { background: var(--lime); color: var(--on-lime); font-weight: 600; }
   @media (pointer: coarse) { button { padding: 8px 14px; } label { min-height: 36px; } }
 </style>

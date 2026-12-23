@@ -15,7 +15,7 @@
 
 <style>
   .mic { display: inline-flex; align-items: center; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px; flex: none; transition: color 150ms ease-out, background 150ms ease-out; }
-  .mic:hover { color: var(--text); background: #333; }
+  .mic:hover { color: var(--text); background: var(--btn); }
   .mic.rec { color: var(--lime-text); animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
 </style>

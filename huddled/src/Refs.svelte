@@ -44,9 +44,9 @@
   .refs.full { flex-direction: column; flex-wrap: nowrap; gap: 4px; width: 100%; max-width: 620px; }
   /* The button is the touch target (44 px on the web), .tag what you see. */
   .ref { --c: #7ab0ff; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; background: none; border: 0; padding: 0; font: inherit; color: var(--text); text-align: left; }
-  .ref.issue { --c: #d6d6d6; } /* colour is for a PR's state */
+  .ref.issue { --c: var(--soft); } /* colour is for a PR's state */
   .ref.merged { --c: #bd9bff; }
-  .ref.closed { --c: #a8a8a8; }
+  .ref.closed { --c: var(--muted); }
   .tag { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 2px 8px 2px 6px; border-radius: 7px; font-size: 12px; line-height: 18px; white-space: nowrap; background: color-mix(in srgb, var(--c) 16%, transparent); }
   .full > .tag { width: 100%; min-height: inherit; gap: 8px; padding: 5px 10px; font-size: 13px; }
   button.ref { cursor: pointer; }
@@ -56,9 +56,9 @@
   b { flex: none; font-weight: 700; color: var(--c); }
   .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .state { flex: none; color: var(--c); }
-  .ci { position: relative; flex: none; display: inline-flex; align-items: center; gap: 3px; color: #f5a623; }
-  .ci.passed { color: #6fdc8c; }
-  .ci.failed { color: #ff7b78; }
+  .ci { position: relative; flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--warn); }
+  .ci.passed { color: var(--ok); }
+  .ci.failed { color: var(--bad-text); }
   @media (pointer: fine) { .ref { min-height: 0 !important; } } /* a mouse needs no 44 px */
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

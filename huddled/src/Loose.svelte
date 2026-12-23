@@ -50,20 +50,20 @@
 </ul>
 
 <style>
-  .loose { list-style: none; margin: 0; padding: 6px 10px; background: #111; border-radius: 8px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; user-select: text; }
+  .loose { list-style: none; margin: 0; padding: 6px 10px; background: var(--well); border-radius: 8px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; user-select: text; }
   li { display: flex; align-items: center; gap: 8px; min-width: 0; }
   b { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   span { flex: none; color: var(--muted); }
   button { display: inline-flex; align-items: center; justify-content: center; flex: none; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 4px; border-radius: 6px; font: inherit; }
-  button:hover { color: var(--text); background: #333; }
+  button:hover { color: var(--text); background: var(--btn); }
   .head { margin-top: 4px; color: var(--muted); }
   .why { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .act { background: #333; color: var(--text); padding: 2px 8px; }
+  .act { background: var(--btn); color: var(--text); padding: 2px 8px; }
   .ask { flex-direction: column; align-items: stretch; gap: 6px; max-height: 50vh; overflow-y: auto; scrollbar-width: thin; }
-  .goes { padding-left: 8px; border-left: 2px solid #d33; overflow-wrap: anywhere; }
+  .goes { padding-left: 8px; border-left: 2px solid var(--bad); overflow-wrap: anywhere; }
   .goes b { white-space: normal; }
-  .warn { color: #f88; }
+  .warn { color: var(--bad-text); }
   .pills { display: flex; gap: 6px; }
-  .del, .del:hover { background: #d33; color: #fff; font-weight: 600; padding: 2px 10px; }
+  .del, .del:hover { background: var(--danger); color: #fff; font-weight: 600; padding: 2px 10px; }
   button:disabled { opacity: 0.6; cursor: default; }
 </style>

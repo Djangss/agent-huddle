@@ -39,13 +39,13 @@
   summary { color: var(--muted); font-size: 11px; cursor: pointer; margin-bottom: 4px; }
   summary:hover { color: var(--text); }
   .note { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
-  .file { background: #111; border-radius: 8px; padding: 4px 8px; margin-bottom: 4px; }
+  .file { background: var(--well); border-radius: 8px; padding: 4px 8px; margin-bottom: 4px; }
   .file summary { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--text); }
   .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; }
   pre { margin: 4px 0 0; max-height: 50vh; overflow: auto; font: 11px/1.5 "JetBrains Mono", monospace; user-select: text; scrollbar-width: thin; }
   pre span { display: block; width: max-content; min-width: 100%; }
-  .add { color: #7ee787; }
-  .del { color: #ff8a80; }
+  .add { color: var(--ok); }
+  .del { color: var(--bad-text); }
   .hunk { color: var(--muted); }
   @media (pointer: coarse) { .file summary { min-height: 36px; } }
 </style>

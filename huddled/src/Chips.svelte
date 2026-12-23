@@ -24,9 +24,9 @@
   button.chip { cursor: pointer; transition: filter 150ms ease-out; }
   button.chip:hover { filter: brightness(1.3); }
   .need { background: var(--need); color: var(--on-need); font-weight: 700; border-radius: 999px; padding: 1px 8px 1px 5px; }
-  .status { border: 1px solid #4a4a4a; color: var(--muted); font-weight: 600; border-radius: 999px; padding: 0 7px 0 5px; }
-  .status.ok { color: #6fdc8c; border-color: #2f5a3b; }
-  .status.warn { color: #f5a623; border-color: #6b4a14; }
-  .status.bad { color: #ef5350; border-color: #6e2a29; }
+  .status { border: 1px solid color-mix(in srgb, currentColor 35%, transparent); color: var(--muted); font-weight: 600; border-radius: 999px; padding: 0 7px 0 5px; }
+  .status.ok { color: var(--ok); }
+  .status.warn { color: var(--warn); }
+  .status.bad { color: var(--bad-text); }
   .info { color: var(--muted); }
 </style>

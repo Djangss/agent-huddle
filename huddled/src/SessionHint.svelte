@@ -58,7 +58,7 @@
   .tip {
     position: fixed; inset: auto; margin: 0; max-width: calc(100vw - 8px); box-sizing: border-box;
     white-space: normal; overflow-wrap: anywhere; pointer-events: none; padding: 6px 9px;
-    color: #eee; background: #303030; border: 1px solid #505050; border-radius: 9px;
+    color: var(--text); background: var(--lift); border: 1px solid var(--line); border-radius: 9px;
     font: 500 12px/1.45 Inter, system-ui, sans-serif; text-align: left; box-shadow: 0 6px 20px #0008;
   }
 </style>

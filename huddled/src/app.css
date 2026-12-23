@@ -4,12 +4,27 @@
   --bg: #1a1a1a;
   --card: #242424;
   --lime: #d4f53c;
-  --muted: #8a8a8a;
+  --muted: #a0a0a0;
   --text: #f2f2f2;
+  /* Surfaces, darkest first: --well (fields, code, boxes in a card), --bg (the page), --card, --lift (under the pointer, selected,
+     popups; the lightest one accent text reads on), --btn (plain buttons). They follow the theme's bg and card. */
+  --well: color-mix(in srgb, var(--bg) 65%, black);
+  --lift: color-mix(in srgb, var(--card) 96%, white);
+  --btn: color-mix(in srgb, var(--card) 92%, white);
+  --line: var(--btn); /* borders and separators */
+  --soft: #c4c4c4; /* second text, between --text and --muted */
+  /* Good, careful, bad. --bad is a fill or a border; as text it is --bad-text. */
+  --ok: #6fdc8c;
+  --warn: #f5a623;
+  --bad: #ef5350;
+  --bad-text: #ff8a80;
+  --danger: #d33; /* a button that cannot be undone; white text reads on it */
+  --claude: #ef946f;
+  --codex: #91beff;
   /* State colours; [theme] working/done/idle override them. Needs-you colours win on cards. */
   --working: #e8e8e8;
   --done: #2dd4bf;
-  --idle: #7d7d7d;
+  --idle: #a0a0a0;
   --lime-text: var(--lime); /* the accent as text */
   --on-lime: #111; /* text on the accent */
 }
@@ -22,6 +37,7 @@ body {
   font-family: Inter, system-ui, sans-serif;
   font-size: 13px;
   color: var(--text);
+  color-scheme: dark; /* native radios, checkboxes and scrollbars; not on the root: the widget's window is transparent */
   user-select: none;
 }
 .panel {
@@ -38,13 +54,13 @@ body {
 [data-state="working"] { --st: var(--working); }
 [data-state="done"] { --st: var(--done); }
 [data-state="idle"] { --st: var(--idle); }
-[data-state="error"] { --st: #ef5350; }
+[data-state="error"] { --st: var(--bad); }
 :is(.card, .row)[data-state="idle"] { opacity: 0.85; }
 /* Need colour per kind, keyed by the chip icon (permission, risky, question, plan, reply, login/limit/error): on the agent and on each
    of its need chips. The kinds without a line here (reply, to do, review, CI) have the accent. */
 [data-need] { --need: var(--lime); --need-text: var(--lime-text); --on-need: var(--on-lime); }
-[data-need="lock-closed"] { --need: #f5a623; --need-text: var(--need); --on-need: #111; }
-[data-need="shield-exclamation"], [data-need="key"], [data-need="credit-card"], [data-need="exclamation-triangle"] { --need: #ef5350; --need-text: var(--need); --on-need: #111; }
+[data-need="lock-closed"] { --need: var(--warn); --need-text: var(--need); --on-need: #111; }
+[data-need="shield-exclamation"], [data-need="key"], [data-need="credit-card"], [data-need="exclamation-triangle"] { --need: var(--bad); --need-text: var(--bad-text); --on-need: #111; }
 [data-need="question-mark-circle"], [data-need="document-text"], [data-need="user-group"] { --need: #5b9cf5; --need-text: var(--need); --on-need: #111; }
 [data-need="clipboard-document-list"] { --need: #a97cf5; --need-text: var(--need); --on-need: #111; }
 header { position: relative;
@@ -68,7 +84,7 @@ header button {
 header button { display: inline-flex; align-items: center; }
 header button:hover { color: var(--text); background: var(--card); }
 header button.on { color: var(--lime-text); }
-.list, .detail { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+.list, .detail { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .list:hover, .detail:hover { scrollbar-color: var(--lime) transparent; }
 .list { display: flex; flex-direction: column; gap: 8px; padding: 0 8px; }
 .list > * { flex: none; }
@@ -97,7 +113,7 @@ header button.on { color: var(--lime-text); }
 .list.split :is(.card, .row) > :not(.m) { display: none; }
 .list.split .section { font-size: 0; justify-content: center; gap: 0; padding-inline: 0; }
 .list.split .section > :not(svg:first-child) { display: none; }
-.main > .detail { flex: 1; min-width: 0; border-left: 1px solid #2e2e2e; padding-top: 4px; }
+.main > .detail { flex: 1; min-width: 0; border-left: 1px solid var(--line); padding-top: 4px; }
 :root[data-size="compact"] .chip, :root:is([data-size="wide"], [data-size="big"], [data-size="huge"]) .chip { overflow: visible; white-space: normal; }
 :root:is([data-size="wide"], [data-size="big"], [data-size="huge"]) body { font-size: 15px; }
 
@@ -105,30 +121,30 @@ header button.on { color: var(--lime-text); }
 .md :is(p, ul, ol, pre, table) { margin: 0 0 6px; }
 .md :is(p, ul, ol, pre, table):last-child { margin-bottom: 0; }
 .md :is(ul, ol) { padding-left: 18px; }
-.md pre { background: #1c1c1c; padding: 6px 8px; border-radius: 6px; overflow-x: auto; }
-.md code { font: 11.5px "JetBrains Mono", ui-monospace, monospace; background: #2c2c2c; color: #f0f0f0; padding: 1px 5px; border-radius: 4px; }
-.md a.link { color: inherit; text-decoration: underline; text-decoration-color: var(--lime); text-underline-offset: 2px; overflow-wrap: anywhere; cursor: pointer; }
-.md a.link:hover { color: var(--lime-text); }
-.md pre { border: 1px solid #333; }
+.md pre { background: var(--well); padding: 6px 8px; border-radius: 6px; overflow-x: auto; }
+.md code { font: 11.5px "JetBrains Mono", ui-monospace, monospace; background: var(--lift); color: var(--text); padding: 1px 5px; border-radius: 4px; }
+a.link { color: inherit; text-decoration: underline; text-decoration-color: var(--lime); text-underline-offset: 2px; overflow-wrap: anywhere; cursor: pointer; }
+a.link:hover { color: var(--lime-text); }
+.md pre { border: 1px solid var(--line); }
 /* thin scrollbar: the default one is taller than a line and hides a one-line command */
-.md pre { scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+.md pre { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .md pre:hover { scrollbar-color: var(--lime) transparent; }
 /* copy button: on the block's wrapper, so it stays put while a long line scrolls sideways */
 .md .code { position: relative; margin: 0 0 6px; }
 .md .code:last-child { margin-bottom: 0; }
 .md .code .copy, .md .code .run { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 3px; display: grid; place-items: center;
-  background: #2c2c2c; color: var(--text); border: 0; border-radius: 5px; cursor: pointer; opacity: 0; transition: opacity 120ms; }
+  background: var(--btn); color: var(--text); border: 0; border-radius: 5px; cursor: pointer; opacity: 0; transition: opacity 120ms; }
 .md .code .run { right: 30px; }
 .md .code .run.go { right: 56px; }
 .md .code:hover :is(.copy, .run), .md .code :is(.copy, .run):focus-visible { opacity: 1; }
-.md .code :is(.copy, .run):hover { background: #3a3a3a; }
+.md .code :is(.copy, .run):hover { filter: brightness(1.25); }
 .md .code .copy.done { color: var(--lime-text); opacity: 1; }
 .md .code :is(.copy, .run) svg { width: 15px; height: 15px; }
 .md pre code { background: none; padding: 0; }
 /* a block with a language tag (md.ts): long lines wrap, its name on a strip above when it has several lines */
 .md .wrap pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .md .wrap > button:first-child ~ pre::before { content: ""; float: right; width: 80px; height: 22px; } /* the first line wraps before the buttons */
-.md .code .lang { display: block; padding: 5px 8px; border: 1px solid #333; border-bottom: 0; border-radius: 6px 6px 0 0; background: #242424; color: #a0a0a0; font: 11px/18px "JetBrains Mono", ui-monospace, monospace; }
+.md .code .lang { display: block; padding: 5px 8px; border: 1px solid var(--line); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--card); color: var(--muted); font: 11px/18px "JetBrains Mono", ui-monospace, monospace; }
 .md .code .lang ~ pre { border-radius: 0 0 6px 6px; }
 /* a long block, cut to 15 lines until its button is clicked */
 .md .code.cut pre { max-height: calc(15 * 1.32em + 6px); overflow-y: hidden; }
@@ -146,20 +162,20 @@ header button.on { color: var(--lime-text); }
 .t-var { color: #5fd6c4; }
 .t-num { color: #c3a6ff; }
 .t-risk { background: #d3333366; color: #ffb3ad; font-weight: 700; border-radius: 2px; }
-.t-add { color: #7ddc8a; }
-.t-del { color: #ff8a80; }
-.t-com { color: #8f8f8f; }
+.t-add { color: var(--ok); }
+.t-del { color: var(--bad-text); }
+.t-com { color: var(--muted); }
 .md li.sub { margin-left: 16px; list-style-type: circle; }
 .md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
-.md :is(th, td) { border: 1px solid #333; padding: 3px 6px; text-align: left; vertical-align: top; }
-.md th { background: #1c1c1c; }
+.md :is(th, td) { border: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+.md th { background: var(--well); }
 
-header .family { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 1px; padding: 0 6px 2px; border-bottom: 1px solid #2a2a2a; }
+header .family { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 1px; padding: 0 6px 2px; border-bottom: 1px solid var(--line); }
 
 /* the agent's first name, before its project and task (names.ts) */
 .nick { color: var(--text); font-weight: 700; margin-right: 2px; }
 .draft { color: var(--muted, currentColor); opacity: 0.7; margin-right: 2px; }
-.where { color: #c4c4c4; font-weight: 500; }
+.where { color: var(--soft); font-weight: 500; }
 /* Phone / browser (main.ts sets .web): the panel is the whole screen, touch-sized controls, notch-safe. */
 .web body { background: var(--bg); }
 .web .md code.path { text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer; }

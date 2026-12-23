@@ -15,7 +15,7 @@
 <style>
   .ring { flex: none; display: block; }
   circle { fill: none; stroke-width: 3; }
-  .track { stroke: #333; }
+  .track { stroke: var(--btn); }
   .arc { stroke: var(--lime); transition: stroke-dashoffset 300ms ease-out; }
   .full .arc { stroke: var(--done); }
   text { fill: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }

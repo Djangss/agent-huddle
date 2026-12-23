@@ -143,7 +143,7 @@ impl Default for Config {
             sound_done: None,
             game_mode: true,
             always_on_top: true,
-            theme: Theme { bg: "#1a1a1a".into(), card: "#242424".into(), accent: "#d4f53c".into(), muted: "#8a8a8a".into(), working: "#e8e8e8".into(), done: "#2dd4bf".into(), idle: "#7d7d7d".into() },
+            theme: Theme { bg: "#1a1a1a".into(), card: "#242424".into(), accent: "#d4f53c".into(), muted: "#a0a0a0".into(), working: "#e8e8e8".into(), done: "#2dd4bf".into(), idle: "#a0a0a0".into() },
             permission_tools: vec![],
             dictate_command: None,
             auto_summary: false,

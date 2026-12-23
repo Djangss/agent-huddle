@@ -55,13 +55,13 @@
 
 <style>
   .broadcast { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 8px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-  .item { display: flex; flex-direction: column; gap: 6px; background: #111; border-radius: 8px; padding: 8px 10px; }
+  .item { display: flex; flex-direction: column; gap: 6px; background: var(--well); border-radius: 8px; padding: 8px 10px; }
   .head { display: flex; justify-content: space-between; align-items: baseline; }
   .name { display: inline-flex; align-items: center; gap: 6px; }
   .val, .note { color: var(--muted); font-size: 12px; }
   .line { display: flex; gap: 6px; }
   .line.end { justify-content: flex-end; }
-  input, textarea { flex: 1; min-width: 0; background: var(--card); color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
+  input, textarea { flex: 1; min-width: 0; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
   textarea { resize: vertical; }
   button { border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; cursor: pointer; }
   .go { background: var(--lime); color: var(--on-lime); font-weight: 600; }

@@ -34,11 +34,11 @@
   .meta { display: inline-flex; align-items: center; gap: 0; flex: none; margin-left: auto; }
   .meta > span + span::before { content: "·"; margin: 0 5px; }
   .gauge { display: inline-flex; align-items: center; gap: 2px; }
-  .gauge b { width: 5px; height: 9px; border-radius: 1px; background: #3a3a3a; margin: 0; }
+  .gauge b { width: 5px; height: 9px; border-radius: 1px; background: var(--btn); margin: 0; }
   .gauge b.on { background: var(--muted); }
   .gauge b:last-of-type { margin-right: 4px; }
-  .gauge.hot { color: #f5a623; }
-  .gauge.hot b.on { background: #f5a623; }
+  .gauge.hot { color: var(--warn); }
+  .gauge.hot b.on { background: var(--warn); }
   .uses { min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
-  .bypass { color: #ef5350; }
+  .bypass { color: var(--bad-text); }
 </style>

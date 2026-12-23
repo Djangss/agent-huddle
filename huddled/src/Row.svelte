@@ -56,8 +56,8 @@
 <style>
   .row { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border-radius: 10px; padding: 8px 10px; border-left: 3px solid var(--st, transparent); cursor: pointer; animation: slide 250ms ease-out; }
   .row.bye { animation: bye 400ms ease-in forwards; pointer-events: none; }
-  .row:hover { background: #292929; }
-  .row.selected { background: #2e2e2e; }
+  .row:hover { background: var(--lift); }
+  .row.selected { background: var(--lift); }
   .body { flex: 1; min-width: 0; position: relative; } /* the floating Reply field anchors to it */
   .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .line :global(.chips) { margin: 0; flex: 0 1 auto; min-width: 0; overflow: hidden; }
@@ -68,8 +68,8 @@
     :global(.web) .line.long :global(.chips) { order: 1; flex-basis: 100%; }
   }
   .go { display: inline-flex; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; flex: none; }
-  .go.danger { color: #fff; background: #d33; font: inherit; font-size: 12px; padding: 0 6px; }
-  .go:hover { color: var(--text); background: #333; }
+  .go.danger { color: #fff; background: var(--danger); font: inherit; font-size: 12px; padding: 0 6px; }
+  .go:hover { color: var(--text); background: var(--btn); }
   .subs { display: flex; gap: 3px; margin-top: 3px; }
   @keyframes slide { from { opacity: 0; transform: translateX(24px); } }
   @keyframes bye { to { opacity: 0; transform: scale(0.92); } }

@@ -35,8 +35,8 @@
   .sumbtn { display: inline-flex; align-items: center; gap: 6px; background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
   .sumbtn:hover:not(:disabled) { color: var(--lime-text); }
   .sumbtn:disabled { color: var(--muted); cursor: default; }
-  .err { color: #ff8a80; margin-top: 6px; }
-  .out { position: relative; background: #111; border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+  .err { color: var(--bad-text); margin-top: 6px; }
+  .out { position: relative; background: var(--well); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
   .sumtext { line-height: 1.45; padding-right: 22px; }
   .copy { position: absolute; top: 6px; right: 6px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; }
   .copy:hover { color: var(--lime-text); }

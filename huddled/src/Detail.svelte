@@ -203,7 +203,7 @@
   .top { flex: none; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 2px 28px 0; }
   .hero { display: inline-flex; }
   .jump { position: absolute; top: 2px; right: 0; display: inline-flex; align-items: center; font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px; transition: color 150ms ease-out, background 150ms ease-out; }
-  .jump:hover { color: var(--text); background: #333; }
+  .jump:hover { color: var(--text); background: var(--btn); }
   .refs { max-width: 100%; display: flex; justify-content: center; } /* the issue and PR it works on, under its name */
   .name { max-width: 100%; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .waiting { flex: none; max-height: 20vh; overflow-y: auto; scrollbar-width: thin; }
@@ -211,33 +211,33 @@
   .bottom :global(.reply) { flex: 1 1 340px; min-width: 0; margin-top: 0; }
   .info { flex: 0 0 auto; margin-left: auto; }
   .info :global(.footer) { margin-top: 0; }
-  .mid { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 8px; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+  .mid { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   .mid > * { flex: none; }
   .flash { color: var(--lime-text); text-align: center; }
   /* The speech bubble: its tail points up at the mascot. */
   .bubble { position: relative; min-width: 0; background: var(--card); border-radius: 14px; padding: 8px 12px 10px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); }
   .bubble::before { content: ""; position: absolute; top: -6px; left: 50%; width: 12px; height: 12px; background: inherit; border-radius: 2px; transform: translateX(-50%) rotate(45deg); }
   .bubble.ask { background: color-mix(in srgb, var(--need, var(--lime)) 9%, var(--card)); }
-  .bubble.of-sub { background: #1f1f1f; outline: 1px dashed #3a3a3a; }
-  .speech { position: relative; max-height: 40vh; overflow-y: auto; padding-right: 12px; /* GTK draws its scrollbar over the text: keep text and copy buttons clear of it */ overflow-wrap: anywhere; user-select: text; line-height: 1.45; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+  .bubble.of-sub { background: var(--card); outline: 1px dashed var(--line); }
+  .speech { position: relative; max-height: 40vh; overflow-y: auto; padding-right: 12px; /* GTK draws its scrollbar over the text: keep text and copy buttons clear of it */ overflow-wrap: anywhere; user-select: text; line-height: 1.45; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   .speech:hover, .mid:hover { scrollbar-color: var(--lime) transparent; }
   .caption { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
   .who-sub { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; min-width: 0; }
-  .badge { font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; }
+  .badge { font-size: 11px; background: var(--btn); border-radius: 4px; padding: 0 5px; flex: none; }
   .crew { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .plabel { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* subagents: one labelled row each, the whole row is the button (its report opens in the bubble) */
   .subs { display: flex; flex-direction: column; gap: 4px; }
-  .sub { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; text-align: left; font: inherit; color: var(--text); background: #111; border: 0; border-radius: 8px; padding: 5px 10px; cursor: pointer; transition: background 150ms ease-out, box-shadow 150ms ease-out; }
-  .sub:hover { background: #1c1c1c; }
+  .sub { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; text-align: left; font: inherit; color: var(--text); background: var(--well); border: 0; border-radius: 8px; padding: 5px 10px; cursor: pointer; transition: background 150ms ease-out, box-shadow 150ms ease-out; }
+  .sub:hover { background: var(--lift); }
   .sub.on { box-shadow: inset 0 0 0 1.5px var(--lime); }
   .sub.fin:not(.on) .desc { color: var(--muted); }
-  .sub .kind { white-space: nowrap; font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; flex: none; width: auto; }
+  .sub .kind { white-space: nowrap; font-size: 11px; background: var(--btn); border-radius: 4px; padding: 0 5px; flex: none; width: auto; }
   .sub .desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .sub .stat { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
-  .sub .mdl { flex: none; white-space: nowrap; font-size: 12px; border-radius: 4px; padding: 0 5px; color: var(--muted); border: 1px solid #3a3a3a; }
-  .sub .mdl.set { color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--lime) 40%, #111); border-color: var(--lime); }
-  .more { align-self: flex-start; font: inherit; font-size: 11px; color: var(--muted); background: #2e2e2e; border: 0; border-radius: 999px; padding: 2px 7px; cursor: pointer; }
+  .sub .mdl { flex: none; white-space: nowrap; font-size: 12px; border-radius: 4px; padding: 0 5px; color: var(--muted); border: 1px solid var(--line); }
+  .sub .mdl.set { color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--lime) 40%, var(--well)); border-color: var(--lime); }
+  .more { align-self: flex-start; font: inherit; font-size: 11px; color: var(--muted); background: var(--btn); border: 0; border-radius: 999px; padding: 2px 7px; cursor: pointer; }
   .more:hover { color: var(--text); }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   li { display: flex; align-items: center; gap: 8px; }
@@ -254,16 +254,16 @@
   .fold { display: flex; flex-direction: column; gap: 4px; }
   .recap ul { gap: 2px; padding-left: 4px; }
   .recap li { display: list-item; list-style: "· " inside; font-size: 12px; color: var(--muted); }
-  .recap li.bad { color: #ff8a80; }
+  .recap li.bad { color: var(--bad-text); }
   .who { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; margin-top: 4px; }
   .who .copy { position: static; opacity: 0.6; }
   .said { user-select: text; white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
-  .said.md { white-space: normal; background: #111; border-radius: 8px; padding: 6px 10px; }
+  .said.md { white-space: normal; background: var(--well); border-radius: 8px; padding: 6px 10px; }
   summary { color: var(--muted); font-size: 11px; cursor: pointer; margin-bottom: 4px; }
   summary:hover { color: var(--text); }
   .label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
   .say { display: flex; align-items: center; gap: 6px; }
-  .say input { flex: 1; min-width: 0; background: #111; color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; }
+  .say input { flex: 1; min-width: 0; background: var(--well); color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; }
   .newbtn { background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
   .newbtn:hover:not(:disabled) { color: var(--lime-text); }
   .newbtn:disabled { color: var(--muted); cursor: default; }

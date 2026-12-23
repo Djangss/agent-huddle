@@ -96,7 +96,7 @@
   .sub.line { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .sub.line b { color: var(--text); font-weight: 600; }
   .n { color: var(--lime-text); }
-  .card.selected { background: #2e2e2e; }
+  .card.selected { background: var(--lift); }
   .subrows { margin-top: 4px; font-size: 11.5px; color: var(--muted); }
   .subrows div { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .subrows b { color: var(--text); font-weight: 600; }
@@ -105,15 +105,15 @@
   .more { font-size: 11px; color: var(--muted); }
   .prog { margin-top: 8px; font-size: 12px; color: var(--muted); }
   .n { font-weight: 600; }
-  .bar { height: 3px; background: #3a3a3a; border-radius: 2px; margin-top: 5px; overflow: hidden; }
+  .bar { height: 3px; background: var(--btn); border-radius: 2px; margin-top: 5px; overflow: hidden; }
   .fill { height: 100%; background: var(--lime); transition: width 400ms ease-out; }
   .btns { display: flex; gap: 2px; }
   .btns button {
     display: inline-flex; align-items: center; font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px;
     transition: color 150ms ease-out, background 150ms ease-out;
   }
-  .btns button:hover { color: var(--text); background: #333; }
-  .btns button.danger { color: #fff; background: #d33; }
+  .btns button:hover { color: var(--text); background: var(--btn); }
+  .btns button.danger { color: #fff; background: var(--danger); }
   @keyframes slide { from { opacity: 0; transform: translateX(24px); } }
   @keyframes bye { to { opacity: 0; transform: scale(0.92); } }
   @media (prefers-reduced-motion: reduce) { .card, .card.bye { animation: none; } }

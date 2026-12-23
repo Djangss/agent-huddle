@@ -12,3 +12,12 @@ test("the accent can be dark: as text it goes through --lime-text, and the text 
   assert.deepEqual(hits(/(?<![-\w])color: var\(--lime\)/), []);
   assert.deepEqual(hits(/background: var\(--lime\);[^}]*(?<![-\w])color: (?!var\(--on-lime\))/), []);
 });
+
+test("a component takes its colours from app.css", () => {
+  const own = /^#(111|fff|fff3|000.|0b0b0b|ff5c8a|7ab0ff|bd9bff)$/i; // ink on a bright fill, shadows, the terminal, a heart, an open and a merged PR
+  const found = files.filter((f) => f !== "app.css").flatMap((f) => {
+    const style = readFileSync(new URL(f, dir), "utf8").split("<style>")[1] ?? "";
+    return [...style.matchAll(/#[0-9a-f]{3,8}\b/gi)].filter(([hex]) => !own.test(hex)).map(([hex]) => `${f}: ${hex}`);
+  });
+  assert.deepEqual(found, []);
+});

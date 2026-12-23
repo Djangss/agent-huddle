@@ -133,10 +133,10 @@
 </div>
 
 <style>
-  .tpanel { display: flex; flex-direction: column; height: 40vh; min-height: 160px; border-top: 1px solid #2e2e2e; background: #0b0b0b; }
+  .tpanel { display: flex; flex-direction: column; height: 40vh; min-height: 160px; border-top: 1px solid var(--line); background: #0b0b0b; }
   .tpanel.big { height: 85vh; }
   .tpanel.full { flex: 1; height: auto; min-height: 0; border: 0; }
-  .tabs { display: flex; align-items: center; gap: 2px; padding: 0 6px; background: #161616; font-size: 12px; overflow-x: auto; }
+  .tabs { display: flex; align-items: center; gap: 2px; padding: 0 6px; background: var(--well); font-size: 12px; overflow-x: auto; }
   .tabs button { background: none; border: 0; color: var(--muted); font: inherit; padding: 6px 8px; min-height: 0 !important; cursor: pointer; display: inline-flex; align-items: center; }
   .tab { display: inline-flex; align-items: center; border-bottom: 2px solid transparent; }
   .tab.on { border-bottom-color: var(--lime); }
@@ -144,7 +144,7 @@
   .tab .x { padding: 6px 4px; }
   .sp { flex: 1; }
   .screen { flex: 1; min-height: 0; padding: 4px 0 0 6px; }
-  .keys { display: flex; gap: 4px; padding: 6px; background: #161616; overflow-x: auto; }
-  .keys button { flex: none; background: #2a2a2a; color: var(--text); border: 0; border-radius: 6px; padding: 0 12px; font: 12px "JetBrains Mono", monospace; }
+  .keys { display: flex; gap: 4px; padding: 6px; background: var(--well); overflow-x: auto; }
+  .keys button { flex: none; background: var(--btn); color: var(--text); border: 0; border-radius: 6px; padding: 0 12px; font: 12px "JetBrains Mono", monospace; }
   .keys button.on { background: var(--lime); color: var(--on-lime); }
 </style>

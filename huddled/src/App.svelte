@@ -552,27 +552,27 @@
   .triage b { color: var(--lime-text); }
   .next { display: flex; gap: 2px; }
   .keys { margin-left: auto; text-align: right; }
-  .down { display: block; width: 100%; border: 0; background: #ef5350; color: #fff; text-align: center; font-size: 12px; font-weight: 600; padding: 4px; }
+  .down { display: block; width: 100%; border: 0; background: var(--bad); color: #111; text-align: center; font-size: 12px; font-weight: 600; padding: 4px; }
   .col { display: contents; } /* a column only beside the sidebar */
   .desk .col { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-  .side { flex: none; width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid #2e2e2e; }
+  .side { flex: none; width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 8px; padding: 6px 10px 14px; font-weight: 700; }
   .side button { display: flex; align-items: center; gap: 10px; background: none; border: 0; border-radius: 8px; padding: 8px 10px; min-height: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-  .side button:hover:not(:disabled) { background: #2a2a2a; }
-  .side button.on { background: #2c2c2c; color: var(--lime-text); }
+  .side button:hover:not(:disabled) { background: var(--card); }
+  .side button.on { background: var(--lift); color: var(--lime-text); }
   .side button:disabled { opacity: 0.45; cursor: default; }
   .side .need { color: var(--lime-text); }
   .side .count { margin-left: auto; color: var(--muted); font-size: 12px; }
   .side .spacer { flex: 1; }
   .tools { flex: none; display: flex; gap: 2px; }
-  .tools button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; background: none; border: 0; border-radius: 7px; color: #a0a0a0; cursor: pointer; }
-  .tools button:hover { background: #2a2a2a; color: var(--text); }
+  .tools button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; background: none; border: 0; border-radius: 7px; color: var(--muted); cursor: pointer; }
+  .tools button:hover { background: var(--lift); color: var(--text); }
   .tools .on { color: var(--lime-text); }
   .side.slim { width: 64px; }
   .side.slim .lbl { display: none; }
   .side.slim .brand { justify-content: center; }
   .side.slim button { justify-content: center; gap: 5px; padding-inline: 4px; }
   .side.slim .count { margin-left: 0; }
-  .pick { flex: 1; display: grid; place-items: center; color: var(--muted); border-left: 1px solid #2e2e2e; }
+  .pick { flex: 1; display: grid; place-items: center; color: var(--muted); border-left: 1px solid var(--line); }
   .clear { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--lime-text); font-weight: 600; }
 </style>

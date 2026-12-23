@@ -20,7 +20,7 @@ Optional `~/.config/agent-huddle/config.toml` (`$XDG_CONFIG_HOME` honoured), rea
 | `scale` | `1.0` | UI zoom, 0.75-1.5, any size. |
 | `sound_volume` | `0.4` | 0.0-1.0, passed to `pw-play`/`paplay` (`canberra-gtk-play` ignores it). |
 | `sound_attention`, `sound_done` | the bundled `thock.oga` (installed in `~/.local/share/agent-huddle/sounds/`); freedesktop `message-new-instant` / `complete` if it is missing | Path to a sound file (the panel only offers `.oga`/`.ogg`/`.wav` files in `~/.config/agent-huddle/sounds/` and `/usr/share/sounds/freedesktop/stereo/`; a hand-written path may be anywhere), played with `pw-play`, `paplay` or `canberra-gtk-play`. |
-| `[theme]` `bg` `card` `accent` `muted` `working` `done` `idle` | `#1a1a1a` `#242424` `#d4f53c` `#8a8a8a` `#e8e8e8` `#2dd4bf` `#7d7d7d` | Hex colours (`#rgb`, `#rrggbb`, with alpha too). Applied as CSS variables at startup. `working`, `done` and `idle` colour the state pill and the card's left border (needs-you colours still win on cards). |
+| `[theme]` `bg` `card` `accent` `muted` `working` `done` `idle` | `#1a1a1a` `#242424` `#d4f53c` `#a0a0a0` `#e8e8e8` `#2dd4bf` `#a0a0a0` | Hex colours (`#rgb`, `#rrggbb`, with alpha too). Applied as CSS variables at startup. `working`, `done` and `idle` colour the state pill and the card's left border (needs-you colours still win on cards). |
 
 The parser reads only this TOML subset (strings, numbers, booleans, one-line string arrays, `[theme]`).
 

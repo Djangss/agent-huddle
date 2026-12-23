@@ -120,7 +120,7 @@
   .own .pick { max-width: none; }
   .kinds { gap: 0; }
   .kind { display: flex; align-items: center; justify-content: space-between; min-height: 36px; }
-  .item { display: flex; flex-direction: column; gap: 6px; background: #111; border-radius: 8px; padding: 8px 10px; }
+  .item { display: flex; flex-direction: column; gap: 6px; background: var(--well); border-radius: 8px; padding: 8px 10px; }
   .item.row { flex-direction: row; align-items: center; justify-content: space-between; }
   .head { display: flex; justify-content: space-between; align-items: baseline; }
   .val { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -131,7 +131,7 @@
   .seg button.on { background: var(--lime); color: var(--on-lime); font-weight: 600; }
   .dims { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
   .dims label { display: flex; align-items: center; gap: 4px; }
-  .dims input, .num input { width: 64px; background: var(--card); color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; appearance: textfield; }
+  .dims input, .num input { width: 64px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; appearance: textfield; }
   .dims input::-webkit-inner-spin-button, .num input::-webkit-inner-spin-button { appearance: none; }
   .num { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
   .pick { display: inline-flex; align-items: center; gap: 4px; max-width: 60%; background: var(--card); color: var(--text); border: 0; border-radius: 999px; padding: 3px 8px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -145,12 +145,12 @@
   .play { background: none; color: var(--muted); border: 0; padding: 4px 6px; cursor: pointer; }
   /* range: thin track filled up to the value, round thumb */
   input[type="range"] { appearance: none; width: 100%; height: 16px; margin: 0; background: none; cursor: pointer; }
-  input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--lime) var(--p), #333 var(--p)); }
+  input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--lime) var(--p), var(--btn) var(--p)); }
   input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--text); border: 2px solid var(--lime); }
-  input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--lime) var(--p), #333 var(--p)); }
+  input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--lime) var(--p), var(--btn) var(--p)); }
   input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--text); border: 2px solid var(--lime); }
   /* switch for booleans */
-  .switch { appearance: none; width: 30px; height: 17px; margin: 0; border-radius: 999px; background: #333; position: relative; cursor: pointer; transition: background 150ms ease-out; flex: none; }
+  .switch { appearance: none; width: 30px; height: 17px; margin: 0; border-radius: 999px; background: var(--btn); position: relative; cursor: pointer; transition: background 150ms ease-out; flex: none; }
   .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--text); transition: transform 150ms ease-out; }
   .switch:checked { background: var(--lime); }
   .switch:checked::after { transform: translateX(13px); background: var(--on-lime); }

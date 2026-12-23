@@ -34,9 +34,9 @@
 
 <style>
   .digest { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 0 12px; min-height: 0; overflow-y: auto; scrollbar-width: thin; user-select: text; }
-  .row { background: #111; border-radius: 8px; padding: 6px 10px; }
+  .row { background: var(--well); border-radius: 8px; padding: 6px 10px; }
   .t { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .err { color: #ff8a80; }
+  .err { color: var(--bad-text); }
   .empty { color: var(--muted); text-align: center; padding: 24px 0; }
   .spin { display: inline-flex; animation: spin 800ms linear infinite; }
   .copy { align-self: flex-end; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; }

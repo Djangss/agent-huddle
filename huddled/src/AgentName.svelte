@@ -33,13 +33,13 @@
 </span>
 
 <style>
-  .identity { --provider: #ef946f; white-space: nowrap; }
-  .identity.codex { --provider: #91beff; }
+  .identity { --provider: var(--claude); white-space: nowrap; }
+  .identity.codex { --provider: var(--codex); }
   .dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px; vertical-align: middle; border-radius: 50%; background: var(--provider); }
   .branch { width: 15px; height: 15px; vertical-align: middle; color: var(--muted); margin: 0 4px; }
   .branch:hover { color: var(--text); }
   strong { display: inline-flex; align-items: center; gap: 5px; color: var(--provider); vertical-align: middle; }
   strong :global(svg) { width: 15px; height: 15px; margin: 0; }
-  .meta { vertical-align: middle; margin-left: 3px; color: #ccc; }
-  code { display: block; color: #ccc; font-size: 11px; }
+  .meta { vertical-align: middle; margin-left: 3px; color: var(--soft); }
+  code { display: block; color: var(--soft); font-size: 11px; }
 </style>

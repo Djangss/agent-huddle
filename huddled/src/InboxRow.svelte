@@ -31,30 +31,30 @@
 
 <style>
   .irow { position: relative; box-sizing: border-box; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; width: 100%; padding: 8px; background: none; border: 0; border-radius: 10px; font: inherit; line-height: 1.45; color: var(--text); text-align: left; cursor: pointer; }
-  .irow:hover { background: #222; }
-  .irow.selected { background: #303030; }
+  .irow:hover { background: var(--card); }
+  .irow.selected { background: var(--lift); }
   .irow.bye { opacity: 0; transition: opacity 400ms; pointer-events: none; }
   .open { position: absolute; inset: 0; width: 100%; background: none; border: 0; border-radius: inherit; cursor: pointer; }
   .open:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; }
   .irow > :global(.m) { grid-row: span 2; }
   .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .t { color: #c4c4c4; }
+  .t { color: var(--soft); }
   .t b { color: var(--text); font-weight: 600; margin-right: 2px; }
-  .fresh .t, .fresh .t b { color: #fff; font-weight: 700; }
-  .l { color: #a0a0a0; font-size: 13px; }
+  .fresh .t, .fresh .t b { color: var(--text); font-weight: 700; }
+  .l { color: var(--muted); font-size: 13px; }
   .goal { color: var(--text); font-weight: 600; }
   .minis { display: inline-flex; gap: 2px; margin-right: 6px; vertical-align: -3px; }
   .minis { pointer-events: none; display: inline-flex; gap: 2px; margin-right: 6px; vertical-align: -3px; }
-  .fresh .l { color: #d8d8d8; }
-  .age { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: #a0a0a0; font-size: 12px; }
+  .fresh .l { color: var(--text); }
+  .age { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: var(--muted); font-size: 12px; }
   .age i { width: 8px; height: 8px; border-radius: 50%; }
   .new { background: var(--lime); }
-  .busy { background: #e8e8e8; animation: busy 1s infinite alternate; }
+  .busy { background: var(--working); animation: busy 1s infinite alternate; }
   @keyframes busy { to { opacity: 0.25; } }
   .kind { justify-self: end; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--need); color: var(--on-need); border-radius: 99px; padding: 0 8px; font-size: 12px; font-weight: 600; line-height: 19px; }
-  .st { justify-self: end; color: #a0a0a0; font-size: 12px; white-space: nowrap; }
-  .st.passed { color: #6fdc8c; }
-  .st.running { color: #f5a623; }
-  .st.failed { color: #ff7b78; }
+  .st { justify-self: end; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .st.passed { color: var(--ok); }
+  .st.running { color: var(--warn); }
+  .st.failed { color: var(--bad-text); }
   @media (prefers-reduced-motion: reduce) { .busy { animation: none; } }
 </style>

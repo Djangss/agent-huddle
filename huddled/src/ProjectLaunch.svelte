@@ -67,10 +67,10 @@
 <style>
   .sec-act span { display: flex; padding: 3px; border-radius: 6px; }
   .sec-act[aria-expanded=true] span { background: var(--lime); color: var(--on-lime); }
-  .launch-menu { position: fixed; inset: auto; margin: 0; width: min(254px, calc(100vw - 16px)); max-height: calc(100vh - 16px); box-sizing: border-box; padding: 6px; border: 1px solid #464646; border-radius: 14px; background: #292929; color: var(--text); box-shadow: 0 16px 40px #0009, 0 3px 8px #0005; }
-  .launch-menu div { color: #bbb; padding: 9px 12px 6px; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .launch-menu { position: fixed; inset: auto; margin: 0; width: min(254px, calc(100vw - 16px)); max-height: calc(100vh - 16px); box-sizing: border-box; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--lift); color: var(--text); box-shadow: 0 16px 40px #0009, 0 3px 8px #0005; }
+  .launch-menu div { color: var(--soft); padding: 9px 12px 6px; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .launch-menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; font: inherit; color: inherit; background: none; border: 0; border-radius: 8px; cursor: pointer; }
-  .launch-menu button:hover, .launch-menu button:focus-visible { background: #393939; }
+  .launch-menu button:hover, .launch-menu button:focus-visible { background: var(--btn); }
   .launch-menu span { display: flex; width: 22px; }
-  hr { border: 0; border-top: 1px solid #414141; margin: 5px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 5px; }
 </style>

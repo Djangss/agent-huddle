@@ -51,21 +51,21 @@
 
 <style>
   .cmd {
-    margin-top: 8px; padding: 6px 8px; background: #111; border-radius: 6px;
+    margin-top: 8px; padding: 6px 8px; background: var(--well); border-radius: 6px;
     font: 11.5px/1.4 "JetBrains Mono", ui-monospace, monospace;
     word-break: break-all; max-height: 4.2em; overflow: hidden; user-select: text;
   }
-  .cmd.risky { border: 1px solid #d33; }
-  .cmd.full { white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; max-height: 11em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #555 transparent; }
+  .cmd.risky { border: 1px solid var(--bad); }
+  .cmd.full { white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; max-height: 11em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   .cmd.whole { font-size: 12.5px; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; max-height: none; padding: 10px 14px; border-radius: 10px; }
-  .doc { background: #202020; border: 1px solid #353535; border-radius: 12px; padding: 16px 22px; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
+  .doc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 22px; font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
   .desc { margin-top: 8px; font-weight: 600; }
   .desc + .cmd { margin-top: 4px; }
   .cmd.plan { white-space: pre-wrap; max-height: 11em; overflow-y: auto; scrollbar-width: thin; }
   .rule { margin-top: 4px; font-size: 11px; color: var(--muted); }
   .pills { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
   button {
-    background: #333; color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px;
+    background: var(--btn); color: var(--text); border: 0; border-radius: 999px; padding: 4px 12px;
     font: inherit; font-size: 12px; cursor: pointer; transition: filter 150ms ease-out;
   }
   .big { margin: 0; gap: 8px; }
@@ -74,6 +74,6 @@
   button:hover { filter: brightness(1.25); }
   .read { margin-top: 6px; }
   .allow { background: var(--lime); color: var(--on-lime); font-weight: 600; }
-  .allow.risky { background: #d33; color: #fff; }
-  .allow.armed { background: #f33; box-shadow: 0 0 0 2px #fff3; }
+  .allow.risky { background: var(--danger); color: #fff; }
+  .allow.armed { background: var(--danger); box-shadow: 0 0 0 2px #fff3; }
 </style>
