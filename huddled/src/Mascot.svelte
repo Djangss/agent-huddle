@@ -227,8 +227,8 @@
   {/if}
   {#if need}
     <svg class="bubble" viewBox="0 0 36 36" width={size} height={size}>
-      <circle cx="31" cy="7" r="6.5" fill="var(--lime)" />
-      <svg x="26" y="2" width="10" height="10" style="color:#111">{@html solid[need] ?? ""}</svg>
+      <circle cx="31" cy="7" r="6.5" fill="var(--need)" />
+      <svg x="26" y="2" width="10" height="10" style="color: var(--on-need)">{@html solid[need] ?? ""}</svg>
     </svg>
   {/if}
   {#if heart}<svg class="heart" {@attach lift} viewBox="0 0 24 24" width={size / 2} height={size / 2} onanimationend={(e) => (e.stopPropagation(), (heart = false))}>{@html solid.heart}</svg>{/if}
