@@ -25,6 +25,16 @@ CI (`.github/workflows/ci.yml`) runs these checks, plus the `huddled` Rust tests
 
 `SECRET=<remote.secret> scripts/remote-smoke` checks a running huddled's `[remote]` server ([REMOTE.md](REMOTE.md)).
 
+## Work on the interface
+
+```sh
+cd huddled && pnpm dev          # then open http://localhost:1420/dev/
+```
+
+The widget, the phone page and the desktop page side by side, on made-up sessions (`huddled/dev/samples.ts`), with live reload. It needs no huddled and touches none: `huddled/dev/mock.ts` answers in its place, so allowing, answering, replying and closing work on the samples. `/?widget&size=wide` opens the widget alone, `/` the web page.
+
+It runs in your browser's engine. The widget runs in WebKitGTK, so check the real one before a release.
+
 ## Try it without real agents
 
 ```sh

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Agent Huddle: preview</title>
+    <style>
+      body { margin: 0; padding: 16px; background: #0c0c0c; color: #ddd; font: 13px/1.4 system-ui, sans-serif; color-scheme: dark; }
+      form { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
+      main { display: flex; gap: 24px; align-items: flex-start; }
+      figure { margin: 0; flex: none; }
+      figcaption { margin-bottom: 6px; color: #999; }
+      iframe { display: block; border: 0; border-radius: 12px; background: #1a1a1a; color-scheme: light; } /* light: a frame of another scheme than its page gets a white backdrop */
+      #widget { background: #2b3440; } /* the widget's window is see-through */
+    </style>
+  </head>
+  <body>
+    <form>
+      <label>Widget size <select name="size"><option>compact</option><option>wide</option><option>big</option><option>huge</option></select></label>
+      <label>Accent <input type="color" name="accent" value="#d4f53c" /></label>
+      <button type="reset">Defaults</button>
+    </form>
+    <main>
+      <figure><figcaption>Widget</figcaption><iframe id="widget" title="Widget"></iframe></figure>
+      <figure><figcaption>Phone</figcaption><iframe id="phone" title="Phone" width="390" height="844"></iframe></figure>
+      <figure><figcaption>Desktop page</figcaption><iframe id="desk" title="Desktop page" width="1360" height="860"></iframe></figure>
+    </main>
+    <script>
+      // The widget's window per size, as in huddle-core/src/config.rs; the tall ones are cut to a laptop's height.
+      const SIZES = { compact: [440, 680, 1], wide: [620, 860, 1], big: [900, 860, 1.25], huge: [1200, 860, 1.5] };
+      const form = document.forms[0];
+      const show = () => {
+        const { size, accent } = Object.fromEntries(new FormData(form));
+        const [w, h, zoom] = SIZES[size];
+        const q = `accent=${encodeURIComponent(accent)}`;
+        Object.assign(widget, { width: w / zoom, height: h / zoom, src: `/?widget&size=${size}&${q}` }).style.zoom = zoom;
+        phone.src = desk.src = `/?${q}`;
+      };
+      form.addEventListener("change", show);
+      form.addEventListener("reset", () => setTimeout(show));
+      show();
+    </script>
+  </body>
+</html>
