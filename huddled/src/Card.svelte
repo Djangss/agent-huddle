@@ -17,7 +17,7 @@
   import { nick } from "./names";
   import AgentName from "./AgentName.svelte";
   import type { Session } from "./types";
-  import { hoverCard, ui } from "./ui.svelte";
+  import { ui } from "./ui.svelte";
   let { s, open, answer, flash, fail, selected = false, bye = false }: { s: Session; open: () => void; answer: (id: string, choice: string) => void; fail: (e: unknown) => void; flash?: string; selected?: boolean; bye?: boolean } = $props();
   const wide = $derived(ui.size !== "custom");
   const where = $derived(s.voice ?? s.task ?? s.dir); // the heading above names the project
@@ -31,7 +31,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="card" class:attn={!!need} class:selected class:bye data-sid={s.id} data-drop={s.id} data-menu={s.id} data-state={s.state} data-need={need?.icon} onclick={open} onpointerenter={(e) => ((hover = true), hoverCard(s.id, e.currentTarget))} onpointerleave={() => ((hover = false), ui.hover === s.id && (ui.hover = null))}>
+<div class="card" class:attn={!!need} class:selected class:bye data-sid={s.id} data-drop={s.id} data-menu={s.id} data-state={s.state} data-need={need?.icon} onclick={open} onpointerenter={() => (hover = true)} onpointerleave={() => (hover = false)}>
   <Mascot id={s.id} state={s.state} need={need?.icon} size={web ? 44 : 64} {s} {flash} {bye} {title} />
   <div class="body">
     <div class="head"><span class="name"><AgentName {s} row><b class="nick">{nick(s)}</b></AgentName> {#if s.drafts?.reply?.trim()}<span class="draft" title="Unsent draft"><Icon name="pencil-square" size={12} /></span>{/if} <span class="where">{where}</span></span>{#if s.state !== "waiting"}<StatePill {s} />{/if}<RowActions {s} {fail} /></div>

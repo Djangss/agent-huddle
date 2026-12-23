@@ -8,7 +8,7 @@
   import StatePill from "./StatePill.svelte";
   import { hop, pop } from "./pop";
   import ReplySlot from "./ReplySlot.svelte";
-  import { hoverCard, ui } from "./ui.svelte";
+  import { ui } from "./ui.svelte";
   import { nick } from "./names";
   import AgentName from "./AgentName.svelte";
   import type { Session } from "./types";
@@ -21,7 +21,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="row" class:selected class:bye data-drop={s.id} data-menu={s.id} data-state={s.state} onclick={open} onpointerenter={(e) => ((hover = true), hoverCard(s.id, e.currentTarget))} onpointerleave={() => ((hover = false), ui.hover === s.id && (ui.hover = null))}>
+<div class="row" class:selected class:bye data-drop={s.id} data-menu={s.id} data-state={s.state} onclick={open} onpointerenter={() => (hover = true)} onpointerleave={() => (hover = false)}>
   <Mascot id={s.id} state={s.state} size={44} {s} {flash} {bye} {title} />
   <div class="body">
     <div class="line">

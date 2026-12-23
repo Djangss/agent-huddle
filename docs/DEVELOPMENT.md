@@ -42,7 +42,8 @@ The widget, the phone page and the desktop page keep their own layouts and share
 - **Colours** have names in `huddled/src/app.css`. `style.test.ts` fails on a new hex value in a component.
 - **Controls** are the shared `.btn`, `.ghost` (icon buttons), `.field`, `.popup` and `.box`. A component adds its layout, not its own look. A pill tells you something, a rounded rectangle does something.
 - **The accent** is the user's choice, so it can be any colour: use `--lime-text` for text in it and `--on-lime` for text on it.
-- **Keys** live in one place, `key()` in `App.svelte`, for every surface. `Keys.svelte` lists them.
+- **Keys** live in one place, `key()` in `App.svelte`, for every surface. `Keys.svelte` lists them. They act on the agent that looks selected. That changes when you use the arrows, the pointer or the wheel, never because the list moved by itself.
+- **Answers** go through `answer()`: a request takes one half a second after it landed where it is (`land` in `triage.ts`), so a press meant for the request before it does nothing.
 - **Places** (`places` and `options` in `App.svelte`) feed both the menu and the sidebar.
 - **What you choose shows:** open a view or an agent through `home()` or `openAgent()`. They close whatever would cover it.
 - **Nothing ticks** in the widget's lists (no "2 min ago"): at rest it uses almost no CPU.

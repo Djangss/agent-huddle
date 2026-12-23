@@ -55,10 +55,12 @@ export function pushHistory(id: string, text: string) {
   } catch {}
 }
 
-/** Pointer enters a card: it becomes the `r` target, and an empty Reply field still focused in another card lets go
+/** The pointer goes to a card: the keys act on it, and an empty Reply field still focused in another card lets go
  *  (otherwise the `r` would be typed into that old field). A field with text keeps its focus. */
-export function hoverCard(id: string, card: HTMLElement) {
+export function hoverCard(card: HTMLElement | null) {
+  const id = card?.dataset.drop ?? null;
+  if (id === ui.hover) return;
   ui.hover = id;
   const a = document.activeElement;
-  if (a instanceof HTMLInputElement && !a.value && !card.contains(a)) a.blur();
+  if (card && a instanceof HTMLInputElement && !a.value && !card.contains(a)) a.blur();
 }

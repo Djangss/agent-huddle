@@ -37,7 +37,8 @@ The three surfaces share their components, but each had grown its own look and h
 - **Views:** a steady header, one height for everything you open, and a choice always closes what would hide it.
 - **Places:** the menu and the sidebar list the same places in the same order and mark the open one.
 - **Your place:** Back returns to the same spot in the list, and an option picked on a card is still picked in the open agent.
-- **Keys:** one handler for every surface. It acts on the agent that looks selected, and never on a hidden one.
+- **Keys:** one handler for every surface. It acts on the agent that looks selected, and never on a hidden one. When the list moves by itself, the keys stay on the same agent.
+- **Answers:** a request takes an answer half a second after it appears, moves or is opened. An earlier press was meant for what was there before: it does nothing and says so.
 - **Weight:** the terminal (half of all script) loads when you open it, and a mascot scrolled out of sight stands still.
 
 ## Changes to earlier decisions
@@ -51,10 +52,11 @@ Kept on purpose: the coloured edge of rows and cards, the size presets, lime com
 
 ## Tests
 
-`style.test.ts`: text in the accent colour, and text on it, always uses the adjusted colours; no component brings its own hex value. `scripts/remote-smoke`: a script of an older build answers 404. Clicks, keys, contrast and scroll position were checked in a browser with throwaway scripts; see "Later".
+`style.test.ts`: text in the accent colour, and text on it, always uses the adjusted colours; no component brings its own hex value. `triage.test.ts`: the half second. `scripts/remote-smoke`: a script of an older build answers 404. Clicks, keys, contrast and scroll position were checked in a browser with throwaway scripts; see "Later".
 
 ## Later
 
+- An answer that names its request, so that the daemon can refuse one meant for the request before it. The global Allow and Deny shortcuts need it too: they act on the oldest request, and pressing one twice can answer two.
 - One Playwright check in CI for clicks, keys and contrast (a new dev dependency).
 - One state for "which view is open" instead of a flag for each view.
 - One design for New session, and the same step marks in the widget and on the desktop page.

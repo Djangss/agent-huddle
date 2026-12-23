@@ -32,8 +32,8 @@
   import Loose from "./Loose.svelte";
   import type { LooseView, Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
-  import { skip, syncQueue } from "./triage";
-  import { ui, syncDrafts } from "./ui.svelte";
+  import { land, landed, skip, syncQueue, type Landings } from "./triage";
+  import { hoverCard, syncDrafts, ui } from "./ui.svelte";
   import { canMic } from "./voice";
 
   let sessions = $state<Session[]>([]);
@@ -52,6 +52,7 @@
       if (current) {
         if (sel === s.id) sel = current.id;
         if (hi === s.id) hi = current.id;
+        if (ui.hover === s.id) ui.hover = current.id;
         return;
       }
       if (!animate) return;
@@ -78,7 +79,26 @@
     setTimeout(() => delete flash[m.id], 2000);
     ui.sent = null;
   });
+  // When each request landed where it is: open, or at its height in the list.
+  const landings: Landings = new Map();
+  $effect(() => {
+    void [collapsed, opened]; // the list comes and goes with them
+    for (const s of order) {
+      if (!s.pending) { landings.delete(s.id); continue; }
+      const card = document.querySelector<HTMLElement>(`.list > [data-drop="${s.id}"]`);
+      land(landings, s.id, [s.id === cur?.id || card?.offsetTop, JSON.stringify(s.pending)].join(), performance.now());
+    }
+  });
+  function early(id: string) {
+    if (landed(landings, id, performance.now())) return false;
+    if (landings.get(id)?.where) fail("This request just landed here: press again to answer it"); // empty: answered, this is the second half of a double tap
+    return true;
+  }
   function answer(id: string, choice: string) {
+    if (/^(allow|always|deny|keep)$/.test(choice)) {
+      if (early(id)) return;
+      landings.set(id, { where: "", at: performance.now() }); // the agent's next request can be waiting before this page shows it
+    }
     if (triage && choice !== "terminal" && id === triage[0]) {
       held = id;
       setTimeout(() => (held = null), 700);
@@ -241,6 +261,7 @@
     return false;
   }
   function decide(k: string, s: Session) {
+    if (early(s.id)) return; // before the first of the two presses of a risky one
     const plan = s.pending?.kind === "plan";
     if (k === "d") answer(s.id, plan ? "keep" : "deny");
     else if (s.pending?.kind !== "risky" || twice("a", s.id, "Press a again to allow")) answer(s.id, "allow");
@@ -248,11 +269,17 @@
   // What a key acts on is what looks selected: the open agent, else the card the arrows moved to or the pointer is on, whichever came last.
   let byKeys = $state(false);
   const target = $derived(cur ?? order.find((x) => x.id === ((byKeys ? null : ui.hover) ?? hi)));
-  $effect(() => { if (opened && !split) ui.hover = null; }); // the list is gone: its cards cannot say that the pointer left
+  // The pointer points when you move it, press it or turn the wheel. When the list moves under it by itself, the keys stay on the same agent.
   let px = 0, py = 0;
-  // A list that scrolls under a still pointer is not the pointer pointing.
+  function aim() {
+    const card = document.elementFromPoint(px, py)?.closest<HTMLElement>(":is(.card, .row)[data-drop]") ?? null;
+    if (card) hi = null;
+    byKeys = false;
+    hoverCard(card);
+  }
   function pointed(e: PointerEvent) {
-    if (e.clientX !== px || e.clientY !== py) (px = e.clientX), (py = e.clientY), (byKeys = false);
+    if (e.type === "pointermove" && e.clientX === px && e.clientY === py) return;
+    (px = e.clientX), (py = e.clientY), aim();
   }
   function move(d: number) {
     const at = order.findIndex((x) => x.id === target?.id);
@@ -269,9 +296,15 @@
     if (narrow) return;
     el.scrollTop = listTop;
     if (untrack(() => byKeys)) el.querySelector(".selected")?.scrollIntoView({ block: "nearest" }); // the arrows went on in the open agent
-    const keep = () => (listTop = el.scrollTop);
+    let turned = -Infinity;
+    const wheel = () => (turned = performance.now());
+    const keep = () => {
+      listTop = el.scrollTop;
+      if (performance.now() - turned < 300) wheel(), aim(); // still the same turn of the wheel
+    };
+    el.addEventListener("wheel", wheel, { passive: true });
     el.addEventListener("scroll", keep, { passive: true });
-    return () => el.removeEventListener("scroll", keep);
+    return () => (el.removeEventListener("wheel", wheel), el.removeEventListener("scroll", keep));
   };
   const ask = (id: string, n: number) => (ui.ask = { seq: ui.ask.seq + 1, n, id }); // n: the option it picks, 0 sends the picked answer
   /** The same keys on every surface (Keys.svelte lists them). Only the terminal, the microphone, the size and the layout differ. */
@@ -395,6 +428,7 @@
 <svelte:window
   onkeydown={key}
   onpointermove={pointed}
+  onpointerdown={pointed}
   onresize={hitArea}
 />
 
@@ -402,7 +436,7 @@
 {#if ui.read}<Reader r={ui.read} done={() => (ui.read = null)} {fail} />{/if}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="panel" class:desk class:keyed={byKeys} class:full={(opened || keysOn) && !collapsed} oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
+<div class="panel" class:desk class:keyed={byKeys} class:full={(opened || keysOn) && !collapsed} oncontextmenu={menu} onpointerleave={() => hoverCard(null)} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
   {#if desk && !focus}
     <nav class="side" class:slim={slimSide || snug.current}>
       <div class="brand"><span class="dot"></span> <span class="lbl">Agent Huddle</span></div>

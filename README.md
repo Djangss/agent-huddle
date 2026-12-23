@@ -69,7 +69,7 @@ The same keys work in the widget, on the desktop page and on a phone with a keyb
 | ↓ / ↑ or j / k | Move over the cards (an open detail follows) |
 | Enter, 1-9 | Open the highlighted, or the Nth, card. On an open question, 1-9 pick an option and Enter sends it (also from the "Other…" field, and from the card once an option is picked) |
 | Esc | Leave the text field (the text stays), else go back |
-| a / d / A | Allow / Deny / Allow always (plans: Approve / Keep planning). A risky command needs `a` twice within 3 s |
+| a / d / A | Allow / Deny / Allow always (plans: Approve / Keep planning). A risky command needs `a` twice within 3 s. A request that just appeared or moved takes an answer after half a second |
 | s | Open the next request |
 | f | Triage: the requests one by one, with the same keys. `s` or Space skips, Esc leaves. On the desktop page it opens the oldest request |
 | r | Reply. ↑ in the field recalls your last message |
