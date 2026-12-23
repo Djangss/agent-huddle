@@ -50,7 +50,7 @@ The detail view has a **Summarize** button and the header a **Summarize all** bu
 
 ## Dictation
 
-Off by default (`dictation`, `dictation_language` in [CONFIG.md](CONFIG.md)). Checked on Claude Code 2.1.357. Desktop widget only: the web page has no button and no route to these commands.
+Off by default (`dictation`, `dictation_language` in [CONFIG.md](CONFIG.md)). Checked on Claude Code 2.1.357. On the desktop widget and in the web page ([on the phone](#dictation-on-the-phone)).
 
 Claude Code offers its speech to text only inside its own terminal. So while dictation is on, `huddled` keeps a hidden interactive `claude` that only listens, presses its keys with `tmux send-keys` and reads its screen with `tmux capture-pane` (`huddled/src-tauri/src/dictation.rs`):
 
@@ -59,6 +59,17 @@ Claude Code offers its speech to text only inside its own terminal. So while dic
 - **The session** has its own tmux server and settings file in `$XDG_RUNTIME_DIR/agent-huddle-dictation` (in memory, mode 0700). It does not read your Claude settings, hooks or MCP servers, has no tools, saves no transcript and prompt history, and never shows as an agent. The first time, `huddled` answers Claude Code's question whether to trust that folder; Claude Code keeps the answer in `~/.claude.json`.
 - **Its life.** It opens with the setting (or with `huddled`) and closes with it. A small process waits on a pipe from `huddled` and ends the session however `huddled` ends, a crash included; a start removes what is left. If the session is gone, the next click opens a new one (0.3 s).
 - **Needs** tmux, and `claude auth status` with a claude.ai login (an API key has no dictation). Checked when `huddled` starts and when the setting changes: after you sign in, switch dictation off and on.
+
+### Dictation on the phone
+
+The web page records with the browser and does the rest like the desktop. What differs:
+
+- **The way of the sound.** The page sends 16-bit mono sound over its own WebSocket, `GET /api/dictation`, to `huddled`. `huddled` plays it with `pw-cat` as a private PipeWire stream that no speaker plays and no program lists as a microphone. A second hidden session, in `$XDG_RUNTIME_DIR/agent-huddle-dictation-page`, listens to that stream only.
+- **Never the PC's microphone.** That session finds no other sound input: its ALSA configuration knows only PipeWire, PipeWire may link it to nothing but that stream, and PulseAudio is out of its reach. If the stream goes away, the recording ends.
+- **Its life.** The session starts at the tap (about a second: the page says to wait) and ends with the recording, with the connection, with the setting and with `huddled`. One page records at a time, next to the desktop: two hidden sessions at most.
+- **The words** go back over the same WebSocket, to the page that talks and nowhere else. When the recording ends they become the draft of that reply, which every signed-in page shows, like a typed one.
+- **It stops and keeps the words** when you leave the page or the agent, when the screen locks, when a call takes the microphone, and when the connection is lost or silent for 5 seconds.
+- **Needs**, besides the above: `pw-cat` with its `--raw` option (checked with PipeWire 1.6) and PipeWire's ALSA plugin (often a package named `pipewire-alsa`). Without the first there is no button in the page. A working PipeWire clock is needed too: if a sound device of the PC hangs, all its sound stops, and dictation answers that it hears nothing.
 
 **After each Claude Code upgrade, check it again**: the screen has no contract. What `huddled` reads: `● REC` and `Transcribing…` at the far right, above the input box or in the footer; the text after `❯` between two rules; messages in the place of the state; `Yes, I trust this folder`. The real screens in `tests/fixtures/dictation/` are what the unit test reads: dictate once, cancel once, and if something fails, capture the screens again.
 

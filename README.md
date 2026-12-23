@@ -18,7 +18,7 @@ Runs on Linux (Wayland or X11), best on KDE Plasma. Supports [Claude Code](https
 - **Follow the PR.** CI status on the card, an alert on failure and **Send to agent** to hand it over (or let it send failures on its own, at most twice per PR). Pick unresolved review comments to send. **Merge** once CI is green, never past branch protection. Needs `gh`.
 - **From request to merge.** A reply to a busy agent is sent when its turn ends. *Changes* shows its diff. *Loose ends* lists uncommitted, unpushed or PR-less work, and cleans up worktrees and branches of merged PRs once you confirm.
 - **Catch up fast.** One-click summary per agent, *Summarize all*, and recent sessions you can resume. ([digest](docs/screenshots/digest.png))
-- **Talk instead of typing.** Optional microphone in the reply box, written by Claude Code's own dictation: the words show while you talk. Your voice goes to Anthropic; off by default. ([how](docs/HOW-IT-WORKS.md#dictation))
+- **Talk instead of typing.** Optional microphone in the reply box, on the desktop and on the phone, written by Claude Code's own dictation: the words show while you talk. Your voice goes to Anthropic; off by default. ([how](docs/HOW-IT-WORKS.md#dictation))
 - **Make it yours.** Four sizes, scale, sounds, wait times and accent color in ⋯ → Settings. ([settings](docs/screenshots/settings.png))
 - **Stays out of the way.** Hides and keeps quiet while a fullscreen game runs (KDE). Global shortcuts answer the oldest request.
 - **On your phone.** Optional installable web app behind your own proxy: see [Remote access](docs/REMOTE.md).
