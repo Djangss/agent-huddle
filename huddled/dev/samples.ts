@@ -30,7 +30,7 @@ export const sessions: Session[] = [
     exchanges: [said("Let people pick an export preset", "Presets work. One choice is left.", 500)],
   }),
   session({
-    id: "c3", dir: "atlas", task: "Move sessions to Redis", state: "working", updated_at: now - 4, branch: "redis-sessions", ctx_pct: 71, subtitle: "Editing src/session/store.ts", progress_label: "3/5", done: 3, total: 5, running: ["Edit", now - 6],
+    id: "c3", dir: "atlas", task: "Move sessions to Redis", state: "working", updated_at: now - 4, branch: "redis-sessions", ctx_pct: 71, subtitle: "Editing src/session/store.ts", progress_label: "Switch the middleware", done: 3, total: 5, running: ["Edit", now - 6],
     todos: [{ content: "Read the current store", status: "completed" }, { content: "Add the Redis client", status: "completed" }, { content: "Write the adapter", status: "completed" }, { content: "Switch the middleware", status: "in_progress" }, { content: "Run the tests", status: "pending" }],
     steps: [step("s1", "Read", "src/session/store.ts", "", 130), step("s2", "Bash", "npm ls ioredis", "Check the Redis client", 100), step("s3", "Edit", "src/session/redis.ts", "", 60), step("s4", "Edit", "src/session/store.ts", "", 6, null)],
     subs: [{ id: "x1", kind: "Explore", desc: "Find every session read", background: true, model: "haiku", effort: "", started_at: now - 80, ended_at: null, tool: "Grep", tools: 9, output: [], result: "" }],
