@@ -54,10 +54,8 @@ async function point(e: HTMLElement) {
 // (docs/video/agent-huddle-launch.script.ts).
 export async function runDemo() {
   await click(".allow", "Allow", 1500); // permission: Allow
-  // The answered card turns back into a row at once, so thank its mascot there: a pet, and a heart floats up.
-  const pet = (await until(".row", "Auth refactor")).querySelector<HTMLElement>(".m")!;
-  await point(pet);
-  pet.click();
+  // The answered card turns back into a row at once, and its mascot says thanks there: a heart floats up.
+  await point((await until(".row", "Auth refactor")).querySelector<HTMLElement>(".m")!);
   await click(".ask label", "This week", 1000); // question: pick, Send
   await click(".send", "", 300);
   for (const t of ["Read the new setup page", "Open the preview on a phone", "Approve the screenshots"]) await click(".todo label", t, 450); // For you

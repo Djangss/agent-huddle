@@ -115,7 +115,7 @@
   };
   let blipT: ReturnType<typeof setTimeout>, sleepT: ReturnType<typeof setTimeout>;
   // Petting (click) and thanks (Allow/answer): love face, squish and a heart floating up, all one-shot.
-  // A click pets, except in the rail beside an open detail: there the mascot is the whole card, and a click switches agent.
+  // A click pets, except in a list: there it opens the agent, like the rest of its row.
   function pet() {
     blink("love");
     anim = "squish";
@@ -146,8 +146,8 @@
       }
       if (flash !== prev.flash) flash === "Denied" ? (anim = "slump") : flash === "Sent" || flash === "Queued" ? quiet() || (anim = "gulp") : flash && pet();
     }
-    // A sent message can turn its card into a row: the new mascot finishes the gulp.
-    if (live && !prev && (flash === "Sent" || flash === "Queued") && !quiet()) anim = "gulp";
+    // An answer or a sent message can turn its card into a row: the new mascot finishes the thanks or the gulp.
+    if (live && !prev && flash && flash !== "Denied" && !quiet()) flash === "Sent" || flash === "Queued" ? (anim = "gulp") : pet();
     if (st !== prev?.st) {
       // Long idle: sleepy deepens to Zzz after 5 min (1 at night), once; any state change wakes it.
       asleep = false;
@@ -218,7 +218,7 @@
   style:--amp={amp}
   onanimationend={(e) => e.target === e.currentTarget && (anim = anim === "gulp" ? "stretch" : "")}
   onpointerenter={() => live && !blip && blink("wink", 700)}
-  onclick={(e) => live && !e.currentTarget.closest(".list.split") && (e.stopPropagation(), pet())}
+  onclick={(e) => live && !e.currentTarget.closest(".card, .row, .irow") && (e.stopPropagation(), pet())}
 >
   {#if live}
     <span class="w" style:animation-delay={act === "search" ? "0s" : `-${seed.phase}ms, -${seed.bob}ms, -${seed.phase + seed.bob}ms`}><Blobatar {@attach eyes} name={appearance} {size} animate="always" expression={face} background={false} /></span>
