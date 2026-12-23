@@ -64,8 +64,8 @@
   input, textarea { flex: 1; min-width: 0; background: var(--card); color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
   textarea { resize: vertical; }
   button { border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; cursor: pointer; }
-  .go { background: var(--lime); color: #111; font-weight: 600; }
+  .go { background: var(--lime); color: var(--on-lime); font-weight: 600; }
   .go:disabled { opacity: 0.4; cursor: default; }
   .clear { background: var(--card); color: var(--text); }
-  .clear:hover { color: var(--lime); }
+  .clear:hover { color: var(--lime-text); }
 </style>

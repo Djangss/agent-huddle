@@ -128,7 +128,7 @@
   .seg { display: flex; flex-wrap: wrap; gap: 4px; }
   .seg button { flex: 1; background: var(--card); color: var(--text); border: 0; border-radius: 999px; padding: 4px 8px; font: inherit; font-size: 12px; cursor: pointer; }
   .seg button:hover { filter: brightness(1.25); }
-  .seg button.on { background: var(--lime); color: #111; font-weight: 600; }
+  .seg button.on { background: var(--lime); color: var(--on-lime); font-weight: 600; }
   .dims { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
   .dims label { display: flex; align-items: center; gap: 4px; }
   .dims input, .num input { width: 64px; background: var(--card); color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; appearance: textfield; }
@@ -139,9 +139,9 @@
   /* gutter + right padding: the (overlay) scrollbar must not cover the play buttons */
   .sounds { list-style: none; margin: 0; padding: 0 10px 0 0; max-height: 180px; overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 2px; }
   .sounds li { display: flex; align-items: center; border-radius: 6px; }
-  .sounds li.on { background: var(--card); color: var(--lime); }
+  .sounds li.on { background: var(--card); color: var(--lime-text); }
   .opt { flex: 1; text-align: left; background: none; color: inherit; border: 0; padding: 4px 6px; font: inherit; font-size: 12px; cursor: pointer; }
-  .opt:hover { color: var(--lime); }
+  .opt:hover { color: var(--lime-text); }
   .play { background: none; color: var(--muted); border: 0; padding: 4px 6px; cursor: pointer; }
   /* range: thin track filled up to the value, round thumb */
   input[type="range"] { appearance: none; width: 100%; height: 16px; margin: 0; background: none; cursor: pointer; }
@@ -153,9 +153,9 @@
   .switch { appearance: none; width: 30px; height: 17px; margin: 0; border-radius: 999px; background: #333; position: relative; cursor: pointer; transition: background 150ms ease-out; flex: none; }
   .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--text); transition: transform 150ms ease-out; }
   .switch:checked { background: var(--lime); }
-  .switch:checked::after { transform: translateX(13px); background: #111; }
+  .switch:checked::after { transform: translateX(13px); background: var(--on-lime); }
   input[type="color"] { width: 36px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; }
   .edit { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 4px 10px; font: inherit; cursor: pointer; }
-  .edit:hover { color: var(--lime); }
+  .edit:hover { color: var(--lime-text); }
   @media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
 </style>

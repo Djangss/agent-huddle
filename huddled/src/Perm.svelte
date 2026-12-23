@@ -73,7 +73,7 @@
   kbd { font: 11px "JetBrains Mono", monospace; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; opacity: 0.65; margin-left: 6px; }
   button:hover { filter: brightness(1.25); }
   .read { margin-top: 6px; }
-  .allow { background: var(--lime); color: #111; font-weight: 600; }
+  .allow { background: var(--lime); color: var(--on-lime); font-weight: 600; }
   .allow.risky { background: #d33; color: #fff; }
   .allow.armed { background: #f33; box-shadow: 0 0 0 2px #fff3; }
 </style>

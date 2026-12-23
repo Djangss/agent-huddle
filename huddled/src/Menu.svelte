@@ -60,7 +60,7 @@
   .pop > * { flex: none; } /* short window: the menu scrolls instead of squeezing its rows */
   .pop button { display: flex; align-items: center; gap: 8px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
   .pop button:hover { background: #333; }
-  .pop button.on { color: var(--lime); }
+  .pop button.on { color: var(--lime-text); }
   .size { display: flex; align-items: center; gap: 6px; padding: 2px 8px; color: var(--text); }
   .size span:first-child { display: inline-flex; align-items: center; gap: 8px; }
   .size .spacer { flex: 1; }

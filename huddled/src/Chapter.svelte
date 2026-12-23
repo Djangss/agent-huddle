@@ -107,7 +107,7 @@
   .who .kind { flex: none; font-weight: 400; font-size: 11px; background: #333; border-radius: 4px; padding: 0 5px; }
   .who .desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
   .ev.sub .st { text-decoration: none; white-space: nowrap; }
-  .ev.sub.run .st { color: var(--lime); }
+  .ev.sub.run .st { color: var(--lime-text); }
   .ev.sub.fin .st { color: var(--done); }
   .rep { margin: 2px 8px 8px 102px; color: #bdbdbd; font-size: 13px; max-height: 40vh; overflow-y: auto; scrollbar-width: thin; user-select: text; overflow-wrap: anywhere; }
   .back-line { display: flex; align-items: center; gap: 8px; padding: 0 14px; color: #a0a0a0; font-size: 13px; }

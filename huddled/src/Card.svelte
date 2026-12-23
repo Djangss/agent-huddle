@@ -92,10 +92,10 @@
   .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .name { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 150ms ease-out; }
-  .sub.lime { color: var(--need, var(--lime)); }
+  .sub.lime { color: var(--need-text, var(--lime-text)); }
   .sub.line { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .sub.line b { color: var(--text); font-weight: 600; }
-  .n { color: var(--lime); }
+  .n { color: var(--lime-text); }
   .card.selected { background: #2e2e2e; }
   .subrows { margin-top: 4px; font-size: 11.5px; color: var(--muted); }
   .subrows div { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

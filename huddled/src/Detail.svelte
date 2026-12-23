@@ -213,7 +213,7 @@
   .info :global(.footer) { margin-top: 0; }
   .mid { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 8px; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
   .mid > * { flex: none; }
-  .flash { color: var(--lime); text-align: center; }
+  .flash { color: var(--lime-text); text-align: center; }
   /* The speech bubble: its tail points up at the mascot. */
   .bubble { position: relative; min-width: 0; background: var(--card); border-radius: 14px; padding: 8px 12px 10px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); }
   .bubble::before { content: ""; position: absolute; top: -6px; left: 50%; width: 12px; height: 12px; background: inherit; border-radius: 2px; transform: translateX(-50%) rotate(45deg); }
@@ -246,7 +246,7 @@
     border: 1.5px solid var(--muted); display: grid; place-items: center;
     font-size: 11px; font-weight: 700; color: #111; transition: background 150ms ease-out, border-color 150ms ease-out;
   }
-  .completed .st { background: var(--lime); border-color: var(--lime); }
+  .completed .st { background: var(--lime); border-color: var(--lime); color: var(--on-lime); }
   .in_progress .st { border-color: var(--lime); }
   .kind { color: var(--muted); width: 14px; text-align: center; flex: none; }
   .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -265,10 +265,10 @@
   .say { display: flex; align-items: center; gap: 6px; }
   .say input { flex: 1; min-width: 0; background: #111; color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; }
   .newbtn { background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
-  .newbtn:hover:not(:disabled) { color: var(--lime); }
+  .newbtn:hover:not(:disabled) { color: var(--lime-text); }
   .newbtn:disabled { color: var(--muted); cursor: default; }
   .copy { position: absolute; top: 6px; right: 6px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; }
-  .copy:hover { color: var(--lime); }
+  .copy:hover { color: var(--lime-text); }
   @media (prefers-reduced-motion: reduce) {
     .sub { transition: none; }
   }

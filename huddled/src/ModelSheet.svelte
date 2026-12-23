@@ -107,11 +107,11 @@
   fieldset:disabled { opacity: 0.4; }
   fieldset:disabled * { cursor: default; }
   .lab { display: flex; justify-content: space-between; margin: 10px 0 8px; font-size: 15px; font-weight: 600; }
-  output { color: var(--lime); }
+  output { color: var(--lime-text); }
   .models { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .models button { min-height: 52px; border: 0; border-radius: 12px; background: #333; font-size: 15px; font-weight: 500; padding: 0; }
   .many button { overflow-wrap: anywhere; min-height: 44px; font-size: 13px; padding: 0 4px; }
-  .models button[aria-pressed="true"] { background: var(--lime); color: #111; font-weight: 700; }
+  .models button[aria-pressed="true"] { background: var(--lime); color: var(--on-lime); font-weight: 700; }
   input { appearance: none; display: block; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; touch-action: pan-y; }
   input::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--lime) var(--p), #444 var(--p)); }
   input::-moz-range-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--lime) var(--p), #444 var(--p)); }

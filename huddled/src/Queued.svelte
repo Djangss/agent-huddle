@@ -24,7 +24,7 @@
   .q { display: flex; align-items: center; gap: 5px; min-width: 0; }
   .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   button { display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 4px; border-radius: 6px; }
-  .now { font: inherit; color: var(--lime); }
+  .now { font: inherit; color: var(--lime-text); }
   button:hover { color: var(--text); background: #333; }
   @media (pointer: coarse) { button { padding: 8px 12px; } }
 </style>

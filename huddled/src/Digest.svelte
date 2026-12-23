@@ -40,6 +40,6 @@
   .empty { color: var(--muted); text-align: center; padding: 24px 0; }
   .spin { display: inline-flex; animation: spin 800ms linear infinite; }
   .copy { align-self: flex-end; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; }
-  .copy:hover { color: var(--lime); }
+  .copy:hover { color: var(--lime-text); }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>

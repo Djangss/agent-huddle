@@ -30,10 +30,10 @@
 
 <style>
   .todo { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 12px; }
-  .head { color: var(--lime); font-weight: 600; }
+  .head { color: var(--lime-text); font-weight: 600; }
   label { display: flex; gap: 6px; align-items: baseline; cursor: pointer; }
   a { color: #5b9cf5; text-decoration: underline; overflow-wrap: anywhere; }
   a:hover { filter: brightness(1.3); }
-  button { align-self: flex-start; background: var(--lime); color: #111; border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  button { align-self: flex-start; background: var(--lime); color: var(--on-lime); border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   button:disabled { opacity: 0.4; cursor: default; }
 </style>

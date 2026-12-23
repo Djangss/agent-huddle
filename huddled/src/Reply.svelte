@@ -176,12 +176,12 @@
   .slash { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; z-index: 5; max-height: min(60vh, 260px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; background: #0a0a0a; border: 1px solid #555; box-shadow: 0 6px 20px #000c; border-radius: 10px; }
   .slash li { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 6px; font-size: 12px; cursor: pointer; min-height: 20px; }
   .slash li.on { background: #333; outline: 1px solid var(--lime); }
-  .slash b { color: var(--lime); font-weight: 600; white-space: nowrap; }
+  .slash b { color: var(--lime-text); font-weight: 600; white-space: nowrap; }
   .slash span { flex: 1; color: #d0d0d0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .slash i { font-style: normal; font-size: 10px; color: #111; background: #bbb; border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
   .reply { position: relative; display: flex; gap: 6px; margin-top: 8px; }
   input { flex: 1; min-width: 0; background: #111; color: var(--text); border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 12px; }
-  button { background: var(--lime); color: #111; border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  button { background: var(--lime); color: var(--on-lime); border: 0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .attach { display: grid; place-items: center; min-width: 44px; color: var(--text); cursor: pointer; }
   .attach input { display: none; }
   .multi { margin: 0; align-items: flex-end; background: #111; border: 1px solid #3a3a3a; border-radius: 12px; padding: 6px; }

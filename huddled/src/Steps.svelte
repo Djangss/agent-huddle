@@ -62,7 +62,7 @@
   .steps { max-height: 40vh; overflow-y: auto; font: 12px/1.4 ui-monospace, "JetBrains Mono", monospace; user-select: text; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
   .step + .step { margin-top: 4px; }
   .head { overflow-wrap: anywhere; }
-  .mark { color: var(--lime); margin-right: 4px; }
+  .mark { color: var(--lime-text); margin-right: 4px; }
   .mark.run { color: var(--muted); animation: blink 1s steps(2) infinite; }
   .mark.bad { color: #ff8a80; }
   .arg { color: var(--muted); }
@@ -78,7 +78,7 @@
   .cp { position: absolute; top: 0; right: 0; background: none; border: 0; padding: 1px; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity 120ms ease-out; }
   .step:hover .cp, .cp:focus-visible { opacity: 1; }
   @media (hover: none) { .cp { opacity: 0.6; } }
-  .cp:hover { color: var(--lime); }
+  .cp:hover { color: var(--lime-text); }
   .more { display: block; margin-left: 16px; background: none; border: 0; padding: 0; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; text-decoration: underline dotted; }
   .more:hover { color: var(--text); }
   @keyframes blink { 50% { opacity: 0.3; } }

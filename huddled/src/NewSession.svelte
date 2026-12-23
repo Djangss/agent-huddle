@@ -161,21 +161,21 @@
   .opts > * { flex-shrink: 0; } /* rows must not be squashed to 0 px when the list overflows */
   .opts button { text-align: left; background: none; border: 0; color: var(--muted); font: inherit; padding: 4px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .opts button:hover { color: var(--text); background: var(--card); }
-  .ic.fav { color: var(--lime); }
-  .opts button.sel { color: var(--lime); }
+  .ic.fav { color: var(--lime-text); }
+  .opts button.sel { color: var(--lime-text); }
   .agent { display: flex; gap: 4px; }
   .agent button { flex: 1; background: var(--card); color: var(--muted); border: 1px solid #3a3a3a; border-radius: 8px; padding: 5px 8px; font: inherit; cursor: pointer; }
-  .agent button.sel { color: var(--lime); border-color: var(--lime); }
+  .agent button.sel { color: var(--lime-text); border-color: var(--lime); }
   .row, .crumb { display: flex; gap: 6px; align-items: center; }
   .row input { flex: 1; min-width: 0; }
   .ic { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 4px; display: flex; }
-  .ic:hover:not(:disabled) { color: var(--lime); }
+  .ic:hover:not(:disabled) { color: var(--lime-text); }
   .ic:disabled { opacity: 0.3; cursor: default; }
   .crumb span { flex: 1; min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-  .use { background: none; border: 1px solid var(--lime); color: var(--lime); border-radius: 6px; padding: 2px 8px; font: inherit; cursor: pointer; }
+  .use { background: none; border: 1px solid var(--lime); color: var(--lime-text); border-radius: 6px; padding: 2px 8px; font: inherit; cursor: pointer; }
   .opts button :global(svg) { width: 14px; height: 14px; vertical-align: -2px; }
   .empty { color: var(--muted); text-align: center; padding: 8px 0; }
-  .go { background: var(--lime); color: #111; border: 0; border-radius: 8px; padding: 7px; font: inherit; font-weight: 600; cursor: pointer; }
+  .go { background: var(--lime); color: var(--on-lime); border: 0; border-radius: 8px; padding: 7px; font: inherit; font-weight: 600; cursor: pointer; }
   .go:disabled { opacity: 0.4; cursor: default; }
   .project, .model, .actions, .suggestions { display: contents; }
   .desktop { flex: 1; padding: clamp(20px, 6vh, 80px) 18px 32px; gap: 0; scrollbar-width: thin; }
@@ -207,5 +207,5 @@
   .desktop .go, .cancel { padding: 12px 18px; border-radius: 9px; }
   .cancel { background: none; color: inherit; border: none; font: inherit; cursor: pointer; }
   .go span { display: flex; width: 18px; }
-  .desktop .go:hover:not(:disabled) { background: #e2ff68; }
+  .desktop .go:hover:not(:disabled) { background: color-mix(in srgb, var(--lime) 80%, white); }
 </style>

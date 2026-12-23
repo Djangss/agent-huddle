@@ -50,7 +50,7 @@
   .sum { margin-top: 4px; }
   .btns { display: flex; gap: 6px; margin-top: 6px; }
   .btns button { display: inline-flex; align-items: center; gap: 6px; background: var(--card); color: var(--text); border: 0; border-radius: 8px; padding: 4px 10px; font: inherit; cursor: pointer; }
-  .btns button:hover:not(:disabled) { color: var(--lime); }
+  .btns button:hover:not(:disabled) { color: var(--lime-text); }
   .btns button:disabled { color: var(--muted); cursor: default; }
   .empty { color: var(--muted); text-align: center; padding: 24px 0; }
 </style>

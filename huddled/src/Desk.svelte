@@ -286,16 +286,16 @@
   .sub :global(.refs) { flex-wrap: nowrap; flex: none; }
   .sub { overflow: hidden; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; color: #a0a0a0; }
   .dir { flex: 0 1 auto; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .flash { color: var(--lime); }
+  .flash { color: var(--lime-text); }
   @media (max-width: 1150px) { .top :global(.gauge), .top :global(.gauge + span)::before { display: none; } }
   .way { flex: none; display: flex; align-items: center; padding: 8px 18px; border-bottom: 1px solid #2e2e2e; overflow-x: auto; scrollbar-width: none; }
   .way button { flex: none; display: flex; align-items: center; gap: 5px; padding: 3px 5px; background: none; border: 0; border-radius: 7px; font: inherit; font-size: 13px; color: var(--text); white-space: nowrap; cursor: pointer; }
   .way button:hover { background: #2a2a2a; }
   .way .next { color: #a0a0a0; }
   .way hr { flex: 1; min-width: 10px; max-width: 46px; margin: 0; border: 0; border-top: 2px solid #3a3a3a; }
-  .way hr.done { border-color: #5f7a2c; }
+  .way hr.done { border-color: color-mix(in srgb, var(--lime) 42%, var(--bg)); }
   .mk { display: grid; place-items: center; width: 16px; height: 16px; box-sizing: border-box; flex: none; border: 1.5px solid #666; border-radius: 50%; font: 700 10px/1 Inter, sans-serif; color: #111; }
-  .done > .mk { background: var(--lime); border-color: var(--lime); }
+  .done > .mk { background: var(--lime); border-color: var(--lime); color: var(--on-lime); }
   .now > .mk { background: #f5a623; border-color: #f5a623; }
   .bad > .mk { background: #ef5350; border-color: #ef5350; }
   .old > .mk { color: #d6d6d6; }
@@ -310,7 +310,7 @@
   .folded .bubble { flex: none; padding-block: 6px; font-size: 13.5px; }
   .dot { flex: none; display: inline-flex; padding: 0; background: none; border: 0; cursor: pointer; }
   button.bubble { font: inherit; color: var(--text); text-align: left; border: 0; cursor: pointer; }
-  .go { color: var(--need, var(--lime)); font-weight: 600; white-space: nowrap; }
+  .go { color: var(--need-text, var(--lime-text)); font-weight: 600; white-space: nowrap; }
   /* its tail points left at the mascot; the bubble's own corner, so no bubble means no tail */
   .bubble::before { content: ""; position: absolute; left: 0; top: 50%; width: 12px; height: 12px; background: inherit; border-radius: 2px; transform: translate(-50%, -50%) rotate(45deg); }
   .bubble { position: relative; flex: 1; margin: 0; background: var(--card); border-radius: 14px; padding: 10px 14px; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; user-select: text; }
@@ -323,7 +323,7 @@
   .tx { min-width: 0; display: flex; flex-direction: column; }
   .tx b { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tx .st { font-size: 12px; color: var(--done); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mate.run .st { color: var(--lime); }
+  .mate.run .st { color: var(--lime-text); }
   .more { flex: none; font-size: 12px; color: #a0a0a0; }
   .box summary :global(svg), .box summary > :global(*:first-child) { vertical-align: middle; }
   .mid { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 14px 20px 24px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; position: relative; }
@@ -357,6 +357,6 @@
   @keyframes halo { from { outline: 2px solid color-mix(in srgb, var(--lime) 70%, transparent); outline-offset: 0; } to { outline: 2px solid transparent; outline-offset: 9px; } }
   @media (prefers-reduced-motion: reduce) { .words > span, .mid :global(.halo) { animation: none; } }
   .mid :global(.hit) { animation: hit 1.4s; }
-  @keyframes hit { 0%, 30% { background: #46501d; } }
-  @media (prefers-reduced-motion: reduce) { .mid :global(.hit) { animation: none; background: #2b3016; } }
+  @keyframes hit { 0%, 30% { background: color-mix(in srgb, var(--lime) 24%, var(--bg)); } }
+  @media (prefers-reduced-motion: reduce) { .mid :global(.hit) { animation: none; background: color-mix(in srgb, var(--lime) 10%, var(--bg)); } }
 </style>

@@ -99,6 +99,6 @@
   .del { color: #ef5350; }
   .ready { user-select: text; }
   .merge.armed { background: #f33; color: #fff; box-shadow: 0 0 0 2px #fff3; }
-  .send { background: var(--lime); color: #111; font-weight: 600; }
+  .send { background: var(--lime); color: var(--on-lime); font-weight: 600; }
   @media (pointer: coarse) { button { padding: 8px 14px; } label { min-height: 36px; } }
 </style>

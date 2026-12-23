@@ -146,5 +146,5 @@
   .screen { flex: 1; min-height: 0; padding: 4px 0 0 6px; }
   .keys { display: flex; gap: 4px; padding: 6px; background: #161616; overflow-x: auto; }
   .keys button { flex: none; background: #2a2a2a; color: var(--text); border: 0; border-radius: 6px; padding: 0 12px; font: 12px "JetBrains Mono", monospace; }
-  .keys button.on { background: var(--lime); color: #111; }
+  .keys button.on { background: var(--lime); color: var(--on-lime); }
 </style>

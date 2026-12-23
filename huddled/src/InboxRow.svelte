@@ -51,7 +51,7 @@
   .new { background: var(--lime); }
   .busy { background: #e8e8e8; animation: busy 1s infinite alternate; }
   @keyframes busy { to { opacity: 0.25; } }
-  .kind { justify-self: end; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--need); color: #111; border-radius: 99px; padding: 0 8px; font-size: 12px; font-weight: 600; line-height: 19px; }
+  .kind { justify-self: end; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--need); color: var(--on-need); border-radius: 99px; padding: 0 8px; font-size: 12px; font-weight: 600; line-height: 19px; }
   .st { justify-self: end; color: #a0a0a0; font-size: 12px; white-space: nowrap; }
   .st.passed { color: #6fdc8c; }
   .st.running { color: #f5a623; }
