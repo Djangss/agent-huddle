@@ -54,6 +54,7 @@ body {
   display: flex;
   flex-direction: column;
 }
+.panel.full { height: calc(100vh - 16px); }
 [data-state="working"] { --st: var(--working); }
 [data-state="done"] { --st: var(--done); }
 [data-state="idle"] { --st: var(--idle); }
@@ -72,12 +73,14 @@ header { position: relative;
   gap: 6px;
   padding: 12px 12px 8px 14px;
 }
+header > :not(.family, .spacer) { flex: none; } /* only the family gives way */
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--lime); }
 .title { font-weight: 600; }
 .count, .muted { color: var(--muted); }
 .need-count { color: var(--lime-text); font-size: 12px; font-weight: 600; }
-button.need-count { background: none; border: 0; border-radius: 6px; padding: 0; font-family: inherit; cursor: pointer; }
-button.need-count.pill { padding: 1px 8px; background: color-mix(in srgb, var(--lime) 18%, transparent); border-radius: 999px; }
+.need-count { background: none; border: 0; border-radius: 999px; padding: 0; font-family: inherit; white-space: nowrap; cursor: pointer; }
+.need-count span { padding: 2px 8px; background: color-mix(in srgb, var(--lime) 18%, transparent); border-radius: 999px; } /* on a phone the button is taller than the pill */
+.need-count:hover span { background: color-mix(in srgb, var(--lime) 28%, transparent); }
 .spacer { flex: 1; }
 .list, .detail { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .list:hover, .detail:hover { scrollbar-color: var(--lime) transparent; }
@@ -201,7 +204,12 @@ a.link:hover { color: var(--lime-text); }
 .md :is(th, td) { border: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
 .md th { background: var(--well); }
 
-header .family { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 1px; padding: 0 6px 2px; border-bottom: 1px solid var(--line); }
+/* The family stands on one ground line and shares the room that is left: a bigger crew stands closer together. */
+.family { display: flex; align-items: flex-end; min-width: 0; height: 26px; margin-bottom: -4px; }
+.family button { flex: 0 1 auto; min-width: 0; height: 100%; display: flex; justify-content: center; align-items: flex-end; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 0 0.5px 2px; cursor: pointer; }
+.family button > * { flex: none; }
+.family button:hover { z-index: 1; border-color: var(--muted); }
+.family button.on { border-color: var(--lime-text); }
 
 /* the agent's first name, before its project and task (names.ts) */
 .nick { color: var(--text); font-weight: 700; margin-right: 2px; }
@@ -219,7 +227,6 @@ header .family { position: absolute; left: 50%; bottom: 6px; transform: translat
 .web :is(header button, .btns button, .go, .mic) { min-width: 44px; }
 .web :is(input, textarea) { font-size: 16px !important; } /* iOS zooms the page into smaller fields; !important: component styles are more specific */
 .web input[type="checkbox"]:not(.switch) { width: 20px; height: 20px; }
-.web header .family { display: none; }
 /* The web page on a computer (App sets .desk at >= 900 px): sidebar | list | detail. */
 .web .panel.desk { flex-direction: row; --list: clamp(320px, 30vw, 440px); }
 .desk .main > .list { flex: none; width: var(--list); } /* no room: it sat on top of the title */

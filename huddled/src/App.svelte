@@ -152,6 +152,7 @@
   const voices = $derived(sessions.filter((x) => x.voice));
   const shownVoices = $derived(shownSessions.filter((x) => x.voice));
   let voiceOff = $state(false);
+  const family = $derived(web ? [] : [...sessions].sort((a, b) => (mascotId(a) < mascotId(b) ? -1 : 1))); // the widget only: too small for a thumb
   let picking = $state(false);
   let projectDir = $state("");
   function configure(dir = "") {
@@ -173,6 +174,9 @@
   $effect(() => void document.documentElement.classList.toggle("term", ui.term.on));
   // The inbox of the desktop page. `seen`: the replies already opened, kept in this browser.
   const panel = $derived(picking || recent || settings || telling || !!digestIds);
+  // Everything that takes the place of the list. The widget gives it its full height, so nothing moves from one view to the next.
+  const opened = $derived(!!cur || !!triage || panel || (ui.term.open && !desk));
+  const title = $derived(ui.term.open && !desk ? "Terminal" : picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : settings ? "Settings" : telling ? "Tell all agents" : "Agent Huddle");
   const openAgent = (id: string | null) => { if (id) home(), (sel = hi = id); };
   let keysOn = $state(false);
   let seen = $state.raw<Seen | null>((() => { try { return JSON.parse(localStorage.getItem("seen") ?? "null"); } catch { return null; } })());
@@ -379,7 +383,7 @@
 {#if ui.read}<Reader r={ui.read} done={() => (ui.read = null)} {fail} />{/if}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="panel" class:desk oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
+<div class="panel" class:desk class:full={opened && !collapsed} oncontextmenu={menu} {@attach (el) => { const o = new ResizeObserver(hitArea); o.observe(el); return () => o.disconnect(); }}>
   {#if desk && !focus}
     {@const agents = !picking && !recent && !digestIds && !telling && !settings && !triage}
     <nav class="side" class:slim={slimSide || snug.current}>
@@ -401,17 +405,16 @@
   {/if}
   <div class="col">
   {#if !desk || panel}<header data-tauri-drag-region>
-    {#if cur || triage || picking || digestIds || recent || settings || telling || (ui.term.open && !desk)}
-      <button class="ghost" title="Back" onclick={() => (ui.term.open && !desk ? (ui.term.open = false) : 0, (picking = false), (triage = null), (sel = null), (digestIds = null), (recent = false), (settings = false), (telling = false))}><Icon name="arrow-left" /></button>
+    {#if opened}
+      <button class="ghost" title="Back" onclick={() => (ui.term.open && !desk ? (ui.term.open = false) : home())}><Icon name="arrow-left" /></button>
     {:else}
       <span class="dot" data-tauri-drag-region></span>
     {/if}
-    <!-- beside the sidebar, which shows the name, the header names the view -->
-    <span class="title" data-tauri-drag-region>{desk ? (picking ? "New session" : recent ? "Recent" : digestIds ? "Summarize all" : settings ? "Settings" : "Tell all agents") : "Agent Huddle"}</span>
-    {#if needN && !desk}<button class="need-count" class:pill={needN > 1} title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}>{needN} need{needN === 1 ? "s" : ""} you</button>{/if}
+    <span class="title" data-tauri-drag-region>{title}</span>
+    {#if needN && !desk}<button class="need-count" title={needN > 1 ? "Answer them one by one (f)" : "Open it"} onclick={() => (needN > 1 ? openTriage() : (sel = sessions.find(isNeed)?.id ?? null))}><span>{needN} need{needN === 1 ? "s" : ""} you</span></button>{/if}
     <span class="spacer" data-tauri-drag-region></span>
-    <!-- the family: one static mini per session (under 24 px: never animated, no CPU) -->
-    {#if order.length}<span class="family" data-tauri-drag-region>{#each order as x (mascotId(x))}<Mascot id={x.id} s={x} state={x.state} size={x.state === "working" ? 21 : 18} title={`${nick(x)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} />{/each}</span>{/if}
+    <!-- the family: one static mini per session (under 24 px: never animated, no CPU). Each keeps its place; a click opens the agent. -->
+    {#if family.length}<span class="family">{#each family as x (mascotId(x))}<button tabindex="-1" class:on={x.id === cur?.id} title={`${nick(x)} · ${x.task ? `${x.dir} · ${x.task}` : x.dir}`} onclick={() => openAgent(x.id)}><Mascot id={x.id} s={x} state={x.state} size={x.state === "working" ? 21 : 18} /></button>{/each}</span><span class="spacer" data-tauri-drag-region></span>{/if}
     {#if webUrl}<button class="ghost" title="Open in the browser" aria-label="Open in the browser" onclick={() => invoke("open_url", { url: webUrl }).catch(fail)}><Icon name="arrow-top-right-on-square" /></button>{/if}
     {#if !desk}<Menu
       {fail}
@@ -427,8 +430,9 @@
       onMute={() => invoke("toggle_mute")}
       onSize={(d) => invoke("size_step", { d })}
     />
-    <button class="ghost" title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>{/if}
-    {#if !web}<button class="ghost" title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>{/if}
+    {/if}
+    {#if !web}<button class="ghost" title="Collapse" onclick={() => (collapsed = !collapsed)}><Icon name={collapsed ? "chevron-down" : "chevron-up"} /></button>
+    <button class="ghost" title="Close" onclick={() => getCurrentWindow().close()}><Icon name="x-mark" /></button>{/if}
   </header>{/if}
   <!-- An expired proxy sign-in looks the same as a PC that is off; only a reload reaches the sign-in page. -->
   {#if down}<button class="down" onclick={() => location.reload()}>PC unreachable · tap to reload</button>{/if}
