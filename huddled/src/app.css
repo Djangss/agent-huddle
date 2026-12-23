@@ -141,6 +141,7 @@ header > :not(.family, .spacer) { flex: none; } /* only the family gives way */
 .field { background: var(--well); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 12px; }
 .field:focus { outline: 0; border-color: var(--lime-text); }
 ::placeholder { color: var(--muted); opacity: 1; }
+:placeholder-shown, textarea::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a hint that does not fit ends with … */
 kbd { font: 11px "JetBrains Mono", ui-monospace, monospace; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 4px; padding: 0 4px; }
 :focus-visible { outline: 2px solid var(--lime-text); outline-offset: 1px; } /* the keyboard is here */
 /* A box on the page: a setting, a pull request, an ended session. */

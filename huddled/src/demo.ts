@@ -60,7 +60,7 @@ export async function runDemo() {
   await click(".send", "", 300);
   for (const t of ["Read the new setup page", "Open the preview on a phone", "Approve the screenshots"]) await click(".todo label", t, 450); // For you
   await click(".todo button", "Verified", 400);
-  await click(".row[data-state=done] .name", "pixel-forge", 500); // the detail: hover the command, Copy
+  await click(".row[data-state=done] .name", "Shader pass", 500); // the detail: hover the command, Copy
   const code = await until(".md .code");
   await point(code);
   code.classList.add("demo-hover"); // the fake cursor does not trigger :hover
