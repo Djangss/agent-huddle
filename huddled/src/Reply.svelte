@@ -170,13 +170,19 @@
     if (!web || matchMedia("(hover: hover)").matches) field?.focus(); // on a touch screen the keyboard would open over the words
     await startMic(s.id, typed.slice(0, at), typed.slice(end), me, fail);
   };
-  // While it listens: Enter stops and sends, Esc throws the recording away. The field takes no typing meanwhile.
+  // The dictation key (App): the field that listens stops, else the one it names starts.
+  $effect(() => {
+    const t = ui.talk;
+    if (t && (ui.mic ? ui.mic.by === me : t.id === s.id && t.open === !!multi)) (ui.talk = null), untrack(dictate);
+  });
+  // While it listens: Enter stops and sends, Esc throws the recording away, m stops. The field takes no typing meanwhile.
   const micKeys = (e: KeyboardEvent) => {
-    if (!mic || (e.key !== "Enter" && e.key !== "Escape")) return false;
+    const stop = e.key === "m" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey; // held down, it would stop what it just started
+    if (!mic || (e.key !== "Enter" && e.key !== "Escape" && !stop)) return false;
     e.preventDefault();
     e.stopPropagation();
     if (e.key === "Enter") submit();
-    else finish(false);
+    else finish(stop);
     return true;
   };
   const submit = async () => {
@@ -196,7 +202,7 @@
   {#if multi}<textarea bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} class:listening rows="1" onpaste={paste} onfocus={() => (focused = true)} onblur={() => ((focused = false), ui.reply === s.id && (ui.reply = null))} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : hint} aria-label={hint} title="Enter sends, Shift+Enter starts a new line" onkeydown={keys} {@attach (el) => { if (focus) el.focus(); }} {@attach grow}></textarea>
   {:else}<input class="field" class:listening bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} onpaste={paste} onfocus={() => (focused = true)} onblur={() => (focused = false)} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : hint} title={hint} onkeydown={recall} {@attach (el) => { if (focus) el.focus(); }} {@attach (el) => { void shown; if (listening) el.scrollLeft = el.scrollWidth; }} />{/if}
   {#if web}<label class="attach" title="Attach photos or files" aria-label="Attach photos or files"><Icon name="paper-clip" size={18} /><input type="file" multiple onchange={pick} /></label>{/if}
-  {#if ui.speech}<button type="button" class="ghost mic" class:on={listening} disabled={mic?.ending} aria-pressed={listening} title={listening ? "Stop (Esc discards)" : "Dictate"} aria-label={listening ? "Stop dictating" : "Dictate"} onmousedown={(e) => e.preventDefault()} onclick={dictate}><Icon name="microphone" size={16} /></button>{/if}
+  {#if ui.speech}<button type="button" class="ghost mic" class:on={listening} disabled={mic?.ending} aria-pressed={listening} title={listening ? "Stop (m), Esc discards" : "Dictate (m)"} aria-label={listening ? "Stop dictating" : "Dictate"} onmousedown={(e) => e.preventDefault()} onclick={dictate}><Icon name="microphone" size={16} /></button>{/if}
   <button class="btn primary" disabled={!shown.trim()}>Send</button>
   {#if web && mic}
     <!-- A touch screen has no Esc, and shows no tooltip. -->

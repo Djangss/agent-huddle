@@ -1,12 +1,13 @@
 <script lang="ts">
   import { web } from "./transport";
+  import { ui } from "./ui.svelte";
   // The keys of App's key(): the same on every surface, then what only this one has.
   let { desk, done }: { desk: boolean; done: () => void } = $props();
   const keys = $derived([
     ["↑ ↓", "Move between agents"], ["f", desk ? "Open the oldest request" : "Answer the requests one by one"], ["s", "Next request"],
     ["a / d", "Allow or deny, approve or keep planning"], ["A", "Always allow"], ["1 – 9", "Pick an option, or open that agent"], ["Enter", "Open the agent, or send the answer"],
-    ["r", "Write a reply"], ["t", web ? "Show or hide the terminal" : "Go to its terminal"], ["x", "Close the session (press twice)"],
-    ...(web ? [] : [["m", "Speak to the agent"], ["Ctrl + / −", "Next or previous size"]]),
+    ["r", "Write a reply"], ...(ui.speech ? [["m", "Dictate a reply, or stop"]] : []), ["t", web ? "Show or hide the terminal" : "Go to its terminal"], ["x", "Close the session (press twice)"],
+    ...(web ? [] : [["Ctrl + / −", "Next or previous size"]]),
     ...(desk ? [["b", "Compact the sidebar"], ["l", "Compact the list"], ["z", "Only this agent"]] : []),
     ["Esc", "Leave the field, else go back"], ...(web ? [["Esc Esc", "Leave the terminal"]] : []), ["?", "Show these keys"],
   ]);

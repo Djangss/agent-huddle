@@ -487,7 +487,18 @@ fn answer(app: AppHandle, id: String, choice: String) {
 struct Armed(Mutex<Option<(String, u64)>>);
 
 /// Global shortcut (see `huddle_core::keys`): act on the oldest needs-you card, then toast which session was answered.
+/// Dictate is for the widget, which knows the agent you are on.
 fn shortcut(app: &AppHandle, action: &str) {
+    if action == "dictate" {
+        let Some(w) = app.get_webview_window("main").filter(|w| w.is_visible().unwrap_or(false)) else {
+            return notify("Agent Huddle", "Show the widget to dictate"); // no recording you cannot see
+        };
+        if gate(app).is_ok() {
+            let _ = w.set_focus(); // Enter and Esc are for the reply field
+        }
+        let _ = app.emit("dictate", ()); // also over a game: it may be the press that stops
+        return;
+    }
     let Some(x) = keys::oldest_need(&app.state::<Shared>().lock().unwrap()).cloned() else { return };
     if action == "triage" {
         // The widget needs focus to read the keys; an explicit press is the one time the daemon asks for it.

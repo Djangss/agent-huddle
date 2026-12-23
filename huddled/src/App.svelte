@@ -302,7 +302,25 @@
     return () => (el.removeEventListener("wheel", wheel), el.removeEventListener("scroll", keep));
   };
   const ask = (id: string, n: number) => (ui.ask = { seq: ui.ask.seq + 1, n, id }); // n: the option it picks, 0 sends the picked answer
-  /** The same keys on every surface (Keys.svelte lists them). Only the terminal, the microphone, the size and the layout differ. */
+  /** Starts dictating in the reply field of `s`, or stops the recording that runs. */
+  async function talk(s?: Session) {
+    if (s && !cur && !ui.mic) ui.reply = s.id; // a card opens its field
+    ui.talk = { id: s?.id ?? "", open: !!cur };
+    await tick();
+    if (ui.talk) (ui.talk = null), fail("This agent can't take a reply now"); // no field took it: it must not start later
+  }
+  /** The same from anywhere on the PC: in the open agent, else the highlighted one, else the first of the list. It opens, to show who you talk to. */
+  function talkAnywhere() {
+    if (!ui.speech) return fail("Dictation is off, or cannot run: see Settings");
+    if (ui.mic) return talk();
+    const s = (cur ? [cur] : [target, ...order]).find((x) => x?.tmux_pane && x.state !== "ended");
+    if (!s) return fail("No agent here can take a reply");
+    keysOn = false;
+    if (cur && !panel) collapsed = false;
+    else openAgent(s.id);
+    talk(s);
+  }
+  /** The same keys on every surface (Keys.svelte lists them). Only the terminal, the size and the layout differ. */
   function key(e: KeyboardEvent) {
     if (document.querySelector(".launch-menu[data-open]")) return;
     if ((e.target as HTMLElement).closest?.(".xterm")) return; // every key belongs to the shell, Esc included
@@ -335,6 +353,7 @@
     else if (k === "t" && web) ui.term.on ? (ui.term.open = !ui.term.open) : fail("The web terminal is off: set terminal = true under [remote] in config.toml");
     else if (n && !(q && (cur || own?.matches("input")))) { if (triage || !order[n - 1]) return; openAgent(order[n - 1].id); }
     else if (k === "ArrowDown" || k === "ArrowUp" || k === "j" || k === "k") { if (triage || hidden) return; move(k === "ArrowDown" || k === "j" ? 1 : -1); }
+    else if (k === "m" && ui.speech && (ui.mic || (s?.tmux_pane && (cur || !s.pending)))) e.repeat || talk(s);
     else if (!s) return;
     else if (n) ask(s.id, n);
     else if (k === "Enter" && q && (cur || ui.picks[s.id] || ui.drafts[`${s.id}:ask`])) ask(s.id, 0);
@@ -416,7 +435,7 @@
     const off = web ? watchOnline((up) => ((down = !up), up && (termCheck(), speechCheck()))) : () => {};
     const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string>("toast", (e) => fail(e.payload)), listen("triage", openTriage), ...(web ? [] : [getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && dropped(e.payload.paths, e.payload.position))])];
     // The PC's own microphone; the web page has a socket for its own (webmic.ts).
-    if (!web) un.push(listen<boolean>("dictation-ready", (e) => (ui.speech = e.payload)), listen<{ seq: number; text?: string; over?: boolean }>("dictation", (e) => heard(e.payload, fail)));
+    if (!web) un.push(listen<boolean>("dictation-ready", (e) => (ui.speech = e.payload)), listen<{ seq: number; text?: string; over?: boolean }>("dictation", (e) => heard(e.payload, fail)), listen("dictate", talkAnywhere));
     return () => (off(), un.forEach((p) => void p.then((f) => f())));
   });
 </script>

@@ -15,6 +15,7 @@ export type Reading = { id: string; title: string; text?: string };
 // `attn` is the oldest needs-you session (the others look at its card); `rest` ticks when nothing needs you any more (everyone yawns).
 export const ui = $state({ size: "compact",
   speech: false, mic: null as Mic | null, // dictation can run here, and the recording that runs
+  talk: null as { id: string; open: boolean } | null, // a key starts or stops dictating: for the Reply field of the open agent, or of its card
   attn: null as string | null, rest: 0, reply: null as string | null,
   hover: null as string | null, ask: { seq: 0, n: 0, id: "" }, last: "", sent: null as { id: string; queued: boolean } | null,
   drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]>,

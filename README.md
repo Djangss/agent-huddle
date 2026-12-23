@@ -20,7 +20,7 @@ Runs on Linux (Wayland or X11), best on KDE Plasma. Supports [Claude Code](https
 - **Catch up fast.** One-click summary per agent, *Summarize all*, and recent sessions you can resume. ([digest](docs/screenshots/digest.png))
 - **Talk instead of typing.** Optional microphone in the reply box, on the desktop and on the phone, written by Claude Code's own dictation: the words show while you talk. Your voice goes to Anthropic; off by default. ([how](docs/HOW-IT-WORKS.md#dictation))
 - **Make it yours.** Four sizes, scale, sounds, wait times and accent color in ⋯ → Settings. ([settings](docs/screenshots/settings.png))
-- **Stays out of the way.** Hides and keeps quiet while a fullscreen game runs (KDE). Global shortcuts answer the oldest request.
+- **Stays out of the way.** Hides and keeps quiet while a fullscreen game runs (KDE). Global shortcuts answer the oldest request, or start dictating (**Meta+Alt+M**).
 - **On your phone.** Optional installable web app behind your own proxy: see [Remote access](docs/REMOTE.md).
 
 ## Install
@@ -74,6 +74,7 @@ The same keys work in the widget, on the desktop page and on a phone with a keyb
 | s | Open the next request |
 | f | Triage: the requests one by one, with the same keys. `s` or Space skips, Esc leaves. On the desktop page it opens the oldest request |
 | r | Reply. ↑ in the field recalls your last message |
+| m | Dictate a reply. `m` again stops, Enter stops and sends, Esc discards. Only when dictation is on |
 | t | Widget: jump to its terminal. Browser: show or hide the [web terminal](docs/REMOTE.md#terminal-terminal--true) |
 | x | Close the session (twice within 3 s) |
 | Ctrl+= / Ctrl+- | Widget: next / previous size |

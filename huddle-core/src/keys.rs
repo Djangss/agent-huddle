@@ -6,11 +6,12 @@ use std::process::{Command, Stdio};
 
 const COMPONENT: &str = "agent-huddle";
 /// (action, label, default keys). Keys are Qt codes: Meta 0x10000000 | Alt 0x08000000 | the letter.
-pub const ACTIONS: [(&str, &str, u32); 4] = [
+pub const ACTIONS: [(&str, &str, u32); 5] = [
     ("allow", "Allow the oldest needs-you card", 0x1800_0041),
     ("deny", "Deny the oldest needs-you card", 0x1800_0044),
     ("jump", "Jump to the oldest needs-you card", 0x1800_004A),
     ("triage", "Answer the needs-you cards one by one", 0x1800_0054),
+    ("dictate", "Start or stop dictating a reply", 0x1800_004D),
 ];
 
 fn call(args: &[&str]) -> Result<String, String> {
@@ -77,6 +78,7 @@ mod tests {
         assert_eq!(pressed(l), Some("deny"));
         assert_eq!(pressed(&l.replace("Pressed", "Released")), None);
         assert_eq!(pressed(&l.replace("deny", "triage")), Some("triage"));
+        assert_eq!(pressed(&l.replace("deny", "dictate")), Some("dictate"));
         assert_eq!(pressed(&l.replace("deny", "rm")), None);
         assert_eq!(pressed(&l.replace("agent-huddle'", "other'")), None);
     }
