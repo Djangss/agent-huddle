@@ -16,6 +16,7 @@ export const ui = $state({ size: "compact", dictate: false, rec: null as string 
   hover: null as string | null, ask: { seq: 0, n: 0, id: "" }, last: "", sent: null as { id: string; queued: boolean } | null,
   drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]>,
   drafts: {} as Record<string, string>, // "<session id>:reply" or ":answer" -> text
+  picks: {} as Record<string, Record<string, string[]>>, // session id -> question text -> options picked, not sent yet: the card, the open agent and the queue show the same
   draft: null as string | null, // the session whose Reply field holds text: the page must not leave it by itself
   // mascots: the one that just failed or finished (the others glance at it for 1 s), the session whose Reply is being typed in, and the one just given files (seq changes each time)
   glance: null as string | null, typing: null as string | null, fed: { id: "", seq: 0 },
@@ -37,6 +38,7 @@ export function setDraft(id: string, field: "reply" | "answer" | "ask", text: st
 
 /** Takes huddled's drafts, except a field typed in the last 2 s: the echo of an older write must not eat what is being typed. */
 export function syncDrafts(sessions: Session[]) {
+  for (const id in ui.picks) if (!sessions.some((s) => s.id === id && s.pending?.questions)) delete ui.picks[id]; // answered elsewhere
   for (const s of sessions) for (const f of ["reply", "answer", "ask"] as const) {
     const k = `${s.id}:${f}`, v = s.drafts?.[f] ?? "";
     if (Date.now() - (touched[k] ?? 0) > 2000 && (ui.drafts[k] ?? "") !== v) ui.drafts[k] = v;

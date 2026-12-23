@@ -4,8 +4,9 @@
   import { web } from "./transport";
   // full: descriptions as text, not on hover; cards: the desktop page, options as bordered cards with the key that picks them
   let { s, answer, full = false, cards = false }: { s: Session; answer: (id: string, choice: string) => void; full?: boolean; cards?: boolean } = $props();
+  const uid = $props.id(); // radio groups are per page: two copies, or two agents with the same question, would uncheck each other
   const qs = $derived<Question[]>(s.pending?.questions ?? []);
-  let picked = $state<Record<string, string[]>>({}); // question text -> chosen labels
+  const picked = $derived(ui.picks[s.id] ?? {}); // question text -> chosen labels
   // question text -> free-text "Other" answer, kept as the session's "ask" draft (JSON) so it survives switching sessions
   const other = $derived.by((): Record<string, string> => { try { return JSON.parse(ui.drafts[`${s.id}:ask`] || "{}"); } catch { return {}; } });
   const setOther = (q: string, v: string) => {
@@ -16,7 +17,7 @@
   const ready = $derived(qs.length > 0 && qs.every((q) => picked[q.question]?.length || other[q.question]?.trim()));
   function pick(q: Question, label: string) {
     const cur = picked[q.question] ?? [];
-    picked[q.question] = !q.multiSelect ? [label] : cur.includes(label) ? cur.filter((l) => l !== label) : [...cur, label];
+    ui.picks[s.id] = { ...picked, [q.question]: !q.multiSelect ? [label] : cur.includes(label) ? cur.filter((l) => l !== label) : [...cur, label] };
   }
   // Multi-select answers are comma-joined labels (Claude Code's `answers` shape), in option order. Typed text is the answer
   // as is (single choice: instead of the radio; multi: after the labels).
@@ -26,17 +27,18 @@
     const labels = (q: Question) => q.options.map((o) => o.label).filter((l) => picked[q.question]?.includes(l));
     const answers = Object.fromEntries(qs.map((q) => [q.question, (text(q) && !q.multiSelect ? [text(q)] : [...labels(q), ...(text(q) ? [text(q)] : [])]).join(",")]));
     answer(s.id, JSON.stringify({ answers }));
-    picked = {};
+    delete ui.picks[s.id];
     setDraft(s.id, "ask", "");
   };
   // The question the digit keys answer now: the first one without an answer, else the first multi-select.
   const keyed = $derived(qs.find((x) => !picked[x.question]?.length && !other[x.question]?.trim()) ?? qs.find((x) => x.multiSelect) ?? (cards ? qs.at(-1) : undefined));
   // Keys (App): a digit picks that option, Enter sends.
   let seen = ui.ask.seq;
+  let box = $state<HTMLElement>();
   $effect(() => {
     if (ui.ask.seq === seen) return;
     seen = ui.ask.seq;
-    if (ui.ask.id !== s.id) return;
+    if (ui.ask.id !== s.id || !box?.offsetParent) return; // the narrow list keeps a hidden copy: one of the two answers
     if (!ui.ask.n) return void (ready && send());
     const q = keyed;
     const o = q?.options[ui.ask.n - 1];
@@ -46,13 +48,13 @@
 
 {#if s.pending?.questions}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="ask" class:cards onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === "Enter" && ready && (e.target as HTMLElement).tagName === "INPUT" && (e.preventDefault(), send(e))}>
+  <div class="ask" class:cards bind:this={box} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === "Enter" && ready && (e.target as HTMLElement).tagName === "INPUT" && (e.preventDefault(), send(e))}>
     {#each qs as q}
       <div class="tag">{q.header}</div>
       <div class="q">{q.question}</div>
       {#each q.options as o, i}
         <label class:full class:on={picked[q.question]?.includes(o.label)} title={full ? undefined : o.description}>
-          <input type={q.multiSelect ? "checkbox" : "radio"} name={q.question} checked={picked[q.question]?.includes(o.label)} onchange={() => pick(q, o.label)} />
+          <input type={q.multiSelect ? "checkbox" : "radio"} name={uid + q.question} checked={picked[q.question]?.includes(o.label)} onchange={() => pick(q, o.label)} />
           {#if full && o.description}<span><b>{o.label}</b><small>{o.description}</small></span>{:else}{o.label}{/if}
           {#if cards && q === keyed && i < 9}<kbd>{i + 1}</kbd>{/if}
         </label>
