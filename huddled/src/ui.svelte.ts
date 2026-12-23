@@ -1,5 +1,6 @@
-import { invoke } from "./transport";
+import { invoke, web } from "./transport";
 import { lastWords, spliced, type Mic } from "./mic";
+import { endRecord, record } from "./webmic";
 import type { Session } from "./types";
 
 /** What the reader shows: a plan (`text`), or the file at path `title` of session `id`. */
@@ -13,7 +14,7 @@ export type Reading = { id: string; title: string; text?: string };
 // `term`: the web terminal (remote.terminal); `on` when the PC allows it.
 // `attn` is the oldest needs-you session (the others look at its card); `rest` ticks when nothing needs you any more (everyone yawns).
 export const ui = $state({ size: "compact",
-  speech: false, mic: null as Mic | null, // desktop only: dictation can run on this PC, and the recording that runs
+  speech: false, mic: null as Mic | null, // dictation can run here, and the recording that runs
   attn: null as string | null, rest: 0, reply: null as string | null,
   hover: null as string | null, ask: { seq: 0, n: 0, id: "" }, last: "", sent: null as { id: string; queued: boolean } | null,
   drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]>,
@@ -29,23 +30,40 @@ export const ui = $state({ size: "compact",
 /** Unsent text lives in huddled (`Session.drafts`), so the widget and the phone share it and it survives a restart. */
 const touched: Record<string, number> = {};
 const timers: Record<string, ReturnType<typeof setTimeout>> = {};
-export function setDraft(id: string, field: "reply" | "ask", text: string) {
+export function setDraft(id: string, field: "reply" | "ask", text: string, wait = 300) {
   const k = `${id}:${field}`;
   if ((ui.drafts[k] ?? "") === text) return;
   ui.drafts[k] = text;
   touched[k] = Date.now();
   clearTimeout(timers[k]);
-  timers[k] = setTimeout(() => invoke("set_draft", { id, field, text }).catch(() => (touched[k] = Infinity)), 300); // not stored: huddled's older value must not replace it
+  const store = () => invoke("set_draft", { id, field, text }).catch(() => (touched[k] = Infinity)); // not stored: huddled's older value must not replace it
+  if (wait) timers[k] = setTimeout(store, wait);
+  else store(); // a page that closes runs no timer
 }
 
 let starting: Promise<unknown> = Promise.resolve();
 /** Opens the microphone for a Reply field: the words go between `pre` and `post`. One at a time: another recording ends first, its words stay in its draft. */
 export async function startMic(id: string, pre: string, post: string, by: symbol, fail: (e: unknown) => void) {
-  await stopMic(fail);
+  if (ui.mic) await stopMic(fail); // no wait otherwise: a browser opens a microphone only inside the click
   ui.mic = { id, seq: 0, pre, post, text: "", by, ending: false };
   const m = ui.mic;
-  starting = invoke<number>("dictation_start", { id }).then((seq) => (m.seq = seq), (e) => ((ui.mic = null), fail(e)));
+  starting = (web ? record(id, (e) => heard(e, fail)) : invoke<number>("dictation_start", { id })).then((seq) => (m.seq = seq), (e) => ((ui.mic = null), fail(e)));
   await starting;
+}
+
+/** What a recording tells while it runs. `over`: it stopped by itself, after a minute without a word, ten in all, or without connection or microphone. */
+export function heard(e: { seq: number; text?: string; over?: boolean }, fail: (e: unknown) => void) {
+  if (ui.mic?.seq !== e.seq) return;
+  if (e.over) stopMic(fail);
+  else if (e.text) ui.mic.text = e.text;
+}
+
+/** The web page is left: the browser may stop it at any moment, so the words on screen are stored now. Claude's final text replaces them if it still comes. */
+export function leaveMic(fail: (e: unknown) => void) {
+  const m = ui.mic;
+  if (!m) return;
+  if (m.text) setDraft(m.id, "reply", spliced(m).join(""), 0);
+  stopMic(fail);
 }
 
 let stopping: Promise<number | null> | null = null; // two reasons to stop at once wait for the same last words
@@ -58,7 +76,7 @@ async function stop(fail: (e: unknown) => void, keep: boolean) {
   await starting;
   if (ui.mic !== m) return null; // it never started
   // Claude's session may be gone: the words already on screen are kept.
-  const [got, note] = await invoke<[string, string | null]>("dictation_stop", { seq: m.seq, keep }).catch((e) => ["", e] as const);
+  const [got, note] = await (web ? endRecord(keep) : invoke<[string, string | null]>("dictation_stop", { seq: m.seq, keep })).catch((e) => ["", e] as const);
   ui.mic = null;
   if (!keep) return null;
   const [text, wrong] = lastWords(m.text, got, note);

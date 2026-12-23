@@ -33,7 +33,8 @@
   import type { LooseView, Session, Usage } from "./types";
   import { oldestNeed, settled } from "./mood";
   import { land, landed, skip, syncQueue, type Landings } from "./triage";
-  import { hoverCard, stopMic, syncDrafts, ui } from "./ui.svelte";
+  import { heard, hoverCard, leaveMic, syncDrafts, ui } from "./ui.svelte";
+  import { canRecord } from "./webmic";
 
   let sessions = $state<Session[]>([]);
   // A removed session lingers 400 ms at its old slot so its mascot can say goodbye; counts use `sessions` only.
@@ -395,14 +396,15 @@
     invoke<Record<string, string>>("get_theme").then(theme);
     invoke<boolean>("demo_mode").then((d) => void (d && import("./demo").then((m) => m.runDemo())));
     invoke<string>("get_size").then((z) => (ui.size = z));
-    if (!web) invoke<boolean>("dictation_ready").then((d) => (ui.speech = d));
     invoke<boolean>("get_muted").then((m) => (muted = m));
     if (!web) invoke<{ web_url: string | null }>("get_settings").then((c) => (webUrl = c.web_url));
     invoke<Usage>("get_usage").then((u) => (usage = u));
     invoke<boolean>("get_filter").then((f) => (needsOnly = f));
     // Asked again each time the PC is back: a page opened while huddled restarted (or before the setting changed) catches up.
     const termCheck = () => invoke<boolean>("term_enabled").then((on) => (ui.term.on = on), () => {});
+    const speechCheck = () => { if (!web || canRecord) invoke<boolean>("dictation_ready").then((on) => (ui.speech = on), () => {}); };
     if (web) termCheck();
+    speechCheck();
     if (web) {
       // Opened from a Web Push notification: show that agent.
       const q = new URLSearchParams(location.search).get("s");
@@ -410,24 +412,21 @@
       navigator.serviceWorker?.addEventListener("message", (e) => openAgent(e.data?.open ?? null));
       syncPush();
     }
-    const off = web ? watchOnline((up) => ((down = !up), up && termCheck())) : () => {};
+    const off = web ? watchOnline((up) => ((down = !up), up && (termCheck(), speechCheck()))) : () => {};
     const un = [listen<Record<string, string>>("theme", (e) => theme(e.payload)), listen<Session[]>("sessions", (e) => setSessions(e.payload)), listen<Usage>("usage", (e) => (usage = e.payload)), listen<boolean>("muted", (e) => (muted = e.payload)), listen<boolean>("shown", (e) => (shown = e.payload)), listen<string>("size", (e) => (ui.size = e.payload)), listen<string>("toast", (e) => fail(e.payload)), listen("triage", openTriage), ...(web ? [] : [getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && dropped(e.payload.paths, e.payload.position))])];
-    // Not on the web page: dictation is for the PC's own microphone.
-    if (!web) un.push(listen<boolean>("dictation-ready", (e) => (ui.speech = e.payload)), listen<{ seq: number; text?: string; over?: boolean }>("dictation", ({ payload: p }) => {
-      if (ui.mic?.seq !== p.seq) return;
-      if (p.over) stopMic(fail); // it stopped by itself: a minute without a word, ten in all, no connection, or no microphone
-      else if (p.text) ui.mic.text = p.text;
-    }));
+    // The PC's own microphone; the web page has a socket for its own (webmic.ts).
+    if (!web) un.push(listen<boolean>("dictation-ready", (e) => (ui.speech = e.payload)), listen<{ seq: number; text?: string; over?: boolean }>("dictation", (e) => heard(e.payload, fail)));
     return () => (off(), un.forEach((p) => void p.then((f) => f())));
   });
 </script>
 
-<svelte:document onclickcapture={(e) => (openLink(e, (url) => void invoke("open_url", { url }).catch(fail)), web && openPath(e, (id, title) => (ui.read = { id, title })), copyCode(e, web ? (ui.term.on ? (cmd, el, go) => ((ui.term.req = { cmd, go, id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null }), (ui.term.open = true)) : undefined) : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail)))} onvisibilitychange={() => (docVisible = document.visibilityState === "visible")} />
+<svelte:document onclickcapture={(e) => (openLink(e, (url) => void invoke("open_url", { url }).catch(fail)), web && openPath(e, (id, title) => (ui.read = { id, title })), copyCode(e, web ? (ui.term.on ? (cmd, el, go) => ((ui.term.req = { cmd, go, id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null }), (ui.term.open = true)) : undefined) : (cmd, el, go) => invoke("open_shell", { id: el.closest<HTMLElement>("[data-session]")?.dataset.session ?? null, cmd, go }).catch(fail)))} onvisibilitychange={() => ((docVisible = document.visibilityState === "visible"), web && !docVisible && leaveMic(fail))} />
 <svelte:window
   onkeydown={key}
   onpointermove={pointed}
   onpointerdown={pointed}
   onresize={hitArea}
+  onpagehide={() => web && leaveMic(fail)}
 />
 
 {#if keysOn}<Keys {desk} done={() => (keysOn = false)} />{/if}

@@ -13,7 +13,8 @@ export const WEB_DEFAULTS: Record<string, unknown> = { get_size: "compact", get_
 export const backoff = (attempt: number) => Math.min(30000, 500 * 2 ** attempt);
 
 async function post<T>(cmd: string, body: BodyInit, type: string, extra: Record<string, string> = {}): Promise<T> {
-  const r = await fetch(`/api/${cmd}`, { method: "POST", credentials: "include", headers: { ...extra, "content-type": type }, body });
+  const keepalive = cmd === "set_draft" && String(body).length < 16000; // it still arrives when the page closes; a browser allows this for 64 KB
+  const r = await fetch(`/api/${cmd}`, { method: "POST", credentials: "include", keepalive, headers: { ...extra, "content-type": type }, body });
   const text = await r.text();
   let data: unknown = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* not JSON: a proxy page */ }

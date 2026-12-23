@@ -167,7 +167,7 @@
   const dictate = async () => {
     if (mic) return finish();
     const at = field?.selectionStart ?? typed.length, end = field?.selectionEnd ?? at;
-    field?.focus();
+    if (!web || matchMedia("(hover: hover)").matches) field?.focus(); // on a touch screen the keyboard would open over the words
     await startMic(s.id, typed.slice(0, at), typed.slice(end), me, fail);
   };
   // While it listens: Enter stops and sends, Esc throws the recording away. The field takes no typing meanwhile.
@@ -198,6 +198,10 @@
   {#if web}<label class="attach" title="Attach photos or files" aria-label="Attach photos or files"><Icon name="paper-clip" size={18} /><input type="file" multiple onchange={pick} /></label>{/if}
   {#if ui.speech}<button type="button" class="ghost mic" class:on={listening} disabled={mic?.ending} aria-pressed={listening} title={listening ? "Stop (Esc discards)" : "Dictate"} aria-label={listening ? "Stop dictating" : "Dictate"} onmousedown={(e) => e.preventDefault()} onclick={dictate}><Icon name="microphone" size={16} /></button>{/if}
   <button class="btn primary" disabled={!shown.trim()}>Send</button>
+  {#if web && mic}
+    <!-- A touch screen has no Esc, and shows no tooltip. -->
+    <div class="hears popup"><span role="status">{mic.ending ? "Writing the last words" : mic.seq ? "Listening" : "Starting: wait to speak"}. Your voice goes to Anthropic.</span><button type="button" class="btn" disabled={mic.ending} onclick={() => finish(false)}>Discard</button></div>
+  {/if}
   {#if open}
     <ul class="slash popup" role="listbox" aria-label="Commands" onmousedown={(e) => e.preventDefault()}>
       {#each matches as c, i (c.name)}
@@ -208,6 +212,8 @@
 </form>
 
 <style>
+  .hears { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+  @media (pointer: coarse) { .mic { min-width: 44px; min-height: 40px; } }
   .slash { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; z-index: 5; max-height: min(60vh, 260px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .slash li { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 6px; font-size: 12px; cursor: pointer; min-height: 20px; }
   .slash li.on { background: var(--btn); }

@@ -73,7 +73,7 @@
     {@render secs("Question wait", "question_timeout_secs", s.question_timeout_secs)}
     <div class="item box">
       <label class="head"><span class="name">Dictation</span><input type="checkbox" class="switch" checked={s.dictation} onchange={(e) => set("dictation", e.currentTarget.checked)} /></label>
-      <p class="note">A microphone in the reply box. Your voice is sent to Anthropic. Needs tmux and Claude Code signed in to a claude.ai account.</p>
+      <p class="note">A microphone in the reply box, here and on the web page. Your voice is sent to Anthropic. Needs tmux and Claude Code signed in to a claude.ai account.</p>
       {#if s.dictation}
         <span class="head"><span class="name">Language</span>
           <button class="btn pick" aria-expanded={open === "language"} onclick={() => (open = open === "language" ? "" : "language")}>{s.dictation_language} <Icon name="chevron-down" size={12} /></button>
