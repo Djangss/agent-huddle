@@ -572,7 +572,7 @@
 {/snippet}
 
 {#snippet irow(s: Session)}
-  <InboxRow {s} {now} fresh={unread(s, seen)} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = hi = s.id)} selected={s.id === target?.id} />
+  <InboxRow {s} {now} {fail} shown={s.id === cur?.id} slim={split && slimList} fresh={unread(s, seen)} flash={flash[s.id]} bye={!alive.has(s.id)} open={() => (sel = hi = s.id)} selected={s.id === target?.id} />
 {/snippet}
 
 {#snippet tools()}

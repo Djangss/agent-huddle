@@ -1,8 +1,11 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import Reply from "./Reply.svelte";
+  import { nick } from "./names";
   import type { Session } from "./types";
   import { ui } from "./ui.svelte";
   import { web } from "./transport";
+  import { tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   // Any agent we can type into (tmux pane), except while a dialog is pending: keys would land in it.
   // On hover / `r` the field floats over the free part of the card's footer line, next to its tags: the card keeps its height,
@@ -12,15 +15,25 @@
   // A touch screen fires pointerenter on tap: hover opens the field only with a real pointer (the widget, or the PWA on a computer).
   const mouse = new MediaQuery("hover: hover");
   const can = $derived(!s.pending && !!s.tmux_pane);
-  const show = $derived(can && (!!s.question || (hover && (!web || mouse.current)) || using || ui.reply === s.id || ui.mic?.id === s.id));
+  // Touch has no hover: a microphone on the card opens the field, which stays until the words are sent or erased.
+  const touch = $derived(web && !mouse.current);
+  const talk = $derived(touch && !s.question && (ui.mic?.id === s.id || (ui.said === s.id && (using || !!ui.drafts[`${s.id}:reply`]?.trim()))));
+  let reply = $state<Reply>();
+  let slot = $state<HTMLElement>();
+  // The field grows with the words: its buttons stay on the screen.
+  $effect(() => {
+    if (talk && ui.mic) void ui.mic.text, tick().then(() => slot?.scrollIntoView({ block: "nearest" }));
+  });
+  const show = $derived(can && (talk || !!s.question || (hover && (!web || mouse.current)) || using || ui.reply === s.id || ui.mic?.id === s.id));
   const hint = $derived(s.state === "working" ? "Working: sent when this turn ends" : "Reply… (↑ recalls your last message)");
 </script>
 
 {#if can}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="slot" class:show class:flow={!!s.question} inert={!show} onfocusin={() => (using = true)} onfocusout={() => ((using = false), ui.reply === s.id && (ui.reply = null))}>
-    <Reply {s} {fail} focus={ui.reply === s.id} {hint} />
+  <div bind:this={slot} class="slot" class:show class:flow={!!s.question || talk} class:talk inert={!show} onfocusin={() => (using = true)} onfocusout={() => ((using = false), ui.reply === s.id && (ui.reply = null))}>
+    <Reply bind:this={reply} {s} {fail} multi={talk} focus={ui.reply === s.id} {hint} />
   </div>
+  {#if touch && ui.speech && !show}<button class="ghost talk-to" title="Dictate" aria-label="Dictate to {nick(s)}" onclick={(e) => (e.stopPropagation(), (ui.said = s.id), reply?.dictate())}><Icon name="microphone" size={16} /></button>{/if}
 {/if}
 
 <style>
@@ -33,5 +46,6 @@
   .slot:not(.flow) :global(.reply input) { padding: 1px 7px; font-size: 11.5px; line-height: 16px; }
   .slot:not(.flow) :global(.reply button) { padding: 1px 10px; font-size: 11px; line-height: 16px; }
   .slot.flow :global(.reply) { margin-top: 8px; }
+  .talk-to { min-width: 44px; min-height: 40px; margin: -12px -8px -12px 4px; } /* a thumb-sized target, without a thumb-sized line */
   @media (prefers-reduced-motion: reduce) { .slot { transition: none; } }
 </style>

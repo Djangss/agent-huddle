@@ -242,6 +242,12 @@ a.link:hover { color: var(--lime-text); }
 .inbox :is(.section, .sec-act) { padding-top: 14px; padding-bottom: 5px; }
 .inbox .section { padding-left: 8px; cursor: pointer; }
 .inbox > :first-child, .inbox > :first-child > * { padding-top: 6px; }
+/* Dictating from the list: what was said over the whole width, its buttons under it. */
+.slot.talk .reply { flex-wrap: wrap; }
+.slot.talk :is(textarea, .hears) { flex: 1 0 100%; }
+.slot.talk .hears { position: static; order: 2; flex-direction: row-reverse; justify-content: flex-end; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; } /* last, Discard on the left: away from where the thumb starts and stops */
+.slot.talk .attach { margin-right: auto; }
+.slot.talk .mic { order: 1; } /* on the right, like the microphone that opened it */
 .inbox.split .irow { display: flex; justify-content: center; padding: 6px 0; }
 .inbox.split .irow > :not(.m, .open) { display: none; }
 /* A mouse needs no 44 px, and a computer does not zoom into small fields: those two are for touch. */

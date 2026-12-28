@@ -64,6 +64,7 @@ Claude Code offers its speech to text only inside its own terminal. So while dic
 
 The web page records with the browser and does the rest like the desktop. What differs:
 
+- **From the list.** Each agent that can take a reply has a microphone in the list: on its card on a touch screen, on its row in the wide page. The words stay in a field there, to read and send. If the agent is open beside the list, its own field takes them.
 - **The way of the sound.** The page sends 16-bit mono sound over its own WebSocket, `GET /api/dictation`, to `huddled`. `huddled` plays it with `pw-cat` as a private PipeWire stream that no speaker plays and no program lists as a microphone. A second hidden session, in `$XDG_RUNTIME_DIR/agent-huddle-dictation-page`, listens to that stream only.
 - **Never the PC's microphone.** That session finds no other sound input: its ALSA configuration knows only PipeWire, PipeWire may link it to nothing but that stream, and PulseAudio is out of its reach. If the stream goes away, the recording ends.
 - **Its life.** The session starts at the tap (about a second: the page says to wait) and ends with the recording, with the connection, with the setting and with `huddled`. One page records at a time, next to the desktop: two hidden sessions at most.
