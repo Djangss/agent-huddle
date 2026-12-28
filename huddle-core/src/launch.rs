@@ -26,15 +26,16 @@ pub fn unique(name: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 /// tmux argv: every part separate, so the prompt may hold anything. `--` keeps a prompt that starts with `-` from reading as a flag.
-/// `agent` is `claude` or `codex`; Codex resumes with `codex resume --no-daemon [--model M] -- <id> [prompt]`.
+/// `agent` is `claude` or `codex`; Codex resumes with `codex resume --no-daemon -c … [--model M] -- <id> [prompt]`.
 /// `--no-daemon`: Codex otherwise runs hooks in its shared background server, whose pane and pid are not this session's.
+/// `check_for_update_on_startup=false`: the update dialog starts on "Update now", so a message's Enter updates Codex and closes it.
 pub fn argv(agent: &str, name: &str, dir: &str, model: &str, prompt: &str, resume: Option<&str>) -> Vec<String> {
     let mut a: Vec<String> = ["new-session", "-d", "-s", name, "-c", dir, agent].map(Into::into).to_vec();
     if agent == "codex" {
         if resume.is_some() {
             a.push("resume".into());
         }
-        a.push("--no-daemon".into());
+        a.extend(["--no-daemon", "-c", "check_for_update_on_startup=false"].map(Into::into));
         if !model.is_empty() {
             a.extend(["--model".into(), model.into()]);
         }
@@ -250,10 +251,10 @@ mod tests {
         assert_eq!(a[7..], ["--model", "haiku", "--", "-x; rm -rf $HOME"]);
         assert_eq!(argv("claude", "a", "/d", "", "", Some("0a1b2c3d-1111")), ["new-session", "-d", "-s", "a", "-c", "/d", "claude", "--resume", "0a1b2c3d-1111"]);
         let codex = |m, p, r| argv("codex", "a", "/d", m, p, r)[6..].to_vec();
-        assert_eq!(codex("", "", None), ["codex", "--no-daemon"]);
-        assert_eq!(codex("o3", "-x", None), ["codex", "--no-daemon", "--model", "o3", "--", "-x"]);
-        assert_eq!(codex("", "", Some("0a1b2c3d-1111")), ["codex", "resume", "--no-daemon", "--", "0a1b2c3d-1111"]);
-        assert_eq!(codex("o3", "go", Some("0a1b2c3d-1111")), ["codex", "resume", "--no-daemon", "--model", "o3", "--", "0a1b2c3d-1111", "go"]);
+        assert_eq!(codex("", "", None), ["codex", "--no-daemon", "-c", "check_for_update_on_startup=false"]);
+        assert_eq!(codex("o3", "-x", None), ["codex", "--no-daemon", "-c", "check_for_update_on_startup=false", "--model", "o3", "--", "-x"]);
+        assert_eq!(codex("", "", Some("0a1b2c3d-1111")), ["codex", "resume", "--no-daemon", "-c", "check_for_update_on_startup=false", "--", "0a1b2c3d-1111"]);
+        assert_eq!(codex("o3", "go", Some("0a1b2c3d-1111")), ["codex", "resume", "--no-daemon", "-c", "check_for_update_on_startup=false", "--model", "o3", "--", "0a1b2c3d-1111", "go"]);
     }
 
     #[test]

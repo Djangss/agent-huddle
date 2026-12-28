@@ -1012,7 +1012,7 @@ fn codex_interrupt_keeps_only_this_turn_and_preserves_launch_directory() {
     assert_eq!(resumed.exchanges, s.exchanges);
     assert_eq!(resumed.tmux_pane.as_deref(), Some("%42"));
     let args = huddle_core::launch::argv(s.agent.as_deref().unwrap(), "a", s.start_cwd.as_deref().unwrap(), "", "", Some(&id));
-    assert_eq!(&args[5..], ["/home/u/proj", "codex", "resume", "--no-daemon", "--", &id]);
+    assert_eq!(&args[5..], ["/home/u/proj", "codex", "resume", "--no-daemon", "-c", "check_for_update_on_startup=false", "--", &id]);
 }
 
 fn codex_run(n: usize) -> Vec<Session> {
@@ -1043,7 +1043,7 @@ fn close_fresh_codex_before_its_first_hook() {
     let mut cards = vec![];
     add_placeholder(&mut cards, "app-2", "/app", "%12", Some("codex"), 10);
     assert!(cards[0].ppid.is_none());
-    for command in ["codex --no-daemon", "codex --no-daemon --model test", "codex resume --no-daemon -- abc"] {
+    for command in ["codex --no-daemon", "codex --no-daemon -c check_for_update_on_startup=false", "codex --no-daemon --model test", "codex resume --no-daemon -- abc"] {
         let mut calls = vec![];
         let closed = act::close_codex_launcher(&cards[0], |args| {
             calls.push(args.join(" "));
