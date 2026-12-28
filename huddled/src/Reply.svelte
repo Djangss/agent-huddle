@@ -164,7 +164,7 @@
     if (at !== null) field?.setSelectionRange(at, at);
     return at !== null;
   };
-  const dictate = async () => {
+  export const dictate = async () => {
     if (mic) return finish();
     const at = field?.selectionStart ?? typed.length, end = field?.selectionEnd ?? at;
     if (!web || matchMedia("(hover: hover)").matches) field?.focus(); // on a touch screen the keyboard would open over the words

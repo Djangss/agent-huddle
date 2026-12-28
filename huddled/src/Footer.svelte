@@ -38,6 +38,8 @@
   .rest { position: relative; display: flex; flex: 1 0 auto; align-self: stretch; align-items: center; justify-content: flex-end; }
   .rest:focus-within { position: static; } /* typing: the reply field takes the whole line */
   .footer:has(.rest:focus-within) > :not(.rest) { visibility: hidden; }
+  .rest:has(:global(.slot.talk)) { flex: 1 1 100%; min-width: 0; } /* dictating on a phone: the field gets a line of its own */
+  .rest:has(:global(.slot.talk)) .meta { display: none; }
   .meta { display: inline-flex; align-items: center; gap: 0; flex: none; }
   .meta > span + span::before { content: "·"; margin: 0 5px; }
   .gauge { display: inline-flex; align-items: center; gap: 2px; }

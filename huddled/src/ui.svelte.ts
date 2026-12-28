@@ -16,6 +16,7 @@ export type Reading = { id: string; title: string; text?: string };
 export const ui = $state({ size: "compact",
   speech: false, mic: null as Mic | null, // dictation can run here, and the recording that runs
   talk: null as { id: string; open: boolean } | null, // a key starts or stops dictating: for the Reply field of the open agent, or of its card
+  said: null as string | null, // touch: the session last dictated to from its card, which keeps its field open until the words are sent
   attn: null as string | null, rest: 0, reply: null as string | null,
   hover: null as string | null, ask: { seq: 0, n: 0, id: "" }, last: "", sent: null as { id: string; queued: boolean } | null,
   drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]>,
