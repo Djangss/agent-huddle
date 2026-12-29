@@ -44,10 +44,11 @@ export function setDraft(id: string, field: "reply" | "ask", text: string, wait 
 }
 
 let starting: Promise<unknown> = Promise.resolve();
-/** Opens the microphone for a Reply field: the words go between `pre` and `post`. One at a time: another recording ends first, its words stay in its draft. */
-export async function startMic(id: string, pre: string, post: string, by: symbol, fail: (e: unknown) => void) {
+/** Opens the microphone for a Reply field: the words go between `pre` and `post`. One at a time: another recording ends first, its words stay in its draft.
+ *  A form without a session passes `id` "" and `put`: the words go there, and no draft is stored. */
+export async function startMic(id: string, pre: string, post: string, by: symbol, fail: (e: unknown) => void, put?: (text: string) => void) {
   if (ui.mic) await stopMic(fail); // no wait otherwise: a browser opens a microphone only inside the click
-  ui.mic = { id, seq: 0, pre, post, text: "", by, ending: false };
+  ui.mic = { id, seq: 0, pre, post, text: "", by, ending: false, put };
   const m = ui.mic;
   starting = (web ? record(id, (e) => heard(e, fail)) : invoke<number>("dictation_start", { id })).then((seq) => (m.seq = seq), (e) => ((ui.mic = null), fail(e)));
   await starting;
@@ -64,7 +65,7 @@ export function heard(e: { seq: number; text?: string; over?: boolean }, fail: (
 export function leaveMic(fail: (e: unknown) => void) {
   const m = ui.mic;
   if (!m) return;
-  if (m.text) setDraft(m.id, "reply", spliced(m).join(""), 0);
+  if (m.text) m.put ? m.put(spliced(m).join("")) : setDraft(m.id, "reply", spliced(m).join(""), 0);
   stopMic(fail);
 }
 
@@ -83,7 +84,7 @@ async function stop(fail: (e: unknown) => void, keep: boolean) {
   if (!keep) return null;
   const [text, wrong] = lastWords(m.text, got, note);
   const [before, after] = spliced({ ...m, text });
-  if (text) setDraft(m.id, "reply", before + after);
+  if (text) m.put ? m.put(before + after) : setDraft(m.id, "reply", before + after);
   if (wrong) fail(wrong);
   return wrong ? null : before.length;
 }

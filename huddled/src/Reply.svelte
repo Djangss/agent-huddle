@@ -218,8 +218,6 @@
 </form>
 
 <style>
-  .hears { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
-  @media (pointer: coarse) { .mic { min-width: 44px; min-height: 40px; } }
   .slash { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; padding: 4px; list-style: none; z-index: 5; max-height: min(60vh, 260px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .slash li { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 6px; font-size: 12px; cursor: pointer; min-height: 20px; }
   .slash li.on { background: var(--btn); }
@@ -234,9 +232,4 @@
   .multi:focus-within { border-color: var(--lime-text); }
   textarea { flex: 1; min-width: 0; box-sizing: border-box; max-height: calc(8lh + 10px); resize: none; background: none; color: var(--text); border: 0; outline: 0; padding: 5px 8px; font: inherit; line-height: 1.45; scrollbar-width: thin; }
   .multi .attach { min-width: 32px; align-self: center; }
-  .listening { color: var(--muted); } /* not final yet */
-  .mic.on { position: relative; border-radius: 999px; background: color-mix(in srgb, var(--lime) 18%, transparent); }
-  .mic.on::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, var(--lime) 30%, transparent); animation: hear 1.6s ease-out infinite; pointer-events: none; }
-  @keyframes hear { from { transform: scale(1); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .mic.on::after { animation: none; } }
 </style>

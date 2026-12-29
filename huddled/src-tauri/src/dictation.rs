@@ -343,7 +343,9 @@ pub fn dictation_ready(d: tauri::State<Dictation>) -> bool {
 #[tauri::command]
 pub async fn dictation_start(app: AppHandle, id: String) -> Result<u64, String> {
     gate(&app)?;
-    find(&app, &id)?;
+    if !id.is_empty() {
+        find(&app, &id)?; // "": the New session form, which has none yet
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let d = app.state::<Dictation>();
         let mut now = d.now.lock().unwrap();
