@@ -385,7 +385,7 @@ async fn dictate(State(w): State<Web>, Query(q): Query<DictateQuery>, h: HeaderM
     if !(8000..=48000).contains(&q.rate) {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    if !w.app.state::<dictation::Dictation>().page_ready.load(Ordering::Relaxed) || find(&w.app, &q.id).is_err() {
+    if !w.app.state::<dictation::Dictation>().page_ready.load(Ordering::Relaxed) || (!q.id.is_empty() && find(&w.app, &q.id).is_err()) { // "": the New session form
         return StatusCode::NOT_FOUND.into_response();
     }
     ws.max_message_size(SOUND_MAX).max_frame_size(SOUND_MAX).on_upgrade(move |s| record(s, w.app, q.rate))

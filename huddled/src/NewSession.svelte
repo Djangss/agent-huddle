@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { homeDir, invoke } from "./transport";
-  import { onMount, untrack } from "svelte";
+  import { homeDir, invoke, web } from "./transport";
+  import { onMount, tick, untrack } from "svelte";
+  import { spliced } from "./mic";
+  import { ui, startMic, stopMic } from "./ui.svelte";
   import Icon from "./Icon.svelte";
   import AgentMark from "./AgentMark.svelte";
   import Mascot from "./Mascot.svelte";
@@ -62,9 +64,48 @@
     }
     busy = false;
   }
+  // Dictation, as in a reply (Reply.svelte). No session yet: the words come back to `prompt`, never to a draft.
+  const me = Symbol();
+  const mic = $derived(ui.mic?.by === me ? ui.mic : null);
+  const listening = $derived(!!mic);
+  const shown = $derived(mic ? spliced(mic).join("") : prompt);
+  let field: HTMLTextAreaElement;
+  let gone = false;
+  $effect(() => () => { gone = true; if (ui.mic?.by === me) stopMic(fail, false); });
+  const finish = async (keep = true) => {
+    const at = await stopMic(fail, keep);
+    await tick();
+    if (at !== null && !gone) field.setSelectionRange(at, at);
+    return at !== null;
+  };
+  const dictate = async () => {
+    if (mic) return finish();
+    const at = field.selectionStart, end = field.selectionEnd;
+    if (!web || matchMedia("(hover: hover)").matches) field.focus(); // on a touch screen the keyboard would open over the words
+    await startMic("", prompt.slice(0, at), prompt.slice(end), me, fail, (t) => (prompt = t));
+    if (gone && ui.mic?.by === me) stopMic(fail, false); // closed while another recording was still ending
+  };
+  // The dictation key (App) stops this form's recording.
+  $effect(() => {
+    if (ui.talk && mic) (ui.talk = null), untrack(dictate);
+  });
+  // While it listens: Esc throws the recording away from anywhere in the form, Enter stops and starts, m stops. Other fields and buttons keep their keys.
+  const micKeys = (e: KeyboardEvent) => {
+    const stop = e.key === "m" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey;
+    if (!mic || (e.key !== "Enter" && e.key !== "Escape" && !stop)) return;
+    if (e.key !== "Escape" && e.target !== field && (e.target as HTMLElement).closest("input, textarea, button")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "Enter") submit();
+    else finish(stop);
+  };
+  const submit = async () => {
+    if (mic && !(await finish())) return; // what went wrong is on screen: the words wait in the field
+    if (!gone && !busy && isPath) go();
+  };
 </script>
 
-<svelte:window onpointerdown={(e) => { if (desk && project && !project.contains(e.target as Node)) close(); }} />
+<svelte:window onkeydowncapture={micKeys} onpointerdown={(e) => { if (desk && project && !project.contains(e.target as Node)) close(); }} />
 <div class="new" class:desktop={desk}>
   {#if desk}
     <div class="heading">
@@ -141,11 +182,18 @@
     <input id="model" class="field" placeholder={desk ? "Use agent default" : agent === "codex" ? "Model (optional, e.g. o3)" : "Model (optional, e.g. haiku)"} bind:value={model} />
   </div>
   {#if desk}<label for="prompt">First prompt <small>Optional</small></label>{/if}
-  <textarea id="prompt" class="field" rows={desk ? 5 : 2} placeholder={desk ? "What should the agent work on?" : "First prompt (optional)"} bind:value={prompt}
-    onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.preventDefault(), !busy && isPath && go())}></textarea>
+  <div class="prompt">
+    <textarea id="prompt" class="field" class:listening bind:this={field} bind:value={() => shown, (v) => (prompt = v)} readonly={listening} rows={desk ? 5 : 2} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : desk ? "What should the agent work on?" : "First prompt (optional)"}
+      onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.preventDefault(), submit())} {@attach (el) => { void shown; if (listening) el.scrollTop = el.scrollHeight; }}></textarea>
+    {#if ui.speech}<button type="button" class="ghost mic" class:on={listening} disabled={busy || mic?.ending} aria-pressed={listening} title={listening ? "Stop (m), Esc discards" : "Dictate (m)"} aria-label={listening ? "Stop dictating" : "Dictate"} onmousedown={(e) => e.preventDefault()} onclick={dictate}><Icon name="microphone" size={16} /></button>{/if}
+    {#if web && mic}
+      <!-- A touch screen has no Esc, and shows no tooltip. -->
+      <div class="hears popup"><span role="status">{mic.ending ? "Writing the last words" : mic.seq ? "Listening" : "Starting: wait to speak"}. Your voice goes to Anthropic.</span><button type="button" class="btn" disabled={mic.ending} onclick={() => finish(false)}>Discard</button></div>
+    {/if}
+  </div>
   <div class="actions">
     {#if desk}<button class="ghost cancel" disabled={busy} onclick={done}>Cancel</button>{/if}
-    <button class="btn primary go" disabled={busy || !isPath} onclick={go}>
+    <button class="btn primary go" disabled={busy || !isPath} onclick={submit}>
       {busy ? "Starting…" : agent === "codex" ? "Start Codex" : "Start Claude Code"}
       {#if desk}<Icon name="arrow-right" size={18} />{/if}
     </button>
@@ -154,7 +202,8 @@
 
 <style>
   .new { display: flex; flex-direction: column; gap: 8px; padding: 0 8px; min-height: 0; overflow-y: auto; }
-  textarea { resize: none; }
+  textarea { flex: 1; min-width: 0; resize: none; }
+  .prompt { position: relative; display: flex; gap: 6px; align-items: flex-end; }
   .opts { display: flex; flex-direction: column; flex: 1; min-height: 120px; max-height: 260px; overflow-y: auto; scrollbar-width: thin; }
   .opts > * { flex-shrink: 0; } /* rows must not be squashed to 0 px when the list overflows */
   .opts button { text-align: left; background: none; border: 0; color: var(--muted); font: inherit; padding: 4px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
