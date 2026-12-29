@@ -1,4 +1,5 @@
 import { invoke, web } from "./transport";
+import { tickKey } from "./ticks";
 import { lastWords, spliced, type Mic } from "./mic";
 import { endRecord, record } from "./webmic";
 import type { Session } from "./types";
@@ -20,6 +21,7 @@ export const ui = $state({ size: "compact",
   attn: null as string | null, rest: 0, reply: null as string | null,
   hover: null as string | null, ask: { seq: 0, n: 0, id: "" }, last: "", sent: null as { id: string; queued: boolean } | null,
   drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]>,
+  attached: {} as Record<string, boolean>, // same key: the ticks go with the next Send
   drafts: {} as Record<string, string>, // "<session id>:reply" or ":ask" -> text
   picks: {} as Record<string, Record<string, string[]>>, // session id -> question text -> options picked, not sent yet: the card, the open agent and the queue show the same
   draft: null as string | null, // the session whose Reply field holds text: the page must not leave it by itself
@@ -115,4 +117,10 @@ export function hoverCard(card: HTMLElement | null) {
   ui.hover = id;
   const a = document.activeElement;
   if (card && a instanceof HTMLInputElement && !a.value && !card.contains(a)) a.blur();
+}
+
+/** The ticks that go with this session's next reply, or null: none while a request is open. */
+export function ticked(s: Session) {
+  const key = tickKey(s), done = ui.checks[key];
+  return !s.pending && ui.attached[key] && done?.some(Boolean) ? done : null;
 }

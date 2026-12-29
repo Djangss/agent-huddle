@@ -3,7 +3,8 @@
   import Icon from "./Icon.svelte";
   import type { Session } from "./types";
   import { spliced } from "./mic";
-  import { ui, setDraft, history, pushHistory, startMic, stopMic } from "./ui.svelte";
+  import { ui, setDraft, history, pushHistory, startMic, stopMic, ticked } from "./ui.svelte";
+  import { isCommand, tickKey, verdict, withTicks } from "./ticks";
   import { tick, untrack } from "svelte";
   let { s, fail, focus = false, hint = "Reply…", multi = false }: { s: Session; fail: (e: unknown) => void; focus?: boolean; hint?: string; multi?: boolean } = $props();
   // The draft lives in `ui` and huddled: switching sessions unmounts this field, a reload clears the page.
@@ -91,7 +92,7 @@
   // multi: grows to 8 lines, Enter sends, Shift+Enter starts a line.
   const keys = (e: KeyboardEvent) => {
     if (micKeys(e) || menu(e)) return;
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) e.preventDefault(), typed.trim() && send();
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) e.preventDefault(), send();
     else recall(e);
   };
   const grow = (el: HTMLTextAreaElement) => {
@@ -101,12 +102,14 @@
     if (mic) el.scrollTop = el.scrollHeight;
   };
   const send = () => {
-    const text = typed;
+    const text = typed, key = tickKey(s), line = ticks ? verdict(s.todo, ticks) : "";
+    if (!text.trim() && !line) return;
+    if (line) ui.attached[key] = false;
     typed = "";
     back = -1; // cleared before the call so Enter + Send cannot send it twice
-    invoke<boolean>("say", { id: s.id, text }) // true: queued until the turn ends
-      .then((queued) => (pushHistory(s.id, text), (ui.sent = { id: s.id, queued })))
-      .catch((e) => ((typed = text), fail(e)));
+    invoke<boolean>("say", { id: s.id, text: withTicks(line, text) }) // true: queued until the turn ends
+      .then((queued) => (text.trim() && pushHistory(s.id, text), (ui.sent = { id: s.id, queued })))
+      .catch((e) => ((typed = text), line && (ui.attached[key] = true), fail(e)));
   };
   // Attachments go in as paths: Claude Code reads the file itself. Quoted when they hold a space (tested in a live pane).
   let field = $state<HTMLInputElement | HTMLTextAreaElement>();
@@ -156,6 +159,8 @@
   const mic = $derived(ui.mic?.id === s.id ? ui.mic : null);
   const listening = $derived(!!mic);
   const shown = $derived(mic ? spliced(mic).join("") : typed);
+  // The ticks Send takes along; a command goes alone and keeps them for the next message.
+  const ticks = $derived(isCommand(shown) ? null : ticked(s));
   const me = Symbol(); // the field that opened the microphone closes it when it goes away
   $effect(() => () => { if (ui.mic?.by === me) stopMic(fail); });
   const finish = async (keep = true) => {
@@ -188,7 +193,7 @@
   const submit = async () => {
     const id = s.id;
     if (mic && !(await finish())) return; // what went wrong is on screen: the words wait in the field
-    if (s.id === id && typed.trim()) send(); // another agent by now: the text waits in the first one's draft
+    if (s.id === id) send(); // another agent by now: the text waits in the first one's draft
   };
   // Files dropped on this session's card (App routes the drop here).
   $effect(() => {
@@ -198,12 +203,13 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
-<form class="reply" class:multi onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), submit())}>
+<form class="reply" class:multi class:ticked={!!ticks} onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), submit())}>
+  {#if ticks}<span class="ticks">✓ {s.todo.filter((_, i) => ticks[i]).length} of {s.todo.length} verified<button type="button" class="ghost" title="Send without the checklist" aria-label="Detach the checklist" onmousedown={(e) => e.preventDefault()} onclick={() => (ui.attached[tickKey(s)] = false)}>✕</button></span>{/if}
   {#if multi}<textarea bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} class:listening rows="1" onpaste={paste} onfocus={() => (focused = true)} onblur={() => ((focused = false), ui.reply === s.id && (ui.reply = null))} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : hint} aria-label={hint} title="Enter sends, Shift+Enter starts a new line" onkeydown={keys} {@attach (el) => { if (focus) el.focus(); }} {@attach grow}></textarea>
   {:else}<input class="field" class:listening bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} onpaste={paste} onfocus={() => (focused = true)} onblur={() => (focused = false)} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : hint} title={hint} onkeydown={recall} {@attach (el) => { if (focus) el.focus(); }} {@attach (el) => { void shown; if (listening) el.scrollLeft = el.scrollWidth; }} />{/if}
   {#if web}<label class="attach" title="Attach photos or files" aria-label="Attach photos or files"><Icon name="paper-clip" size={18} /><input type="file" multiple onchange={pick} /></label>{/if}
   {#if ui.speech}<button type="button" class="ghost mic" class:on={listening} disabled={mic?.ending} aria-pressed={listening} title={listening ? "Stop (m), Esc discards" : "Dictate (m)"} aria-label={listening ? "Stop dictating" : "Dictate"} onmousedown={(e) => e.preventDefault()} onclick={dictate}><Icon name="microphone" size={16} /></button>{/if}
-  <button class="btn primary" disabled={!shown.trim()}>Send</button>
+  <button class="btn primary" disabled={!shown.trim() && !ticks}>Send</button>
   {#if web && mic}
     <!-- A touch screen has no Esc, and shows no tooltip. -->
     <div class="hears popup"><span role="status">{mic.ending ? "Writing the last words" : mic.seq ? "Listening" : "Starting: wait to speak"}. Your voice goes to Anthropic.</span><button type="button" class="btn" disabled={mic.ending} onclick={() => finish(false)}>Discard</button></div>
@@ -228,6 +234,9 @@
   .slash i { font-style: normal; font-size: 10px; color: var(--soft); background: var(--btn); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
   .reply { position: relative; display: flex; gap: 6px; margin-top: 8px; }
   input { flex: 1; min-width: 0; }
+  .ticked { flex-wrap: wrap; }
+  .ticks { flex: 1 0 100%; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--lime-text); }
+  @media (pointer: coarse) { .ticks button { min-width: 44px; min-height: 32px; } }
   .attach { display: grid; place-items: center; min-width: 44px; color: var(--text); cursor: pointer; }
   .attach input { display: none; }
   .multi { margin: 0; align-items: flex-end; background: var(--well); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }

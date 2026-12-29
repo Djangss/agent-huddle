@@ -37,7 +37,8 @@
   .footer :global(.chips) { margin: 0; }
   .rest { position: relative; display: flex; flex: 1 0 auto; align-self: stretch; align-items: center; justify-content: flex-end; }
   .rest:focus-within { position: static; } /* typing: the reply field takes the whole line */
-  .footer:has(.rest:focus-within) > :not(.rest) { visibility: hidden; }
+  .footer:has(.rest:focus-within):not(:has(:global(.slot.own))) > :not(.rest) { visibility: hidden; }
+  .rest:has(:global(.slot.own)) { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; } /* ticks attached: the field goes under the meta */
   .rest:has(:global(.slot.talk)) { flex: 1 1 100%; min-width: 0; } /* dictating on a phone: the field gets a line of its own */
   .rest:has(:global(.slot.talk)) .meta { display: none; }
   .meta { display: inline-flex; align-items: center; gap: 0; flex: none; }
