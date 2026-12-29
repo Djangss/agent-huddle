@@ -1,5 +1,5 @@
-/** A recording for the Reply fields of session `id` (its card and its open view show the same one): the draft before and after the cursor, the words heard so far, and the field that opened it (`by`). */
-export type Mic = { id: string; seq: number; pre: string; post: string; text: string; by: symbol; ending: boolean };
+/** A recording for the Reply fields of session `id` (its card and its open view show the same one), or with `id` "" and `put` for a field with no session yet: the draft before and after the cursor, the words heard so far, and the field that opened it (`by`). */
+export type Mic = { id: string; seq: number; pre: string; post: string; text: string; by: symbol; ending: boolean; put?: (text: string) => void };
 
 /** The draft with the words in it, cut where the cursor goes: after them. Spaces go in where they lack. */
 export function spliced(m: Pick<Mic, "pre" | "post" | "text">): [string, string] {

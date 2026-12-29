@@ -267,3 +267,12 @@ a.link:hover { color: var(--lime-text); }
 .web .code .run { display: none; } /* Run / Play open a terminal on the PC… */
 .web.term .code .run { display: grid; } /* …or the web terminal, when remote.terminal is on */
 .web .pop.up { top: env(safe-area-inset-top); right: env(safe-area-inset-right); }
+
+/* Dictation: the reply field and the New session form. */
+.hears { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 0 4px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+@media (pointer: coarse) { .mic { min-width: 44px; min-height: 40px; } }
+:is(textarea, input).listening:read-only { color: var(--muted); } /* not final yet */
+.mic.on { position: relative; border-radius: 999px; background: color-mix(in srgb, var(--lime) 18%, transparent); }
+.mic.on::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, var(--lime) 30%, transparent); animation: hear 1.6s ease-out infinite; pointer-events: none; }
+@keyframes hear { from { transform: scale(1); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mic.on::after { animation: none; } }

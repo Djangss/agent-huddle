@@ -169,7 +169,7 @@ Open the HTTPS address, sign in, then **Add to Home Screen** (iOS Safari: Share;
 
 ## Dictation
 
-With `dictation = true` on the PC ([CONFIG.md](CONFIG.md)) the reply box in the page has a microphone. **Your voice goes to the PC, and from there to Anthropic**: the page says so while it listens. It can be switched on only at the PC. How it works: [Dictation on the phone](HOW-IT-WORKS.md#dictation-on-the-phone).
+With `dictation = true` on the PC ([CONFIG.md](CONFIG.md)) the reply box and the first prompt of a new session in the page have a microphone. **Your voice goes to the PC, and from there to Anthropic**: the page says so while it listens. It can be switched on only at the PC. How it works: [Dictation on the phone](HOW-IT-WORKS.md#dictation-on-the-phone).
 
 No button? The page must be open over HTTPS (or on localhost), and the PC needs `pw-cat`. "The microphone is blocked for this page" means that the browser or a proxy header refused it.
 
@@ -179,7 +179,7 @@ No button? The page must be open over HTTPS (or on localhost), and the PC needs 
 - if it sets `Permissions-Policy`, allow `microphone=(self)`;
 - if it sets a `Content-Security-Policy`, allow scripts from `'self'` and connections to `'self'` and to `wss://` on your own address.
 
-The socket has the locks above, and more: a request without an `Origin` is refused as well (403), an unknown session gets 404, a message over 16 KiB or more sound than real time ends the recording, one page records at a time, and nothing starts on the PC before all checks have passed.
+The socket has the locks above, and more: a request without an `Origin` is refused as well (403), an unknown session gets 404 (no session, an empty `id`, is the New session form), a message over 16 KiB or more sound than real time ends the recording, one page records at a time, and nothing starts on the PC before all checks have passed.
 
 ## Notifications (Web Push)
 

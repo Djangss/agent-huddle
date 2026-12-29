@@ -1,4 +1,5 @@
 import { invoke, web } from "./transport";
+import { tickKey } from "./ticks";
 import { lastWords, spliced, type Mic } from "./mic";
 import { endRecord, record } from "./webmic";
 import type { Session } from "./types";
@@ -20,6 +21,7 @@ export const ui = $state({ size: "compact",
   attn: null as string | null, rest: 0, reply: null as string | null,
   hover: null as string | null, ask: { seq: 0, n: 0, id: "" }, last: "", sent: null as { id: string; queued: boolean } | null,
   drop: null as { id: string; paths: string[] } | null, checks: {} as Record<string, boolean[]>,
+  attached: {} as Record<string, boolean>, // same key: the ticks go with the next Send
   drafts: {} as Record<string, string>, // "<session id>:reply" or ":ask" -> text
   picks: {} as Record<string, Record<string, string[]>>, // session id -> question text -> options picked, not sent yet: the card, the open agent and the queue show the same
   draft: null as string | null, // the session whose Reply field holds text: the page must not leave it by itself
@@ -44,10 +46,11 @@ export function setDraft(id: string, field: "reply" | "ask", text: string, wait 
 }
 
 let starting: Promise<unknown> = Promise.resolve();
-/** Opens the microphone for a Reply field: the words go between `pre` and `post`. One at a time: another recording ends first, its words stay in its draft. */
-export async function startMic(id: string, pre: string, post: string, by: symbol, fail: (e: unknown) => void) {
+/** Opens the microphone for a Reply field: the words go between `pre` and `post`. One at a time: another recording ends first, its words stay in its draft.
+ *  A form without a session passes `id` "" and `put`: the words go there, and no draft is stored. */
+export async function startMic(id: string, pre: string, post: string, by: symbol, fail: (e: unknown) => void, put?: (text: string) => void) {
   if (ui.mic) await stopMic(fail); // no wait otherwise: a browser opens a microphone only inside the click
-  ui.mic = { id, seq: 0, pre, post, text: "", by, ending: false };
+  ui.mic = { id, seq: 0, pre, post, text: "", by, ending: false, put };
   const m = ui.mic;
   starting = (web ? record(id, (e) => heard(e, fail)) : invoke<number>("dictation_start", { id })).then((seq) => (m.seq = seq), (e) => ((ui.mic = null), fail(e)));
   await starting;
@@ -64,7 +67,7 @@ export function heard(e: { seq: number; text?: string; over?: boolean }, fail: (
 export function leaveMic(fail: (e: unknown) => void) {
   const m = ui.mic;
   if (!m) return;
-  if (m.text) setDraft(m.id, "reply", spliced(m).join(""), 0);
+  if (m.text) m.put ? m.put(spliced(m).join("")) : setDraft(m.id, "reply", spliced(m).join(""), 0);
   stopMic(fail);
 }
 
@@ -83,7 +86,7 @@ async function stop(fail: (e: unknown) => void, keep: boolean) {
   if (!keep) return null;
   const [text, wrong] = lastWords(m.text, got, note);
   const [before, after] = spliced({ ...m, text });
-  if (text) setDraft(m.id, "reply", before + after);
+  if (text) m.put ? m.put(before + after) : setDraft(m.id, "reply", before + after);
   if (wrong) fail(wrong);
   return wrong ? null : before.length;
 }
@@ -115,4 +118,10 @@ export function hoverCard(card: HTMLElement | null) {
   ui.hover = id;
   const a = document.activeElement;
   if (card && a instanceof HTMLInputElement && !a.value && !card.contains(a)) a.blur();
+}
+
+/** The ticks that go with this session's next reply, or null: none while a request is open. */
+export function ticked(s: Session) {
+  const key = tickKey(s), done = ui.checks[key];
+  return !s.pending && ui.attached[key] && done?.some(Boolean) ? done : null;
 }

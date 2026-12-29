@@ -4,17 +4,19 @@
   import { ui } from "./ui.svelte";
   import { untrack } from "svelte";
   import { links } from "./md";
+  import { tickKey, verdict } from "./ticks";
   // `can`: the session takes text now (same condition as the Reply field).
   let { s, can, fail }: { s: Session; can: boolean; fail: (e: unknown) => void } = $props();
   // Shared by the card and the detail; keyed by the list, which changes with the next Stop (that remounts this).
-  const key = untrack(() => `${s.id}\n${s.todo.join("\n")}`);
+  const key = untrack(() => tickKey(s));
   ui.checks[key] ??= [];
   const done = ui.checks[key]; // read back: the store's reactive proxy, not the plain [] just assigned
   const verified = () => {
-    const pick = (on: boolean) => s.todo.filter((_, i) => !!done[i] === on).join(", ") || "none";
-    invoke("say", { id: s.id, text: `verified: ${pick(true)}; not done: ${pick(false)}` })
+    const was = ui.attached[key];
+    ui.attached[key] = false; // sent here: the next reply must not carry it again
+    invoke("say", { id: s.id, text: verdict(s.todo, done) })
       .then(() => (ui.sent = { id: s.id, queued: false }))
-      .catch(fail);
+      .catch((e) => ((ui.attached[key] = was), fail(e)));
   };
 </script>
 
@@ -23,9 +25,10 @@
   <div class="head">For you</div>
   {#each s.todo as item, i}
     <!-- a link opens in the browser and leaves the checkbox alone -->
-    <label><input type="checkbox" bind:checked={done[i]} /> <span>{#each links(item) as p}{#if p.url}<a class="link" href={p.url} title={p.url} target="_blank" rel="noopener noreferrer">{p.text}</a>{:else}{p.text}{/if}{/each}</span></label>
+    <label><input type="checkbox" bind:checked={done[i]} onchange={() => (ui.attached[key] = true)} /> <span>{#each links(item) as p}{#if p.url}<a class="link" href={p.url} title={p.url} target="_blank" rel="noopener noreferrer">{p.text}</a>{:else}{p.text}{/if}{/each}</span></label>
   {/each}
-  <button class="btn primary" disabled={!can} title={can ? "" : "This session cannot take text now: answer in the terminal"} onclick={verified}>Verified</button>
+  <!-- with text in the reply field, Send takes the ticks along -->
+  {#if !ui.drafts[`${s.id}:reply`]?.trim()}<button class="btn primary" disabled={!can} title={can ? "" : "This session cannot take text now: answer in the terminal"} onclick={verified}>Verified</button>{/if}
 </div>
 
 <style>
