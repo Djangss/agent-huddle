@@ -81,7 +81,7 @@ From 900 px wide the page works like an inbox: a sidebar, the list, and the open
 - **Story:** one chapter per message, with what the agent looked at, changed, ran, checked, decided and delivered. The line above it shows the stages that happened (issue, plan, code, tests, PR, CI, merge); click one to see its step. It comes from hook events by fixed rules: nothing is summarized or guessed. Tests marked `?` ran before the last change, did not finish, or had their result hidden by a pipe. The PC keeps the last 20 messages per session in `~/.local/state/agent-huddle/story/`, without tool output, and deletes files untouched for 30 days when huddled starts.
 - **Reply:** Enter sends, Shift+Enter starts a new line, Esc leaves the field and keeps the text.
 
-Press `?` for all keys. To give the agent more room:
+Press `?` for all keys, and to change them in this browser. To give the agent more room:
 
 | Key | Button | What it does |
 |---|---|---|

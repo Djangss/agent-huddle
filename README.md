@@ -63,9 +63,9 @@ Choose **Codex** in **New session** for a dedicated tmux pane. An external sessi
 
 ### Keyboard
 
-The same keys work in the widget, on the desktop page and on a phone with a keyboard. Press `?` to list them. They need the focus to be on Huddle and not in a text field, and they act on the open agent, else on the highlighted card: the one you moved to with the arrows or point at, whichever came last.
+The same keys work in the widget, on the desktop page and on a phone with a keyboard. Press `?` to list them, and click one there to change it: any key or combination, on this device only; a key already in use swaps with it. Arrows, Enter, Esc, Tab, Space and 1-9 stay as they are. The keys need the focus to be on Huddle and not in a text field, and they act on the open agent, else on the highlighted card: the one you moved to with the arrows or point at, whichever came last.
 
-| Keys | Does |
+| Keys (defaults) | Does |
 |---|---|
 | ↓ / ↑ or j / k | Move over the cards (an open detail follows) |
 | Enter, 1-9 | Open the highlighted, or the Nth, card. On an open question, 1-9 pick an option and Enter sends it (also from the "Other…" field, and from the card once an option is picked) |

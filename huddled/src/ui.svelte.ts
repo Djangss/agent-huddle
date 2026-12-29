@@ -2,6 +2,7 @@ import { invoke, web } from "./transport";
 import { tickKey } from "./ticks";
 import { lastWords, spliced, type Mic } from "./mic";
 import { endRecord, record } from "./webmic";
+import { keyOf, parseKeys, type Keys } from "./keys";
 import type { Session } from "./types";
 
 /** What the reader shows: a plan (`text`), or the file at path `title` of session `id`. */
@@ -15,6 +16,7 @@ export type Reading = { id: string; title: string; text?: string };
 // `term`: the web terminal (remote.terminal); `on` when the PC allows it.
 // `attn` is the oldest needs-you session (the others look at its card); `rest` ticks when nothing needs you any more (everyone yawns).
 export const ui = $state({ size: "compact",
+  keys: parseKeys((() => { try { return localStorage.getItem("keys"); } catch { return null; } })()), // the shortcuts moved on this device
   speech: false, mic: null as Mic | null, // dictation can run here, and the recording that runs
   talk: null as { id: string; open: boolean } | null, // a key starts or stops dictating: for the Reply field of the open agent, or of its card
   said: null as string | null, // touch: the session last dictated to from its card, which keeps its field open until the words are sent
@@ -30,6 +32,13 @@ export const ui = $state({ size: "compact",
   read: null as Reading | null, // web: the open reader
   // web terminal: shown or not, and a command a Run / Play button wants typed in a new shell
   term: { on: false, open: false, req: null as { cmd: string; go: boolean; id: string | null; tab?: string } | null } });
+
+/** The key that runs an action now, for labels. */
+export const keyName = (action: string) => keyOf(ui.keys, action);
+export function setKeys(keys: Keys) {
+  ui.keys = keys;
+  try { localStorage.setItem("keys", JSON.stringify(keys)); } catch {}
+}
 
 /** Unsent text lives in huddled (`Session.drafts`), so the widget and the phone share it and it survives a restart. */
 const touched: Record<string, number> = {};
