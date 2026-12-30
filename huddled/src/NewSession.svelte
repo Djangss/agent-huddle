@@ -2,7 +2,8 @@
   import { homeDir, invoke, web } from "./transport";
   import { onMount, tick, untrack } from "svelte";
   import { spliced } from "./mic";
-  import { ui, startMic, stopMic } from "./ui.svelte";
+  import { keyName, ui, startMic, stopMic } from "./ui.svelte";
+  import { action, pressed } from "./keys";
   import Icon from "./Icon.svelte";
   import AgentMark from "./AgentMark.svelte";
   import Mascot from "./Mascot.svelte";
@@ -91,7 +92,7 @@
   });
   // While it listens: Esc throws the recording away from anywhere in the form, Enter stops and starts, m stops. Other fields and buttons keep their keys.
   const micKeys = (e: KeyboardEvent) => {
-    const stop = e.key === "m" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey;
+    const stop = action(ui.keys, pressed(e)) === "m" && !e.repeat;
     if (!mic || (e.key !== "Enter" && e.key !== "Escape" && !stop)) return;
     if (e.key !== "Escape" && e.target !== field && (e.target as HTMLElement).closest("input, textarea, button")) return;
     e.preventDefault();
@@ -185,7 +186,7 @@
   <div class="prompt">
     <textarea id="prompt" class="field" class:listening bind:this={field} bind:value={() => shown, (v) => (prompt = v)} readonly={listening} rows={desk ? 5 : 2} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : desk ? "What should the agent work on?" : "First prompt (optional)"}
       onkeydown={(e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.preventDefault(), submit())} {@attach (el) => { void shown; if (listening) el.scrollTop = el.scrollHeight; }}></textarea>
-    {#if ui.speech}<button type="button" class="ghost mic" class:on={listening} disabled={busy || mic?.ending} aria-pressed={listening} title={listening ? "Stop (m), Esc discards" : "Dictate (m)"} aria-label={listening ? "Stop dictating" : "Dictate"} onmousedown={(e) => e.preventDefault()} onclick={dictate}><Icon name="microphone" size={16} /></button>{/if}
+    {#if ui.speech}<button type="button" class="ghost mic" class:on={listening} disabled={busy || mic?.ending} aria-pressed={listening} title={listening ? `Stop (${keyName("m")}), Esc discards` : `Dictate (${keyName("m")})`} aria-label={listening ? "Stop dictating" : "Dictate"} onmousedown={(e) => e.preventDefault()} onclick={dictate}><Icon name="microphone" size={16} /></button>{/if}
     {#if web && mic}
       <!-- A touch screen has no Esc, and shows no tooltip. -->
       <div class="hears popup"><span role="status">{mic.ending ? "Writing the last words" : mic.seq ? "Listening" : "Starting: wait to speak"}. Your voice goes to Anthropic.</span><button type="button" class="btn" disabled={mic.ending} onclick={() => finish(false)}>Discard</button></div>
