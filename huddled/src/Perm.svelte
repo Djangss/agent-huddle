@@ -3,7 +3,7 @@
   import { paintRisky } from "./code";
   import { md } from "./md";
   import { web } from "./transport";
-  import { ui } from "./ui.svelte";
+  import { keyName, ui } from "./ui.svelte";
   // part: the desktop page shows what is asked in full in the page, and keeps the buttons in view under it.
   let { s, answer, part }: { s: Session; answer: (id: string, choice: string) => void; part?: "what" | "buttons" } = $props();
   const risky = $derived(s.pending?.kind === "risky");
@@ -42,9 +42,9 @@
   {/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   {#if part !== "what"}<div class="pills" class:big={part} onclick={(e) => e.stopPropagation()}>
-    <button class="btn primary allow" class:danger={risky || armed} class:armed onclick={go("allow")}>{plan ? "Approve" : armed ? "Confirm allow" : "Allow"}{#if part}<kbd>a</kbd>{/if}</button>
+    <button class="btn primary allow" class:danger={risky || armed} class:armed onclick={go("allow")}>{plan ? "Approve" : armed ? "Confirm allow" : "Allow"}{#if part}<kbd>{keyName("a")}</kbd>{/if}</button>
     {#if s.pending.rule}<button class="btn" title="Allow and add the rule {s.pending.rule}" onclick={go("always")}>Always</button>{/if}
-    <button class="btn" onclick={go(plan ? "keep" : "deny")}>{plan ? "Keep planning" : "Deny"}{#if part}<kbd>d</kbd>{/if}</button>
+    <button class="btn" onclick={go(plan ? "keep" : "deny")}>{plan ? "Keep planning" : "Deny"}{#if part}<kbd>{keyName("d")}</kbd>{/if}</button>
     {#if !web}<button class="btn" onclick={go("terminal")}>In terminal</button>{/if}
   </div>{/if}
 {/if}

@@ -3,7 +3,8 @@
   import Icon from "./Icon.svelte";
   import type { Session } from "./types";
   import { spliced } from "./mic";
-  import { ui, setDraft, history, pushHistory, startMic, stopMic, ticked } from "./ui.svelte";
+  import { keyName, ui, setDraft, history, pushHistory, startMic, stopMic, ticked } from "./ui.svelte";
+  import { action, pressed } from "./keys";
   import { isCommand, tickKey, verdict, withTicks } from "./ticks";
   import { isPic, joined, split } from "./pics";
   import Pics from "./Pics.svelte";
@@ -193,9 +194,9 @@
     const t = ui.talk;
     if (t && (ui.mic ? ui.mic.by === me : t.id === s.id && t.open === !!multi)) (ui.talk = null), untrack(dictate);
   });
-  // While it listens: Enter stops and sends, Esc throws the recording away, m stops. The field takes no typing meanwhile.
+  // While it listens: Enter stops and sends, Esc throws the recording away, the dictation key stops. The field takes no typing meanwhile.
   const micKeys = (e: KeyboardEvent) => {
-    const stop = e.key === "m" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey; // held down, it would stop what it just started
+    const stop = action(ui.keys, pressed(e)) === "m" && !e.repeat; // held down, it would stop what it just started
     if (!mic || (e.key !== "Enter" && e.key !== "Escape" && !stop)) return false;
     e.preventDefault();
     e.stopPropagation();
@@ -222,7 +223,7 @@
   {#if multi}<textarea bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} class:listening rows="1" onpaste={paste} onfocus={() => (focused = true)} onblur={() => ((focused = false), ui.reply === s.id && (ui.reply = null))} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : hint} aria-label={hint} title="Enter sends, Shift+Enter starts a new line" onkeydown={keys} {@attach (el) => { if (focus) el.focus(); }} {@attach grow}></textarea>
   {:else}<input class="field" class:listening bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} onpaste={paste} onfocus={() => (focused = true)} onblur={() => (focused = false)} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : hint} title={hint} onkeydown={recall} {@attach (el) => { if (focus) el.focus(); }} {@attach (el) => { void shown; if (listening) el.scrollLeft = el.scrollWidth; }} />{/if}
   {#if web}<label class="attach" title="Attach photos or files" aria-label="Attach photos or files"><Icon name="paper-clip" size={18} /><input type="file" multiple onchange={pick} /></label>{/if}
-  {#if ui.speech}<button type="button" class="ghost mic" class:on={listening} disabled={mic?.ending} aria-pressed={listening} title={listening ? "Stop (m), Esc discards" : "Dictate (m)"} aria-label={listening ? "Stop dictating" : "Dictate"} onmousedown={(e) => e.preventDefault()} onclick={dictate}><Icon name="microphone" size={16} /></button>{/if}
+  {#if ui.speech}<button type="button" class="ghost mic" class:on={listening} disabled={mic?.ending} aria-pressed={listening} title={listening ? `Stop (${keyName("m")}), Esc discards` : `Dictate (${keyName("m")})`} aria-label={listening ? "Stop dictating" : "Dictate"} onmousedown={(e) => e.preventDefault()} onclick={dictate}><Icon name="microphone" size={16} /></button>{/if}
   <button class="btn primary" disabled={!shown.trim() && !pics.length && !ticks}>Send</button>
   {#if web && mic}
     <!-- A touch screen has no Esc, and shows no tooltip. -->

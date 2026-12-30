@@ -467,11 +467,8 @@ fn question(msg: &str) -> Option<String> {
     Some(short(&format!("{}?", body[start..].trim_matches(md)), 200))
 }
 
-const TODO_ITEMS: usize = 8;
-const TODO_LEN: usize = 120;
-
 /// Items of the LAST `<huddle-todo>` block of a reply (text may follow it; blocks inside ``` fences and unclosed blocks are ignored).
-/// Items are `- ` or `- [ ] ` lines, trimmed and capped. Empty when there is no block or the last one has no items.
+/// Items are `- ` or `- [ ] ` lines, trimmed, never cut: the checklist takes the block's place in the reply. Empty when there is no block or the last one has no items.
 fn todo(msg: &str) -> Vec<String> {
     // Tags may sit anywhere (same line as items or prose); fenced code and `inline` mentions are examples, not requests.
     let (mut fenced, mut text) = (false, String::new());
@@ -497,8 +494,7 @@ fn todo(msg: &str) -> Vec<String> {
                 ["[ ]", "[x]", "[X]"].iter().find_map(|b| i.strip_prefix(b)).unwrap_or(i).trim()
             })
             .filter(|i| !i.is_empty())
-            .take(TODO_ITEMS)
-            .map(|i| short(i, TODO_LEN))
+            .map(Into::into)
             .collect();
     }
     vec![]
@@ -797,7 +793,7 @@ impl Session {
             _ if kind == "risky" => "risky command".into(),
             _ if self.pending.is_some() && self.id.starts_with(PLACEHOLDER) => "trust this folder?".into(),
             _ if self.pending.is_some() => "needs permission".into(),
-            s if s != State::Working && !self.todo.is_empty() => self.todo[0].clone(),
+            s if s != State::Working && !self.todo.is_empty() => short(&self.todo[0], 120),
             s if s != State::Working && self.question.is_some() => self.question.clone().unwrap_or_default(),
             s if s != State::Working && self.prs().any(|w| w.alert) && self.alert.as_ref().is_none_or(|a| a.kind == "waiting") => "CI failed".into(),
             s if s != State::Working && self.alert.is_some() => self.alert.as_ref().map(|a| a.detail.clone()).unwrap_or_default(),

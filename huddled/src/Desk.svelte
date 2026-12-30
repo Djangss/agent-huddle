@@ -227,7 +227,7 @@
         {/if}
       {:else}<Spark text={s.subtitle} />{/each}
       {#if note}<p class="note" class:bad={s.state === "error"}>{note}</p>{/if}
-      {#if s.pending}<div class="request"><Perm {s} {answer} part="what" /><Ask {s} {answer} full cards /></div>{/if}
+      {#if s.pending}<div class="request"><Perm {s} {answer} part="what" /><Ask {s} {answer} cards /></div>{/if}
       {#if s.todo.length && !parts}{@render todo()}{/if}
       <Prs {s} {fail} />
       {#if s.total}

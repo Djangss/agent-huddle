@@ -869,11 +869,11 @@ fn huddle_todo_parser_cases() {
         let s = stop_with(m);
         assert!(s.todo.is_empty() && s.need().is_none() && s.subtitle == "Done", "{m}");
     }
-    // a fenced block does not hide a real one; caps on count and length
+    // a fenced block does not hide a real one; every item is kept whole (the checklist replaces the block in the reply), only the subtitle is short
     let long = "z".repeat(300);
     let many: String = (0..20).map(|i| format!("- i{i}\n")).collect();
     let s = stop_with(&format!("```\n<huddle-todo>\n- fake\n</huddle-todo>\n```\n<huddle-todo>\n- {long}\n{many}</huddle-todo>"));
-    assert_eq!((s.todo.len(), s.todo[0].chars().count()), (8, 121));
+    assert_eq!((s.todo.len(), s.todo[0].chars().count(), s.subtitle.chars().count()), (21, 300, 121));
 }
 
 #[test]
