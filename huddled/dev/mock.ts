@@ -10,6 +10,7 @@ const accent = q.get("accent") ?? "#d4f53c";
 let size = q.get("size") ?? "compact";
 let dictation = false;
 let sessions = samples;
+const pasted = new Map<string, string>(); // path -> object URL
 
 const settings = () => ({
   size, width: 440, height: 680, scale: 1, sound: true, sound_volume: 0.7, permission_timeout_secs: 120, question_timeout_secs: 120, auto_summary: false,
@@ -36,6 +37,11 @@ function run(cmd: string, a: Record<string, any> = {}): unknown {
     case "loose_ends": return { list: [], hidden: 0, merged: [] };
     case "get_recent": return recent;
     case "recent_dirs": return [...new Set(samples.map((s) => s.cwd))];
+    case "save_paste": {
+      const p = `/home/dev/.cache/agent-huddle/paste/paste-${1767090000 + pasted.size}-000000001.png`;
+      return pasted.set(p, URL.createObjectURL(new Blob([a as unknown as BlobPart]))), p;
+    }
+    case "read_paste": if (!pasted.has(a.path)) throw "No such file"; return pasted.get(a.path);
     case "home_dir": return "/home/dev";
     case "broadcast_targets": return { to: 5, busy: 2 };
     case "get_instruction": return "";
@@ -76,7 +82,7 @@ if (q.has("widget")) {
   const { fetch, WebSocket } = window;
   window.fetch = async (input, init) => {
     const cmd = String(input).match(/^\/api\/(\w+)/)?.[1];
-    return cmd ? Response.json(run(cmd, typeof init?.body === "string" ? JSON.parse(init.body) : {}) ?? null) : fetch(input, init);
+    return cmd ? Response.json(run(cmd, typeof init?.body === "string" ? JSON.parse(init.body) : ((init?.body as any) ?? {})) ?? null) : fetch(input, init);
   };
   // Only huddled's own sockets: Vite's live reload uses one too.
   window.WebSocket = new Proxy(WebSocket, {

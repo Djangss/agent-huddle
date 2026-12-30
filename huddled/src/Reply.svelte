@@ -5,11 +5,16 @@
   import { spliced } from "./mic";
   import { ui, setDraft, history, pushHistory, startMic, stopMic, ticked } from "./ui.svelte";
   import { isCommand, tickKey, verdict, withTicks } from "./ticks";
+  import { isPic, joined, split } from "./pics";
+  import Pics from "./Pics.svelte";
   import { tick, untrack } from "svelte";
   let { s, fail, focus = false, hint = "Reply…", multi = false }: { s: Session; fail: (e: unknown) => void; focus?: boolean; hint?: string; multi?: boolean } = $props();
   // The draft lives in `ui` and huddled: switching sessions unmounts this field, a reload clears the page.
-  let typed = $derived(ui.drafts[`${s.id}:reply`] ?? "");
-  $effect(() => setDraft(s.id, "reply", typed));
+  const draft = $derived(ui.drafts[`${s.id}:reply`] ?? "");
+  let typed = $derived(split(draft).text);
+  let pics = $derived(split(draft).pics); // pasted images: thumbnails here, paths at the end of the draft
+  const load = (text: string) => ({ text: typed, pics } = split(text));
+  $effect(() => setDraft(s.id, "reply", joined(typed, pics)));
   let back = $state(-1); // ↑ / ↓ position in this session's sent messages; -1 = not browsing
   let focused = $state(false);
   // Its mascot leans in while you write; leaving the field, emptying it or closing it lets go.
@@ -22,7 +27,7 @@
   });
   $effect(() => {
     const id = s.id;
-    if (!listening && !typed.trim()) return;
+    if (!listening && !typed.trim() && !pics.length) return;
     ui.draft = id;
     return () => { if (ui.draft === id) ui.draft = null; };
   });
@@ -82,11 +87,11 @@
   };
   const recall = (e: KeyboardEvent) => {
     if (micKeys(e) || menu(e)) return true;
-    const up = e.key === "ArrowUp" && (!typed || back >= 0), down = e.key === "ArrowDown" && back >= 0, h = history(s.id);
+    const up = e.key === "ArrowUp" && ((!typed && !pics.length) || back >= 0), down = e.key === "ArrowDown" && back >= 0, h = history(s.id);
     if (!(up || down) || (up && !h.length)) return false;
     e.preventDefault();
     back = Math.max(-1, Math.min(h.length - 1, back + (up ? 1 : -1)));
-    typed = h[back] ?? "";
+    load(h[back] ?? "");
     return true;
   };
   // multi: grows to 8 lines, Enter sends, Shift+Enter starts a line.
@@ -102,19 +107,27 @@
     if (mic) el.scrollTop = el.scrollHeight;
   };
   const send = () => {
-    const text = typed, key = tickKey(s), line = ticks ? verdict(s.todo, ticks) : "";
+    const text = joined(typed.trim() ? typed : "", pics), key = tickKey(s), line = ticks ? verdict(s.todo, ticks) : "";
     if (!text.trim() && !line) return;
     if (line) ui.attached[key] = false;
-    typed = "";
+    load("");
     back = -1; // cleared before the call so Enter + Send cannot send it twice
     invoke<boolean>("say", { id: s.id, text: withTicks(line, text) }) // true: queued until the turn ends
       .then((queued) => (text.trim() && pushHistory(s.id, text), (ui.sent = { id: s.id, queued })))
-      .catch((e) => ((typed = text), line && (ui.attached[key] = true), fail(e)));
+      .catch((e) => (load(text), line && (ui.attached[key] = true), fail(e)));
   };
   // Attachments go in as paths: Claude Code reads the file itself. Quoted when they hold a space (tested in a live pane).
   let field = $state<HTMLInputElement | HTMLTextAreaElement>();
+  const behind = (l: string[]) => l.map((p) => ` ${p}`).join("");
   const insert = (paths: string[]) => {
     ui.fed = { id: s.id, seq: ui.fed.seq + 1 };
+    const images = paths.filter(isPic);
+    if (images.length) {
+      pics = [...pics, ...images];
+      if (mic) mic.post += behind(images); // the recording writes the draft when it stops
+      paths = paths.filter((p) => !isPic(p));
+      if (!paths.length) return;
+    }
     const at = field?.selectionStart ?? typed.length, end = field?.selectionEnd ?? at;
     const add = paths.map((p) => (/[\s'"]/.test(p) ? `'${p.replaceAll("'", "'\\''")}'` : p)).join(" ");
     const pre = typed.slice(0, at), post = typed.slice(end);
@@ -158,7 +171,7 @@
   // Dictation: what you say shows at the cursor, dim while you talk. It joins the draft when you stop, to read and fix before Send.
   const mic = $derived(ui.mic?.id === s.id ? ui.mic : null);
   const listening = $derived(!!mic);
-  const shown = $derived(mic ? spliced(mic).join("") : typed);
+  const shown = $derived(mic ? split(spliced(mic).join("")).text : typed);
   // The ticks Send takes along; a command goes alone and keeps them for the next message.
   const ticks = $derived(isCommand(shown) ? null : ticked(s));
   const me = Symbol(); // the field that opened the microphone closes it when it goes away
@@ -173,7 +186,7 @@
     if (mic) return finish();
     const at = field?.selectionStart ?? typed.length, end = field?.selectionEnd ?? at;
     if (!web || matchMedia("(hover: hover)").matches) field?.focus(); // on a touch screen the keyboard would open over the words
-    await startMic(s.id, typed.slice(0, at), typed.slice(end), me, fail);
+    await startMic(s.id, typed.slice(0, at), typed.slice(end) + behind(pics), me, fail);
   };
   // The dictation key (App): the field that listens stops, else the one it names starts.
   $effect(() => {
@@ -203,13 +216,14 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
-<form class="reply" class:multi class:ticked={!!ticks} onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), submit())}>
+<form class="reply" class:multi class:stacked={!!ticks || pics.length > 0} onclick={(e) => e.stopPropagation()} onsubmit={(e) => (e.preventDefault(), submit())}>
   {#if ticks}<span class="ticks">✓ {s.todo.filter((_, i) => ticks[i]).length} of {s.todo.length} verified<button type="button" class="ghost" title="Send without the checklist" aria-label="Detach the checklist" onmousedown={(e) => e.preventDefault()} onclick={() => (ui.attached[tickKey(s)] = false)}>✕</button></span>{/if}
+  {#if pics.length}<Pics {pics} remove={mic ? undefined : (p) => (pics = pics.filter((x) => x !== p))} />{/if}
   {#if multi}<textarea bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} class:listening rows="1" onpaste={paste} onfocus={() => (focused = true)} onblur={() => ((focused = false), ui.reply === s.id && (ui.reply = null))} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : hint} aria-label={hint} title="Enter sends, Shift+Enter starts a new line" onkeydown={keys} {@attach (el) => { if (focus) el.focus(); }} {@attach grow}></textarea>
   {:else}<input class="field" class:listening bind:this={field} bind:value={() => shown, (v) => (typed = v)} readonly={listening} onpaste={paste} onfocus={() => (focused = true)} onblur={() => (focused = false)} placeholder={mic ? (mic.seq ? "Listening…" : "Starting…") : hint} title={hint} onkeydown={recall} {@attach (el) => { if (focus) el.focus(); }} {@attach (el) => { void shown; if (listening) el.scrollLeft = el.scrollWidth; }} />{/if}
   {#if web}<label class="attach" title="Attach photos or files" aria-label="Attach photos or files"><Icon name="paper-clip" size={18} /><input type="file" multiple onchange={pick} /></label>{/if}
   {#if ui.speech}<button type="button" class="ghost mic" class:on={listening} disabled={mic?.ending} aria-pressed={listening} title={listening ? "Stop (m), Esc discards" : "Dictate (m)"} aria-label={listening ? "Stop dictating" : "Dictate"} onmousedown={(e) => e.preventDefault()} onclick={dictate}><Icon name="microphone" size={16} /></button>{/if}
-  <button class="btn primary" disabled={!shown.trim() && !ticks}>Send</button>
+  <button class="btn primary" disabled={!shown.trim() && !pics.length && !ticks}>Send</button>
   {#if web && mic}
     <!-- A touch screen has no Esc, and shows no tooltip. -->
     <div class="hears popup"><span role="status">{mic.ending ? "Writing the last words" : mic.seq ? "Listening" : "Starting: wait to speak"}. Your voice goes to Anthropic.</span><button type="button" class="btn" disabled={mic.ending} onclick={() => finish(false)}>Discard</button></div>
@@ -232,7 +246,7 @@
   .slash i { font-style: normal; font-size: 10px; color: var(--soft); background: var(--btn); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
   .reply { position: relative; display: flex; gap: 6px; margin-top: 8px; }
   input { flex: 1; min-width: 0; }
-  .ticked { flex-wrap: wrap; }
+  .stacked { flex-wrap: wrap; }
   .ticks { flex: 1 0 100%; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--lime-text); }
   @media (pointer: coarse) { .ticks button { min-width: 44px; min-height: 32px; } }
   .attach { display: grid; place-items: center; min-width: 44px; color: var(--text); cursor: pointer; }
