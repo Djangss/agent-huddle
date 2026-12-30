@@ -571,9 +571,20 @@ fn save_paste(req: tauri::ipc::Request) -> Result<String, String> {
     paste(bytes, req.headers().get("x-mime").and_then(|v| v.to_str().ok()).unwrap_or(""))
 }
 
-fn paste(bytes: &[u8], mime: &str) -> Result<String, String> {
+/// A pasted image as a `data:` URL, for its preview.
+#[tauri::command(async)]
+fn read_paste(path: String) -> Result<String, String> {
+    use base64ct::{Base64, Encoding};
+    act::read_paste(&paste_dir(), &path).map(|(mime, b)| format!("data:{mime};base64,{}", Base64::encode_string(&b)))
+}
+
+fn paste_dir() -> PathBuf {
     let base = env::var("XDG_CACHE_HOME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/.cache", env::var("HOME").unwrap_or_default()));
-    act::save_paste(&Path::new(&base).join("agent-huddle/paste"), bytes, mime).map(|p| p.to_string_lossy().into_owned())
+    Path::new(&base).join("agent-huddle/paste")
+}
+
+fn paste(bytes: &[u8], mime: &str) -> Result<String, String> {
+    act::save_paste(&paste_dir(), bytes, mime).map(|p| p.to_string_lossy().into_owned())
 }
 
 /// A terminal in the session's folder (home when the session is unknown), `cmd` typed; `go` runs it.
@@ -1512,7 +1523,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_sessions, set_draft, codex_models, set_model, slash_commands, get_usage, answer, jump, dictation::dictation_ready, dictation::dictation_start, dictation::dictation_stop, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
+        .invoke_handler(tauri::generate_handler![get_sessions, set_draft, read_paste, codex_models, set_model, slash_commands, get_usage, answer, jump, dictation::dictation_ready, dictation::dictation_start, dictation::dictation_stop, say, unqueue, send_ci, set_ci_auto, send_review, merge_pr, changes, loose_ends, hide_loose, say_all, broadcast_targets, get_instruction, set_instruction, save_paste, open_shell, close_session, get_muted, toggle_mute, get_theme, get_settings, set_setting, list_sounds, set_sound, preview_sound, open_config, get_filter, set_filter, get_size, size_step, set_hit_area, open_url, recent_dirs, complete_path, new_session, get_recent, summarize, digest, demo_mode, home_dir, clean_merged, story])
         .setup(move |app| {
             let h = app.handle().clone();
             let toggle = MenuItem::with_id(app, "toggle", "Show / Hide", true, None::<&str>)?;

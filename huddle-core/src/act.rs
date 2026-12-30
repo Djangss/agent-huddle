@@ -463,16 +463,25 @@ pub fn send_text(pane: &str, text: &str) -> Result<(), String> {
 /// Biggest pasted image we keep: a 4K screenshot PNG is ~10 MB.
 pub const PASTE_MAX: usize = 25 << 20;
 
+/// The images we keep: MIME type and file extension.
+const PASTE_TYPES: [(&str, &str); 4] = [("image/png", "png"), ("image/jpeg", "jpg"), ("image/gif", "gif"), ("image/webp", "webp")];
+
+/// A saved paste again, for its preview: MIME type and bytes. Only a file `save_paste` named, straight in `dir`: the web asks for these too.
+pub fn read_paste(dir: &std::path::Path, path: &str) -> Result<(&'static str, Vec<u8>), String> {
+    let p = std::path::Path::new(path);
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let mime = name.strip_prefix("paste-").and_then(|n| n.rsplit_once('.')).filter(|(n, _)| n.bytes().all(|b| b.is_ascii_digit() || b == b'-'));
+    let mime = mime.and_then(|(_, e)| PASTE_TYPES.iter().find(|(_, x)| *x == e)).ok_or("not a pasted image")?.0;
+    if p != dir.join(name) {
+        return Err("not a pasted image".into());
+    }
+    Ok((mime, fs::read(p).map_err(|e| e.to_string())?))
+}
+
 /// Save pasted image bytes in `dir` (made 0700) under a name we pick; returns the path to type into the reply.
 /// shortcut: files are never deleted, add a prune by age if the dir grows.
 pub fn save_paste(dir: &std::path::Path, bytes: &[u8], mime: &str) -> Result<std::path::PathBuf, String> {
-    let ext = match mime {
-        "image/png" => "png",
-        "image/jpeg" => "jpg",
-        "image/gif" => "gif",
-        "image/webp" => "webp",
-        _ => return Err(format!("can't attach {mime}: only PNG, JPEG, GIF or WebP images")),
-    };
+    let Some((_, ext)) = PASTE_TYPES.iter().find(|(m, _)| *m == mime) else { return Err(format!("can't attach {mime}: only PNG, JPEG, GIF or WebP images")) };
     if bytes.is_empty() || bytes.len() > PASTE_MAX {
         return Err(format!("image is empty or over {} MB", PASTE_MAX >> 20));
     }
@@ -660,6 +669,14 @@ mod tests {
         let p = save_paste(&d, b"\x89PNG", "image/png").unwrap();
         assert!(p.starts_with(&d) && p.extension().unwrap() == "png");
         assert_eq!(fs::read(&p).unwrap(), b"\x89PNG");
+        assert_eq!(read_paste(&d, p.to_str().unwrap()).unwrap(), ("image/png", b"\x89PNG".to_vec()));
+        fs::write(d.join("secret.png"), "x").unwrap();
+        fs::create_dir(d.join("sub")).unwrap();
+        fs::copy(&p, d.join("sub").join(p.file_name().unwrap())).unwrap();
+        let name = p.file_name().unwrap().to_str().unwrap();
+        for bad in [d.join("secret.png"), d.join("sub").join(name), d.join("sub/..").join(name), d.join("paste-1.txt"), "/etc/passwd".into(), "".into()] {
+            assert!(read_paste(&d, bad.to_str().unwrap()).is_err(), "{bad:?}");
+        }
         assert!(save_paste(&d, b"x", "text/html").is_err());
         assert!(save_paste(&d, b"", "image/png").is_err());
         assert!(save_paste(&d, &vec![0; PASTE_MAX + 1], "image/png").is_err());

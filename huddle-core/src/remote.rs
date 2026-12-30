@@ -44,7 +44,7 @@ impl Default for Remote {
 
 pub const COMMANDS: &[&str] = &[
     "get_sessions", "get_usage", "codex_models", "get_theme", "get_recent", "demo_mode", "get_filter", "set_filter", "answer", "say", "summarize", "digest", "recent_dirs",
-    "complete_path", "new_session", "close_session", "save_paste", "home_dir",
+    "complete_path", "new_session", "close_session", "save_paste", "read_paste", "home_dir",
     // The send-to-all panel (added after the spec); same power as `say`, kept for parity.
     "say_all", "broadcast_targets", "get_instruction", "set_instruction", "set_draft",
     // The web terminal's tabs (each a tmux session); they answer an error while `terminal` is off.

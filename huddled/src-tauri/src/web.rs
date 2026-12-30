@@ -244,6 +244,7 @@ fn blocking(app: &AppHandle, cmd: &str, a: &Value) -> Result<Value, String> {
     match cmd {
         "get_sessions" => ok(get_sessions(app.state())),
         "slash_commands" => ok(slash_commands(app.clone(), arg(a, "id")?)?),
+        "read_paste" => ok(read_paste(arg(a, "path")?)?),
         "get_usage" => ok(get_usage(app.state())),
         "codex_models" => ok(huddle_core::switch::codex_models()),
         "story" => ok(story(app.state(), app.state(), arg(a, "id")?, arg(a, "since")?)),
