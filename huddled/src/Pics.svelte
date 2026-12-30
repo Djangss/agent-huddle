@@ -40,8 +40,8 @@
   button.thumb { cursor: zoom-in; }
   button.thumb:hover { border-color: var(--lime); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .off { position: absolute; top: -5px; right: -5px; width: 20px; height: 20px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--text); cursor: pointer; }
-  @media (pointer: coarse) { .thumb { width: 88px; height: 72px; } .off { width: 32px; height: 32px; } .pics { gap: 12px; padding-top: 6px; } }
+  .pic .off { min-height: 0; position: absolute; top: -5px; right: -5px; width: 20px; height: 20px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--text); cursor: pointer; }
+  @media (pointer: coarse) { .thumb { width: 88px; height: 72px; } .pic .off { width: 32px; height: 32px; } .pics { gap: 12px; padding-top: 6px; } }
   dialog { box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 12px; border: 0; background: rgba(0, 0, 0, 0.88); }
   dialog[open] { display: grid; }
   .view { display: block; min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; margin: auto; padding: 0; border: 0; background: none; cursor: zoom-in; }
