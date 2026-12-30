@@ -35,5 +35,6 @@
   .todo { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 12px; }
   .head { color: var(--lime-text); font-weight: 600; }
   label { display: flex; gap: 6px; align-items: baseline; cursor: pointer; }
+  label span { min-width: 0; overflow-wrap: anywhere; }
   button { align-self: flex-start; }
 </style>

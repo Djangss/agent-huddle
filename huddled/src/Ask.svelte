@@ -2,8 +2,8 @@
   import type { Question, Session } from "./types";
   import { ui, setDraft } from "./ui.svelte";
   import { web } from "./transport";
-  // full: descriptions as text, not on hover; cards: the desktop page, options as bordered cards with the key that picks them
-  let { s, answer, full = false, cards = false }: { s: Session; answer: (id: string, choice: string) => void; full?: boolean; cards?: boolean } = $props();
+  // cards: the desktop page, options as bordered cards with the key that picks them
+  let { s, answer, cards = false }: { s: Session; answer: (id: string, choice: string) => void; cards?: boolean } = $props();
   const uid = $props.id(); // radio groups are per page: two copies, or two agents with the same question, would uncheck each other
   const qs = $derived<Question[]>(s.pending?.questions ?? []);
   const picked = $derived(ui.picks[s.id] ?? {}); // question text -> chosen labels
@@ -53,9 +53,9 @@
       <div class="tag">{q.header}</div>
       <div class="q">{q.question}</div>
       {#each q.options as o, i}
-        <label class:full class:on={picked[q.question]?.includes(o.label)} title={full ? undefined : o.description}>
+        <label class:on={picked[q.question]?.includes(o.label)}>
           <input type={q.multiSelect ? "checkbox" : "radio"} name={uid + q.question} checked={picked[q.question]?.includes(o.label)} onchange={() => pick(q, o.label)} />
-          {#if full && o.description}<span><b>{o.label}</b><small>{o.description}</small></span>{:else}{o.label}{/if}
+          <span>{#if o.description}<b>{o.label}</b><small>{o.description}</small>{:else}{o.label}{/if}</span>
           {#if cards && q === keyed && i < 9}<kbd>{i + 1}</kbd>{/if}
         </label>
       {/each}
@@ -69,12 +69,11 @@
 {/if}
 
 <style>
-  .ask { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .ask { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
   .tag { margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
   .q { font-weight: 600; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--line); } /* separates the question from its choices */
-  label { display: flex; gap: 6px; align-items: center; font-size: 12.5px; cursor: pointer; }
-  label.full { align-items: flex-start; padding: 3px 0; }
-  label.full span { min-width: 0; overflow-wrap: anywhere; }
+  label { display: flex; gap: 6px; align-items: flex-start; padding: 3px 0; font-size: 12.5px; cursor: pointer; }
+  label span { min-width: 0; }
   label small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
   input { margin: 0; }
   .cards { margin: 0; gap: 8px; }
