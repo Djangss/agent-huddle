@@ -92,7 +92,7 @@
       {/key}
       {#if v.bubble === "request"}
         <Perm {s} {answer} />
-        <Ask {s} {answer} full />
+        <Ask {s} {answer} />
       {/if}
     </div>
     {#if s.todo.length && !parts}{@render todo()}{/if}
